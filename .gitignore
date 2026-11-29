@@ -1,7 +1,11 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.coverage
+.coverage.*
 .venv/
+.venv-win/
+.venv-linux/
 data/*.db
 data/*.db-*
 data/**/*.db
@@ -10,4 +14,11 @@ data/personal_knowledge/
 backups/databases/
 logs/*.jsonl*
 logs/agent/
+runtime/
 .env
+node_modules/
+test-results/
+playwright-report/
+
+.vscode/
+/presentation/

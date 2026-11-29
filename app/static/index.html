@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="半导体制造报表与数据分析 Agent">
-  <meta name="app-version" content="20260716-6">
+  <meta name="description" content="面向 PE、EE 值班工程师的报表、SOP 与异常复核助手">
+  <meta name="app-version" content="__APP_VERSION__">
   <title>Fab Insight</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20260716-6">
+  <link rel="stylesheet" href="/static/styles.css?v=__APP_VERSION__">
 </head>
-<body>
+<body data-initial-view="__INITIAL_VIEW__">
   <header class="topbar">
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">FI</span>
-      <div><strong>Fab Insight</strong><small>制造分析控制台</small></div>
+      <div><strong>Fab Insight</strong><small>PE / EE 值班工作台</small></div>
     </div>
     <div class="topbar-actions">
       <div class="system-status"><span class="status-dot"></span><span id="systemStatus">正在连接数据源</span></div>
-      <button id="mobileAgentToggle" class="mobile-agent-toggle" title="显示或隐藏分析助手" aria-label="显示或隐藏分析助手" aria-expanded="true">◇</button>
+      <button id="mobileAgentToggle" class="mobile-agent-toggle" title="显示或隐藏值班智能助手" aria-label="显示或隐藏值班智能助手" aria-expanded="true">◇</button>
       <button id="modelSettingsButton" class="model-settings-button" title="模型设置"><span aria-hidden="true">⚙</span><span id="activeModelLabel">模型设置</span></button>
     </div>
   </header>
@@ -25,17 +25,109 @@
 
   <div class="app-shell">
     <aside class="sidebar" aria-label="主导航">
-      <button class="nav-item active" data-view="dashboard" title="制造总览"><span aria-hidden="true">▦</span><span>制造总览</span></button>
-      <button class="nav-item" data-view="capability" title="制程能力"><span aria-hidden="true">◎</span><span>制程能力</span></button>
-      <button class="nav-item" data-view="knowledge" title="知识库"><span aria-hidden="true">▤</span><span>知识库</span></button>
-      <button class="nav-item" data-view="cases" title="历史案例库"><span aria-hidden="true">▥</span><span>案例库</span></button>
-      <button class="nav-item" data-view="monitor" title="Agent 监控"><span aria-hidden="true">◉</span><span>Agent 监控</span></button>
-      <button class="nav-item" id="focusAgent" title="显示或隐藏分析助手" aria-expanded="true"><span aria-hidden="true">◇</span><span>分析助手</span></button>
-      <div class="sidebar-meta"><span>DEMO FAB</span><small>历史数据 24 个月</small></div>
+      <button class="nav-item __ACTIVE_reports__" data-view="reports" title="基础报表" __CURRENT_reports__><span aria-hidden="true">▥</span><span>基础报表</span></button>
+      <button class="nav-item __ACTIVE_commonality__" data-view="commonality" title="相关性分析" __CURRENT_commonality__><span aria-hidden="true">◫</span><span>相关性分析</span></button>
+      <button class="nav-item __ACTIVE_procedures__" data-view="procedures" title="SOP&历史case" __CURRENT_procedures__><span aria-hidden="true">▤</span><span>SOP&amp;历史case</span></button>
+      <button class="nav-item __ACTIVE_autosystem__" id="autosystemLink" data-view="autosystem" title="Autosystem 平台" __CURRENT_autosystem__><span aria-hidden="true">↗</span><span>Autosystem 平台</span></button>
+      <button class="nav-item" id="focusAgent" title="显示或隐藏值班智能助手" aria-expanded="true"><span aria-hidden="true">◇</span><span>值班智能助手</span></button>
+      <button class="nav-item __ACTIVE_checklist__" type="button" data-view="checklist" title="开班检查" __CURRENT_checklist__><span aria-hidden="true">☷</span><span>开班检查</span></button>
+      <details id="allFunctions" class="all-functions">
+        <summary title="展开或收起所有功能"><span>所有功能</span><span class="nav-chevron" aria-hidden="true">›</span></summary>
+        <div class="all-functions-items">
+          <button class="nav-item" type="button" data-my-capabilities>工具与技能</button>
+          <button class="nav-item __ACTIVE_dashboard__" data-view="dashboard" title="制造总览" __CURRENT_dashboard__><span aria-hidden="true">▦</span><span>制造总览</span></button>
+          <button class="nav-item __ACTIVE_capability__" data-view="capability" title="制程能力" __CURRENT_capability__><span aria-hidden="true">◎</span><span>制程能力</span></button>
+          <button class="nav-item __ACTIVE_knowledge__" data-view="knowledge" title="知识库" __CURRENT_knowledge__><span aria-hidden="true">▤</span><span>知识库</span></button>
+        </div>
+      </details>
+      <div class="sidebar-meta"><span>PE / EE</span><small>值班工程师助手</small></div>
     </aside>
 
     <main class="main-content">
-      <section id="dashboardView" class="view active">
+      <section id="reportsView" class="view __ACTIVE_reports__">
+        <div class="page-heading"><div><p class="eyebrow">BASIC REPORTS</p><h1>基础报表</h1><p>当班常用报表与系统入口</p></div></div>
+        <div class="shift-toolbar">
+          <input id="shiftReportSearch" type="search" placeholder="搜索报表、设备或批次" aria-label="搜索基础报表">
+        </div>
+        <p id="shiftReportsStatus" class="shift-status" role="status">正在读取目录…</p>
+        <div id="shiftReportCards" class="shift-report-grid"></div>
+        <section class="panel shift-recent"><div class="panel-heading"><div><h2>最近查看</h2></div></div><div class="table-wrap"><table><thead><tr><th>报表</th><th>关联对象</th><th>更新时间</th><th>操作</th></tr></thead><tbody id="shiftRecentReports"><tr><td colspan="4" class="empty">尚未查看报表</td></tr></tbody></table></div></section>
+      </section>
+
+      <section id="commonalityView" class="view __ACTIVE_commonality__">
+        <div class="page-heading"><div><p class="eyebrow">LOT COMMONALITY</p><h1>相关性分析</h1><p>输入异常批次的 Lot ID，查找这些批次共同经过的工序和用过的机台、腔室。可添加正常批次或其他异常批次作对照。</p></div><div class="shift-page-actions"><span id="commonalitySampleBadge" class="lc-sample-badge" hidden>合成样例</span><button id="loadCommonalitySample" class="secondary-btn" type="button">载入契约样例（合成数据）</button></div></div>
+        <form id="commonalityForm" class="lc-form" novalidate>
+          <section class="panel lc-panel" aria-labelledby="commonalityGroupsTitle">
+            <div class="panel-heading"><div><h2 id="commonalityGroupsTitle">输入组</h2><p>逐行输入或从 Excel 粘贴单列；换行、制表符、逗号分隔均可，首尾空白和空行会被去除</p></div><div class="lc-add-group"><label class="lc-field"><span>新组用途</span><select id="commonalityNewGroupRole"><option value="concurrent_abnormal">同期异常</option><option value="historical_abnormal">历史异常</option><option value="normal_reference">正常参考</option></select></label><button id="addCommonalityGroup" type="button" class="secondary-btn lc-small-btn">＋ 添加对比组</button></div></div>
+            <div id="commonalityGroups" class="lc-groups"><p class="empty">正在准备输入区…</p></div>
+          </section>
+          <section id="commonalityScope" class="panel lc-panel" aria-labelledby="commonalityScopeTitle">
+            <div class="panel-heading"><div><h2 id="commonalityScopeTitle">范围与维度</h2><p>范围均为可选；不填写时分析全部过站</p></div></div>
+            <div class="lc-scope-grid">
+              <fieldset class="lc-fieldset"><legend>分析维度</legend>
+                <label class="lc-check"><input type="checkbox" data-commonality-dimension value="equipment" checked><span>机台</span></label>
+                <label class="lc-check"><input type="checkbox" data-commonality-dimension value="chamber" checked><span>腔室</span></label>
+                <label class="lc-check"><input type="checkbox" data-commonality-dimension value="recipe" checked><span>recipe</span></label>
+                <label class="lc-check"><input type="checkbox" data-commonality-dimension value="path_adjacent" checked><span>相邻路径</span></label>
+              </fieldset>
+              <fieldset class="lc-fieldset"><legend>加工时间范围（含开始、不含结束）</legend>
+                <label class="lc-field"><span>开始</span><input id="commonalityTimeStart" type="datetime-local"></label>
+                <label class="lc-field"><span>结束</span><input id="commonalityTimeEnd" type="datetime-local"></label>
+              </fieldset>
+              <fieldset class="lc-fieldset"><legend>异常截止</legend>
+                <label class="lc-check"><input type="radio" name="commonalityCutoffMode" value="none" checked><span>不设截止</span></label>
+                <label class="lc-check"><input type="radio" name="commonalityCutoffMode" value="time"><span>按时间</span></label>
+                <label class="lc-check"><input type="radio" name="commonalityCutoffMode" value="operation"><span>按工序</span></label>
+                <label class="lc-field"><span>截止时间</span><input id="commonalityCutoffAt" type="datetime-local" disabled></label>
+                <label class="lc-field"><span>截止工序</span><input id="commonalityCutoffOperation" type="text" maxlength="80" placeholder="例如 GATE/ETCH" disabled></label>
+                <label class="lc-field"><span>出现次数（选填）</span><input id="commonalityCutoffOccurrence" type="number" min="1" step="1" disabled></label>
+              </fieldset>
+              <label class="lc-field lc-description"><span>异常描述（选填）</span><textarea id="commonalityDescription" rows="3" maxlength="500" placeholder="例如 GATE 层刻蚀后 CD 偏大"></textarea></label>
+            </div>
+            <p id="commonalityScopeSummary" class="lc-scope-summary"></p>
+          </section>
+          <div class="lc-actions"><button id="runCommonality" type="submit" class="primary-btn">查询</button><p id="commonalityStatus" class="lc-status" role="status" aria-live="polite"></p></div>
+        </form>
+        <div id="commonalityResults" class="lc-results" hidden></div>
+        <section id="commonalityMembers" class="panel lc-panel lc-drill" aria-labelledby="commonalityMembersTitle" hidden></section>
+        <section id="commonalityRecords" class="panel lc-panel lc-drill" aria-labelledby="commonalityRecordsTitle" hidden></section>
+      </section>
+      <section id="proceduresView" class="view __ACTIVE_procedures__">
+        <div class="page-heading"><div><p class="eyebrow">SHIFT KNOWLEDGE</p><h1>SOP&amp;历史case</h1><p>查流程、找案例，辅助当班异常处置</p></div><div class="shift-page-actions"><button id="refreshShiftDocuments" class="secondary-btn" type="button">刷新</button><button id="openSharedUpload" class="primary-btn" type="button">＋ 上传资料</button></div></div>
+        <div class="shift-toolbar"><input id="shiftDocumentSearch" type="search" placeholder="搜索 SOP、现象、设备或 case" aria-label="搜索 SOP 和历史case"></div>
+        <div class="shift-document-filters">
+          <div id="shiftDocumentTabs" class="segmented" aria-label="选择资料类别"><button type="button" data-document-kind="sop" aria-pressed="false">SOP</button><button type="button" data-document-kind="case" class="active" aria-pressed="true">历史case</button></div>
+          <select data-shift-area aria-label="筛选资料区"><option value="">通用资料区</option></select>
+          <select id="shiftDocumentProcess" aria-label="筛选资料制程"><option value="">全部制程</option></select>
+          <select id="shiftDocumentRole" aria-label="筛选资料岗位"><option value="">PE / EE</option><option value="PE">PE</option><option value="EE">EE</option></select>
+        </div>
+        <p id="shiftDocumentsStatus" class="shift-status" role="status"></p>
+        <div class="shift-document-layout"><section class="panel shift-document-index" aria-label="资料列表"><p id="shiftDocumentCount" class="shift-document-count"></p><div id="shiftDocumentList"></div></section><article id="shiftDocumentReader" class="panel shift-document-reader" aria-label="资料详情"><p class="empty">选择一份资料查看详情</p></article></div>
+      </section>
+
+      <section id="autosystemView" class="view __ACTIVE_autosystem__">
+        <div class="page-heading"><div><p class="eyebrow">AUTOSYSTEM</p><h1>Autosystem 平台</h1><p>值班自动化与系统协同</p></div></div>
+        <div class="panel autosystem-placeholder">
+          <svg class="autosystem-placeholder-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="8" y="10" width="32" height="25" rx="4"/><path d="M8 18h32M18 41h12M24 35v6M14 14h2m3 0h2"/><path d="m19 27 3 3 7-7"/></svg>
+          <span class="shift-tag">建设中</span>
+          <h2>平台正在建设中</h2>
+          <p>相关功能将陆续开放，敬请期待。</p>
+        </div>
+      </section>
+
+      <section id="checklistView" class="view __ACTIVE_checklist__">
+        <div class="page-heading"><div><h1>开班检查</h1><p>按岗位和班次核对异常与上一班未结事项</p></div></div>
+        <form id="dutyChecklistForm" class="shift-toolbar duty-checklist-filters">
+          <label>岗位 <select id="dutyChecklistRole"><option value="">默认岗位</option></select></label>
+          <label>开班日期 <input id="dutyChecklistDate" type="date"></label>
+          <label>班次 <select id="dutyChecklistShift"><option value="day">白班</option><option value="night">夜班</option></select></label>
+          <button type="submit" class="secondary-btn">查看班次</button>
+        </form>
+        <p id="dutyChecklistStatus" class="shift-status" role="status"></p>
+        <div id="dutyChecklistItems" class="duty-checklist-items" aria-label="开班检查项"></div>
+      </section>
+
+      <section id="dashboardView" class="view __ACTIVE_dashboard__">
         <div class="page-heading">
           <div><p class="eyebrow">FAB OPERATIONS</p><h1>制造绩效总览</h1><p id="rangeSummary">加载数据中</p></div>
           <form id="dateForm" class="date-filter">
@@ -72,7 +164,7 @@
         </div>
       </section>
 
-      <section id="capabilityView" class="view">
+      <section id="capabilityView" class="view __ACTIVE_capability__">
         <div class="page-heading">
           <div><p class="eyebrow">PROCESS CONTROL</p><h1>制程能力分析</h1><p>按设备比较均值、变异与 Cpk</p></div>
           <div class="segmented" id="stepSelector" aria-label="选择制程站点">
@@ -85,16 +177,15 @@
         </section>
       </section>
 
-      <section id="knowledgeView" class="view">
+      <section id="knowledgeView" class="view __ACTIVE_knowledge__">
         <div class="page-heading">
           <div><p class="eyebrow">PROCESS KNOWLEDGE</p><h1>制造知识库</h1><p>厂内 SOP、控制计划与分析手册</p></div>
           <div class="knowledge-toolbar">
             <div id="knowledgeSourceTabs" class="segmented knowledge-source-tabs" aria-label="选择知识来源">
-              <button type="button" data-knowledge-mode="factory" class="active">工厂知识</button>
-              <button type="button" data-knowledge-mode="personal">我的知识</button>
+            <button type="button" data-knowledge-mode="factory" class="active" aria-pressed="true">工厂知识</button>
+              <button type="button" data-knowledge-mode="personal" aria-pressed="false">我的知识</button>
             </div>
             <div class="knowledge-search"><input id="knowledgeFilter" type="search" placeholder="筛选文档或章节" aria-label="筛选知识库"><span id="knowledgeCount"></span></div>
-            <button id="openKnowledgeUpload" type="button" class="primary-btn knowledge-upload-button"><span aria-hidden="true">＋</span> 上传个人文档</button>
           </div>
         </div>
         <div class="knowledge-layout">
@@ -106,6 +197,7 @@
             <div class="knowledge-reader-heading">
               <div><p id="knowledgeSource" class="eyebrow">KNOWLEDGE BASE</p><h2 id="knowledgeTitle">选择一份知识文档</h2><div id="knowledgeMeta" class="knowledge-meta"></div></div>
               <div id="personalKnowledgeActions" class="knowledge-reader-actions" hidden>
+                <button id="editPersonalKnowledge" type="button" class="secondary-btn">编辑信息</button>
                 <button id="downloadPersonalKnowledge" type="button" class="secondary-btn">下载原文</button>
                 <button id="retryPersonalKnowledge" type="button" class="secondary-btn" hidden>重新处理</button>
                 <button id="deletePersonalKnowledge" type="button" class="danger-btn">删除</button>
@@ -116,26 +208,9 @@
         </div>
       </section>
 
-      <section id="casesView" class="view">
+      <section id="sessionsView" class="view __ACTIVE_sessions__">
         <div class="page-heading">
-          <div><p class="eyebrow">LESSONS LEARNED</p><h1>历史案例库</h1><p>结构化问题、措施、结果与经验总结</p></div>
-          <div class="case-filters"><input id="caseFilter" type="search" placeholder="搜索案例、设备或标签" aria-label="搜索历史案例"><select id="caseStepFilter" aria-label="筛选制程"><option value="">全部制程</option></select></div>
-        </div>
-        <div class="case-layout">
-          <aside class="panel case-index">
-            <div class="panel-heading"><div><h2>案例记录</h2><p id="caseCount">加载中</p></div></div>
-            <div id="caseList" class="case-list"></div>
-          </aside>
-          <article class="panel case-reader">
-            <div class="case-reader-heading"><div><p id="caseReference" class="eyebrow">HISTORICAL CASE</p><h2 id="caseTitle">选择一个历史案例</h2><div id="caseMeta" class="case-meta"></div></div></div>
-            <div id="caseContent" class="case-content"><p class="empty">历史案例用于提供排查假设，不代表当前问题具有相同根因。</p></div>
-          </article>
-        </div>
-      </section>
-
-      <section id="sessionsView" class="view">
-        <div class="page-heading">
-          <div class="session-page-title"><button id="closeSessionLibrary" class="icon-btn" type="button" title="返回上一工作区" aria-label="返回上一工作区">‹</button><div><p class="eyebrow">CONVERSATION ARCHIVE</p><h1>历史会话</h1><p>集中检索、回看和继续 Fab Copilot 分析</p></div></div>
+          <div class="session-page-title"><button id="closeSessionLibrary" class="icon-btn" type="button" title="返回上一工作区" aria-label="返回上一工作区">‹</button><div><p class="eyebrow">CONVERSATION ARCHIVE</p><h1>历史会话</h1><p>集中检索、回看和继续值班智能助手分析</p></div></div>
           <div class="session-library-controls">
             <input id="sessionLibrarySearch" type="search" maxlength="100" placeholder="搜索标题或对话摘要" aria-label="搜索历史会话">
             <div id="sessionLibraryFilter" class="segmented session-filter" aria-label="会话状态">
@@ -173,52 +248,45 @@
         </div>
       </section>
 
-      <section id="monitorView" class="view">
-        <div class="page-heading">
-          <div><p class="eyebrow">AGENT OBSERVABILITY</p><h1>Agent 运行监控</h1><p id="monitorWindow">最近 24 小时 · 自动刷新</p></div>
-          <div class="monitor-controls">
-            <select id="monitorHours" aria-label="监控时间范围"><option value="1">最近 1 小时</option><option value="24" selected>最近 24 小时</option><option value="168">最近 7 天</option><option value="720">最近 30 天</option></select>
-            <button id="refreshMonitor" class="primary-btn">刷新</button>
-          </div>
-        </div>
-        <div id="monitorKpis" class="kpi-grid monitor-kpis"></div>
-        <div class="monitor-grid">
-          <section class="panel">
-            <div class="panel-heading"><div><h2>最近运行</h2><p>每次对话对应一个独立 run_id</p></div><span id="monitorUpdated" class="count-label"></span></div>
-            <div class="table-wrap"><table><thead><tr><th>时间</th><th>Run ID</th><th>状态</th><th>模式</th><th>耗时</th><th>工具</th></tr></thead><tbody id="recentRunsBody"></tbody></table></div>
-          </section>
-          <section class="panel">
-            <div class="panel-heading"><div><h2>工具使用</h2><p>调用频率与错误分布</p></div></div>
-            <div id="toolUsage" class="bar-list monitor-bars"></div>
-          </section>
-        </div>
-        <div class="log-location">日志文件：<code id="logPath">logs/agent_events.jsonl</code><span>内容默认脱敏并自动轮转</span></div>
-      </section>
     </main>
 
-    <aside class="agent-panel" aria-label="Fab Copilot">
-      <div id="agentResizeHandle" class="agent-resize-handle" role="separator" tabindex="0" aria-label="调整 Fab Copilot 宽度" aria-orientation="vertical" aria-valuemin="300" aria-valuemax="620" aria-valuenow="380" title="拖动调整宽度，双击恢复默认"></div>
-      <div class="agent-heading"><div class="agent-icon">◇</div><div class="agent-heading-copy"><strong>Fab Copilot</strong><small id="agentMode">数据分析助手</small></div><button id="sessionHistoryButton" class="session-history-button" title="打开历史会话" aria-label="打开历史会话" aria-expanded="false"><span aria-hidden="true">◷</span><span>历史会话</span></button><button id="clearChat" class="icon-btn" title="新建会话" aria-label="新建会话">＋</button><button id="collapseAgent" class="icon-btn" title="收起分析助手" aria-label="收起分析助手">›</button></div>
+    <aside class="agent-panel" aria-label="值班智能助手">
+      <div id="agentResizeHandle" class="agent-resize-handle" role="separator" tabindex="0" aria-label="调整值班智能助手宽度" aria-orientation="vertical" aria-valuemin="300" aria-valuemax="620" aria-valuenow="380" title="拖动调整宽度，双击恢复默认"></div>
+      <div class="agent-heading"><div class="agent-icon">◇</div><div class="agent-heading-copy"><strong>值班智能助手</strong><small id="agentMode">PE / EE 值班助手</small></div><button id="sessionHistoryButton" class="session-history-button" title="打开历史会话" aria-label="打开历史会话" aria-expanded="false"><span aria-hidden="true">◷</span><span>历史会话</span></button><button id="clearChat" class="icon-btn" title="新建会话" aria-label="新建会话">＋</button><button id="collapseAgent" class="icon-btn" title="收起值班智能助手" aria-label="收起值班智能助手">›</button></div>
       <div id="chatMessages" class="chat-messages" aria-live="polite">
-        <div class="message assistant"><div class="message-label">FAB COPILOT</div><div class="message-content">我可以查询制造报表、定位设备异常，并结合厂内 SOP 给出分析建议。</div></div>
+        <div class="message assistant"><div class="message-label">值班智能助手</div><div class="message-content">协助 PE / EE 查询报表、定位异常，并结合 SOP 与历史 case 提供处置参考。</div></div>
         <div class="suggestions">
-          <button>最近三个月哪些设备风险最高？</button>
-          <button>CVD-02 的膜厚是否发生漂移？</button>
-          <button>分析刻蚀设备 CD 偏移的潜在原因</button>
+          <button>查看当班设备报警</button>
+          <button>检索膜厚漂移处置 SOP</button>
+          <button>查找类似异常历史 case</button>
         </div>
       </div>
       <form id="chatForm" class="chat-form">
-        <textarea id="chatInput" rows="3" maxlength="4000" placeholder="询问良率、设备、批次或制程异常…" required></textarea>
-        <div class="chat-actions"><span id="chatHint">基于历史数据库与厂内知识</span><button id="sendButton" type="submit" class="send-btn" aria-label="发送">发送</button></div>
+        <div id="chatAttachment" class="chat-attachment" hidden></div>
+        <textarea id="chatInput" rows="3" maxlength="4000" placeholder="描述当班问题、设备或批次异常…" required></textarea>
+        <div class="chat-actions"><span id="chatHint">基于历史数据库与厂内知识</span><div class="chat-action-buttons"><button type="button" class="thinking-toggle" data-chat-skill aria-haspopup="dialog">选择技能</button><select id="thinkingEffort" class="thinking-toggle thinking-select" aria-label="思考强度" title="当前模型不支持 Thinking" disabled><option value="off">Thinking 关闭</option></select><button id="sendButton" type="submit" class="send-btn" aria-label="发送">发送</button></div></div>
       </form>
     </aside>
   </div>
 
+  <dialog class="settings-dialog" data-chat-skill-dialog aria-label="选择值班技能">
+    <form method="dialog">
+      <div class="dialog-heading"><h2>选择值班技能</h2><button type="submit" class="icon-btn" value="cancel" aria-label="关闭">×</button></div>
+      <div class="dialog-body">
+        <label class="field-label">本次消息的技能<select data-chat-skill-select><option value="">按意图选择</option></select></label>
+        <p class="form-message" data-chat-skill-status role="status"></p>
+      </div>
+      <div class="dialog-actions"><button type="submit" class="primary-btn" value="apply">应用</button></div>
+    </form>
+  </dialog>
+  <dialog class="settings-dialog" data-my-catalog aria-label="可用工具与技能"><div class="dialog-heading"><h2>可用工具与技能</h2><button type="button" class="icon-btn" data-close-catalog aria-label="关闭">×</button></div><div class="dialog-body" data-my-catalog-body></div></dialog>
+  <dialog id="sharedUploadDialog" class="app-dialog" aria-labelledby="sharedUploadTitleLabel"><form id="sharedUploadForm"><div class="dialog-heading"><div><p class="eyebrow">SHARED DOCUMENTS</p><h2 id="sharedUploadTitleLabel">上传 SOP / 历史case</h2></div><button id="closeSharedUpload" class="icon-btn" type="button" aria-label="关闭共享资料上传">×</button></div><div class="dialog-body"><p class="shared-upload-scope">处理完成后，资料将对所选资料区的可见部门开放。通用资料区对所有用户开放。</p><div class="knowledge-form-grid"><label><span class="field-label">目标资料区</span><select data-shift-upload-area><option value="">通用资料区</option></select></label><label><span class="field-label">资料类别</span><select id="sharedUploadKind"><option value="sop">SOP</option><option value="case">历史case</option></select></label><label><span class="field-label">制程</span><select id="sharedUploadProcess"><option value="">通用</option></select></label><label class="shared-upload-full"><span class="field-label">资料标题（可选）</span><input id="sharedUploadTitle" class="dialog-text-input" maxlength="200" placeholder="留空使用文件名"></label><label class="shared-upload-full"><span class="field-label">选择文件</span><input id="sharedUploadFile" type="file" accept=".pdf,.docx,.md,.txt,.csv,.xlsx,.png,.jpg,.jpeg,.tif,.tiff" required></label></div><p class="shared-upload-help">支持 PDF、Word、文本、表格和图片。解析失败会显示原因，不会作为可阅读资料发布。</p><p id="sharedUploadMessage" class="form-message" role="status"></p></div><div class="dialog-actions"><button id="confirmSharedUpload" class="primary-btn" type="submit">上传并共享</button></div></form></dialog>
+
   <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-  <dialog id="sessionRenameDialog" class="settings-dialog session-rename-dialog">
+  <dialog id="sessionRenameDialog" class="settings-dialog session-rename-dialog" aria-labelledby="sessionRenameDialogTitle">
     <form id="sessionRenameForm">
-      <div class="dialog-heading"><div><p class="eyebrow">RENAME CONVERSATION</p><h2>重命名会话</h2></div><button id="closeSessionRenameDialog" type="button" class="icon-btn" aria-label="关闭">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow">RENAME CONVERSATION</p><h2 id="sessionRenameDialogTitle">重命名会话</h2></div><button id="closeSessionRenameDialog" type="button" class="icon-btn" aria-label="关闭">×</button></div>
       <div class="dialog-body">
         <label class="field-label" for="sessionRenameInput">会话标题</label>
         <input id="sessionRenameInput" class="dialog-text-input" type="text" maxlength="80" autocomplete="off" aria-describedby="sessionRenameCount sessionRenameMessage" required>
@@ -229,25 +297,25 @@
     </form>
   </dialog>
 
-  <dialog id="sessionDeleteDialog" class="settings-dialog session-delete-dialog">
+  <dialog id="sessionDeleteDialog" class="settings-dialog session-delete-dialog" aria-labelledby="sessionDeleteDialogTitle">
     <form id="sessionDeleteForm">
-      <div class="dialog-heading"><div><p class="eyebrow">DELETE CONVERSATION</p><h2>删除会话？</h2></div><button id="closeSessionDeleteDialog" type="button" class="icon-btn" aria-label="关闭">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow">DELETE CONVERSATION</p><h2 id="sessionDeleteDialogTitle">删除会话？</h2></div><button id="closeSessionDeleteDialog" type="button" class="icon-btn" aria-label="关闭">×</button></div>
       <div class="dialog-body"><p id="sessionDeleteMessage" class="delete-warning"></p><p class="delete-consequence">选中会话的消息、Agent 运行记录、工具调用和来源记录都会立即删除，且无法恢复。</p></div>
       <div class="dialog-actions"><button id="cancelSessionDelete" type="button" class="secondary-btn">取消</button><button id="confirmSessionDelete" type="submit" class="danger-btn">删除</button></div>
     </form>
   </dialog>
 
-  <dialog id="knowledgeUploadDialog" class="settings-dialog knowledge-upload-dialog">
+  <dialog id="knowledgeUploadDialog" class="settings-dialog knowledge-upload-dialog" aria-labelledby="knowledgeUploadDialogTitle">
     <form id="knowledgeUploadForm">
-      <div class="dialog-heading"><div><p class="eyebrow">PRIVATE KNOWLEDGE</p><h2>上传个人文档</h2></div><button id="closeKnowledgeUploadDialog" type="button" class="icon-btn" aria-label="关闭">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow">PRIVATE KNOWLEDGE</p><h2 id="knowledgeUploadDialogTitle">上传个人文档</h2></div><button id="closeKnowledgeUploadDialog" type="button" class="icon-btn" aria-label="关闭">×</button></div>
       <div class="dialog-body knowledge-upload-body">
         <label id="knowledgeUploadDrop" class="knowledge-upload-drop" for="knowledgeUploadFile" tabindex="0">
-          <input id="knowledgeUploadFile" type="file" accept=".pdf,.docx,.md,.txt,.csv,.xlsx" required>
-          <strong>选择文件或拖放到这里</strong>
-          <span id="knowledgeUploadFileState">支持 PDF、DOCX、Markdown、TXT、CSV、XLSX，最大 50 MB</span>
+          <input id="knowledgeUploadFile" type="file" accept=".pdf,.docx,.md,.txt,.csv,.xlsx,.png,.jpg,.jpeg,.tif,.tiff" multiple>
+          <strong>选择文件，或拖放到这里</strong>
+          <span id="knowledgeUploadFileState">可多次添加并自动去重；支持 PDF、DOCX、Markdown、TXT、CSV、XLSX 和设备截图（PNG/JPEG/TIFF），单文件最大 50 MB</span>
         </label>
+        <div id="knowledgeUploadQueue" class="knowledge-upload-queue" aria-live="polite" aria-label="待上传文件队列"></div>
         <div class="knowledge-form-grid">
-          <label><span class="field-label">文档标题（可选）</span><input id="knowledgeUploadTitle" class="dialog-text-input" type="text" maxlength="200" placeholder="默认使用文件名"></label>
           <label><span class="field-label">所属制程（可选）</span><select id="knowledgeUploadStep"><option value="">不指定</option><option value="LITHO">光刻</option><option value="ETCH">刻蚀</option><option value="CVD">化学气相沉积</option><option value="PVD">物理气相沉积</option><option value="DIFFUSION">扩散 / 炉管</option><option value="IMPLANT">离子注入</option><option value="CMP">化学机械研磨</option><option value="CLEAN">湿法清洗</option><option value="METROLOGY">量测</option></select></label>
           <label><span class="field-label">设备编号（可选）</span><input id="knowledgeUploadEquipment" class="dialog-text-input" type="text" maxlength="500" placeholder="例如 CMP-01, CMP-02"></label>
           <label><span class="field-label">生效日期（可选）</span><input id="knowledgeUploadEffectiveDate" class="dialog-text-input" type="date"></label>
@@ -260,28 +328,63 @@
     </form>
   </dialog>
 
-  <dialog id="personalKnowledgeDeleteDialog" class="settings-dialog session-delete-dialog">
+  <dialog id="personalKnowledgeDeleteDialog" class="settings-dialog session-delete-dialog" aria-labelledby="personalKnowledgeDeleteDialogTitle">
     <form id="personalKnowledgeDeleteForm">
-      <div class="dialog-heading"><div><p class="eyebrow">DELETE DOCUMENT</p><h2>删除个人文档？</h2></div><button id="closePersonalKnowledgeDeleteDialog" type="button" class="icon-btn" aria-label="关闭">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow">DELETE DOCUMENT</p><h2 id="personalKnowledgeDeleteDialogTitle">删除个人文档？</h2></div><button id="closePersonalKnowledgeDeleteDialog" type="button" class="icon-btn" aria-label="关闭">×</button></div>
       <div class="dialog-body"><p id="personalKnowledgeDeleteMessage" class="delete-warning"></p><p class="delete-consequence">原始文件、解析内容和个人检索索引都会删除，且无法恢复。</p></div>
       <div class="dialog-actions"><button id="cancelPersonalKnowledgeDelete" type="button" class="secondary-btn">取消</button><button id="confirmPersonalKnowledgeDelete" type="submit" class="danger-btn">删除</button></div>
     </form>
   </dialog>
 
-  <dialog id="modelDialog" class="settings-dialog">
+  <dialog id="personalKnowledgeMetadataDialog" class="settings-dialog personal-knowledge-metadata-dialog" aria-labelledby="personalKnowledgeMetadataDialogTitle">
+    <form id="personalKnowledgeMetadataForm">
+      <div class="dialog-heading"><div><p class="eyebrow">PRIVATE KNOWLEDGE</p><h2 id="personalKnowledgeMetadataDialogTitle">编辑文档信息</h2></div><button id="closePersonalKnowledgeMetadataDialog" type="button" class="icon-btn" aria-label="关闭">×</button></div>
+      <div class="dialog-body"><div class="knowledge-form-grid">
+        <label><span class="field-label">知识名称</span><input id="personalKnowledgeMetadataTitle" class="dialog-text-input" type="text" maxlength="200" autocomplete="off" required></label>
+        <label><span class="field-label">所属制程</span><select id="personalKnowledgeMetadataStep"><option value="">不指定</option><option value="LITHO">光刻</option><option value="ETCH">刻蚀</option><option value="CVD">化学气相沉积</option><option value="PVD">物理气相沉积</option><option value="DIFFUSION">扩散 / 炉管</option><option value="IMPLANT">离子注入</option><option value="CMP">化学机械研磨</option><option value="CLEAN">湿法清洗</option><option value="METROLOGY">量测</option></select></label>
+        <label><span class="field-label">设备编号</span><input id="personalKnowledgeMetadataEquipment" class="dialog-text-input" type="text" maxlength="500"></label>
+        <label><span class="field-label">有效日期</span><input id="personalKnowledgeMetadataEffectiveDate" class="dialog-text-input" type="date"></label>
+        <label class="knowledge-tags-field"><span class="field-label">标签</span><input id="personalKnowledgeMetadataTags" class="dialog-text-input" type="text" maxlength="500" aria-describedby="personalKnowledgeMetadataTagSource"></label>
+      </div><p id="personalKnowledgeMetadataTagSource" class="personal-tag-source-note"></p><div id="personalKnowledgeMetadataMessage" class="settings-message error" role="alert" hidden></div></div>
+      <div class="dialog-actions"><button id="cancelPersonalKnowledgeMetadata" type="button" class="secondary-btn">取消</button><button id="confirmPersonalKnowledgeMetadata" type="submit" class="primary-btn">保存</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="modelDialog" class="settings-dialog" aria-labelledby="modelDialogTitle">
     <form id="modelSettingsForm">
-      <div class="dialog-heading"><div><p class="eyebrow">MODEL PROVIDER</p><h2>DeepSeek 模型设置</h2></div><button id="closeModelDialog" type="button" class="icon-btn" aria-label="关闭">×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow">MODEL CATALOG</p><h2 id="modelDialogTitle">模型设置</h2></div><button id="closeModelDialog" type="button" class="icon-btn" aria-label="关闭">×</button></div>
       <div class="dialog-body">
         <label class="field-label" for="modelSelect">模型</label>
         <select id="modelSelect" required></select>
-        <label class="field-label" for="apiKeyInput">API Key</label>
-        <div class="password-field"><input id="apiKeyInput" type="password" autocomplete="off" placeholder="留空则继续使用当前 Key"><button id="toggleApiKey" type="button" title="显示或隐藏 API Key" aria-label="显示或隐藏 API Key">◉</button></div>
-        <div class="key-state"><span id="apiKeyState">检查配置中</span><span>仅保存在当前服务进程</span></div>
         <div id="modelSettingsMessage" class="settings-message" hidden></div>
       </div>
       <div class="dialog-actions"><button id="cancelModelSettings" type="button" class="secondary-btn">取消</button><button id="saveModelSettings" type="submit" class="primary-btn">应用设置</button></div>
     </form>
   </dialog>
-  <script src="/static/app.js?v=20260716-6" defer></script>
+  <script src="/static/app/core/state.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/core/dom.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/core/api.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/core/toast.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/core/version.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/stream_diagnostics.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/stream_buffer.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/stream_markdown.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/source_presenter.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/personal_upload_queue.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/personal_knowledge_metadata.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/personal_job_events.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/thinking_control.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/knowledge/controller.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/model/controller.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/dashboard/controller.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/shift/controller.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/commonality/model.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/commonality/controller.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/chat/presenter.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/sessions/controller.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/chat/controller.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/layout/controller.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app/bootstrap.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/app.js?v=__APP_VERSION__" defer></script>
 </body>
 </html>
