@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const model = require('../app/static/app/commonality/model.js');
+const model = require('../frontend/static/app/commonality/model.js');
 
 const FIXTURE = path.join(__dirname, 'fixtures/lot_commonality/contract_examples.json');
 const PUBLISHED = path.join(__dirname, '../display_mock_data/lot_commonality/contract_examples.json');

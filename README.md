@@ -70,6 +70,12 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据�
 
 默认 Route 包含 18 个重复模块节点，覆盖光刻、刻蚀、CVD、PVD、扩散、离子注入、CMP、清洗和量测。`simulation_scenarios` 保存评测根因，但不在 SQL 白名单和 Agent 工具中。
 
+## 前后端分工
+
+用户端和管理端共同维护在 [frontend/static/](frontend/static/)。前端目录可单独复制到联调环境，后端启动前将 `FAB_FRONTEND_DIR` 设置为其绝对路径，目录根下应有 `static/index.html` 和 `static/admin.html`。日常编辑 HTML、CSS 和 JavaScript 后刷新页面即可联调，`/static/*`、`/api/*` 仍同源。完整后端也可单独提供 API。
+
+提交后的前端交接包可用 `git archive --format=zip --output=fab-agent-frontend.zip HEAD:frontend` 导出。开发工作树运行时使用 `--source-mode worktree`。
+
 ## 快速启动
 
 项目支持原生 Windows 和 Linux，WSL 也按 Linux 方式运行。需要 Python 3.11 或更高版本，依赖安装在各平台独立的虚拟环境中；无需为了启动 Windows 版本安装 WSL。
@@ -490,7 +496,7 @@ app/
   knowledge/    FTS5 trigram 知识与案例联合检索、OCR 与检索决策
   evidence/     证据语义、验证与答案综合
   personal_knowledge_runtime/service.py 个人知识 API 服务与实时 patch 命名空间
-  static/       报表与 Agent 前端
+frontend/static/ 报表、值班助手与管理端页面
 knowledge/      虚拟厂内 SOP / 控制计划
 cases/          固定格式历史案例 JSON
 evaluations/    RAG 黄金问题与预期来源

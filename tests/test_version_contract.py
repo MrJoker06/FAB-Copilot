@@ -17,7 +17,7 @@ class VersionContractTests(unittest.TestCase):
         self.assertEqual(APP_VERSION, "20260820-2")
 
     def test_personal_knowledge_upload_workspace_contract(self):
-        html = (Path(__file__).parents[1] / "app" / "static" / "index.html").read_text(encoding="utf-8")
+        html = (Path(__file__).parents[1] / "frontend" / "static" / "index.html").read_text(encoding="utf-8")
 
         upload_input = re.search(r'<input id="knowledgeUploadFile"[^>]*>', html)
         self.assertIsNotNone(upload_input)
@@ -45,7 +45,7 @@ class VersionContractTests(unittest.TestCase):
         self.assertNotIn('id="personalKnowledgeRenameDialog"', html)
         self.assertNotIn('id="knowledgeUploadTitle"', html)
         self.assertIn('.png,.jpg,.jpeg,.tif,.tiff', upload_input.group(0))
-        root = Path(__file__).parents[1] / "app" / "static"
+        root = Path(__file__).parents[1] / "frontend" / "static"
         script = (root / "app.js").read_text(encoding="utf-8")
         layout_controller = (root / "app" / "layout" / "controller.js").read_text(encoding="utf-8")
         bootstrap = (root / "app" / "bootstrap.js").read_text(encoding="utf-8")
@@ -77,7 +77,7 @@ class VersionContractTests(unittest.TestCase):
                 self.assertNotIn("__APP_VERSION__", html)
 
     def test_admin_compatibility_contract(self):
-        root = Path(__file__).parents[1] / "app" / "static"
+        root = Path(__file__).parents[1] / "frontend" / "static"
         html = (root / "admin.html").read_text(encoding="utf-8")
         script = (root / "admin.js").read_text(encoding="utf-8")
         self.assertIn('id="editCapabilitiesDialog"', html)

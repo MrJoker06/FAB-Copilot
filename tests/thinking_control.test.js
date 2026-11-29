@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const thinking = require('../app/static/thinking_control.js');
+const thinking = require('../frontend/static/thinking_control.js');
 
 test('normalizes Thinking capability and effort options', () => {
   const enabled = thinking.normalizeCapabilities({thinking: true, thinking_effort: 'medium', thinking_effort_options: ['low', 'medium', 'xhigh']});

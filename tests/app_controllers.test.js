@@ -3,9 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-const knowledge = require('../app/static/app/knowledge/controller.js');
-const model = require('../app/static/app/model/controller.js');
-const dashboard = require('../app/static/app/dashboard/controller.js');
+const knowledge = require('../frontend/static/app/knowledge/controller.js');
+const model = require('../frontend/static/app/model/controller.js');
+const dashboard = require('../frontend/static/app/dashboard/controller.js');
 
 const element = (extra = {}) => ({
   value: '', textContent: '', innerHTML: '', hidden: false, disabled: false, classList: { add() {}, remove() {}, toggle() {} },
@@ -114,7 +114,7 @@ test('dashboard controller requests the selected date range and stores the rende
 });
 
 test('app mounts business, session, and chat facades without retaining migrated implementations', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../app/static/app.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../frontend/static/app.js'), 'utf8');
   for (const factory of ['FabKnowledgeController', 'FabModelController', 'FabDashboardController', 'FabSessionController', 'FabChatController']) assert.match(source, new RegExp(`globalThis\\.${factory}\\.create`));
   for (const declaration of ['function loadPersonalKnowledgeDocuments', 'function saveModelSettings', 'function loadDashboard', 'function createConversation', 'function streamAgent']) assert.equal(source.includes(declaration), false);
   assert.match(source, /personalUploadQueue:\s*globalThis\.FabPersonalUploadQueue/);
@@ -122,6 +122,6 @@ test('app mounts business, session, and chat facades without retaining migrated 
   const layoutFactory = source.indexOf('FabLayoutController.createLayoutController');
   assert.ok(sessionFactory >= 0 && sessionFactory < layoutFactory);
   assert.match(source, /createLayoutController\(\{\s*state, \$, \.\.\.knowledge, \.\.\.dashboard, \.\.\.sessions,/s);
-  const bootstrap = fs.readFileSync(path.join(__dirname, '../app/static/app/bootstrap.js'), 'utf8');
+  const bootstrap = fs.readFileSync(path.join(__dirname, '../frontend/static/app/bootstrap.js'), 'utf8');
   assert.match(bootstrap, /personalUploadQueue\.remove\(/);
 });

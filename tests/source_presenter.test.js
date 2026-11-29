@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const presenter = require('../app/static/source_presenter.js');
+const presenter = require('../frontend/static/source_presenter.js');
 
 const micronSources = [
   {

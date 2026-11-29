@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const sessions = require('../app/static/app/sessions/controller.js');
-const chat = require('../app/static/app/chat/controller.js');
+const sessions = require('../frontend/static/app/sessions/controller.js');
+const chat = require('../frontend/static/app/chat/controller.js');
 
 test('session controller restores the saved session and preserves its local-storage key', async () => {
   const storage = new Map([['fabInsightSessionId', 'saved-session']]);
@@ -44,7 +44,7 @@ test('chat stream keeps the supplied client message id, thinking payload, and st
 });
 
 test('tool failures show the safe Chinese explanation and escaped error code in restored traces', () => {
-  const {createChatPresenter} = require('../app/static/app/chat/presenter.js');
+  const {createChatPresenter} = require('../frontend/static/app/chat/presenter.js');
   const escapeHtml = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   const presenter = createChatPresenter({escapeHtml,toolLabels:{},sourcePresenter:{}});
   const html = presenter.renderToolTrace([{tool:'native',status:'error',error:'technical message',

@@ -3,11 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 
-const stateCore = require('../app/static/app/core/state.js');
-const dom = require('../app/static/app/core/dom.js');
-const apiCore = require('../app/static/app/core/api.js');
-const toastCore = require('../app/static/app/core/toast.js');
-const versionCore = require('../app/static/app/core/version.js');
+const stateCore = require('../frontend/static/app/core/state.js');
+const dom = require('../frontend/static/app/core/dom.js');
+const apiCore = require('../frontend/static/app/core/api.js');
+const toastCore = require('../frontend/static/app/core/toast.js');
+const versionCore = require('../frontend/static/app/core/version.js');
 
 const storage = (values = {}) => ({ getItem: (key) => values[key] || null });
 
@@ -109,7 +109,7 @@ test('version checking handles same, dismissed, new and silent failure paths', a
 });
 
 test('index loads core scripts in dependency order and keeps app last', () => {
-  const html = fs.readFileSync(path.join(__dirname, '../app/static/index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../frontend/static/index.html'), 'utf8');
   const sources = [...html.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match => match[1]);
   assert.deepEqual(sources, [
     ...['state', 'dom', 'api', 'toast', 'version'].map(name => `/static/app/core/${name}.js?v=__APP_VERSION__`),
@@ -129,14 +129,14 @@ test('index loads core scripts in dependency order and keeps app last', () => {
 });
 
 test('business controller factories expose isolated public facades', () => {
-  const knowledge = require('../app/static/app/knowledge/controller.js');
-  const model = require('../app/static/app/model/controller.js');
-  const dashboard = require('../app/static/app/dashboard/controller.js');
-  const presenter = require('../app/static/app/chat/presenter.js');
-  const sessions = require('../app/static/app/sessions/controller.js');
-  const chat = require('../app/static/app/chat/controller.js');
-  const layout = require('../app/static/app/layout/controller.js');
-  const bootstrap = require('../app/static/app/bootstrap.js');
+  const knowledge = require('../frontend/static/app/knowledge/controller.js');
+  const model = require('../frontend/static/app/model/controller.js');
+  const dashboard = require('../frontend/static/app/dashboard/controller.js');
+  const presenter = require('../frontend/static/app/chat/presenter.js');
+  const sessions = require('../frontend/static/app/sessions/controller.js');
+  const chat = require('../frontend/static/app/chat/controller.js');
+  const layout = require('../frontend/static/app/layout/controller.js');
+  const bootstrap = require('../frontend/static/app/bootstrap.js');
   assert.notEqual(knowledge.createKnowledgeController({}), knowledge.createKnowledgeController({}));
   assert.equal(typeof model.createModelController, 'function');
   assert.equal(typeof dashboard.createDashboardController, 'function');
@@ -148,7 +148,7 @@ test('business controller factories expose isolated public facades', () => {
 });
 
 test('app uses all five core facades without retaining extracted implementations', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../app/static/app.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../frontend/static/app.js'), 'utf8');
   for (const name of ['FabAppState', 'FabAppDom', 'FabAppApi', 'FabAppToast', 'FabAppVersion']) assert.match(source, new RegExp(`globalThis\\.${name}`));
   for (const duplicate of ['const state = {', 'class FabApiError', 'function showToast', 'function checkAppVersion']) assert.equal(source.includes(duplicate), false);
 });

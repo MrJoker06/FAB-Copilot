@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { safeLink, filterItems } = require('../app/static/app/shift/controller.js');
+const { safeLink, filterItems } = require('../frontend/static/app/shift/controller.js');
 
 test('workspace links accept report paths and HTTP(S), reject executable or credential links', () => {
   assert.equal(safeLink('/display_mock_data/reports/spc.html'), '/display_mock_data/reports/spc.html');

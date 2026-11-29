@@ -158,7 +158,7 @@ def quality_commands(mode: str) -> list[list[str]]:
         # manually authorized external-provider operation.
         return [["npm", "run", "test:e2e:live"]]
     node_tests = sorted(TEST_DIR.glob("*.test.js"))
-    static_scripts = sorted((PROJECT_DIR / "app" / "static").glob("*.js"))
+    static_scripts = sorted((PROJECT_DIR / "frontend" / "static").rglob("*.js"))
     commands: list[list[str]] = []
     if mode == "quick":
         commands.append([sys.executable, "-m", "unittest", *python_test_modules(include_system=False)])

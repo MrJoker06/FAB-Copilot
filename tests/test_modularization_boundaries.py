@@ -330,8 +330,8 @@ class ModularizationBoundaryTests(unittest.TestCase):
     @requires_symlinks
     def test_static_symlink_is_rejected(self):
         root = self._project()
-        (root / "app" / "static").mkdir()
-        (root / "app" / "static" / "bad.js").symlink_to(root / "missing")
+        (root / "frontend" / "static").mkdir(parents=True)
+        (root / "frontend" / "static" / "bad.js").symlink_to(root / "missing")
         self.assertTrue(
             any(
                 "symlink rejected" in error

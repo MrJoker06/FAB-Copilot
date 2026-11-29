@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {FabStreamDiagnostics} = require('../app/static/stream_diagnostics.js');
+const {FabStreamDiagnostics} = require('../frontend/static/stream_diagnostics.js');
 
 test('stream diagnostics only reports aggregate delivery metrics', () => {
   const metrics = new FabStreamDiagnostics();

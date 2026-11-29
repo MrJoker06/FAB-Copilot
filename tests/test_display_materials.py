@@ -9,7 +9,7 @@ from pathlib import Path
 
 import httpx
 
-from app.api.application import create_application
+from app.api.application import create_application, frontend_static_directory
 from app.api.routers.system import create_router as system_router
 
 
@@ -49,7 +49,7 @@ class DisplayMaterialsTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         app = self.make_app(root)
         runtime = {'APP_VERSION':'offline-test', '_VERSIONED_PAGE_TEMPLATES':{
-            name:root / 'app/static' / f'{name}.html' for name in ('index','admin')}}
+            name:root / 'frontend/static' / f'{name}.html' for name in ('index','admin')}}
         app.include_router(system_router(lambda:runtime).router)
         return app
 
@@ -88,6 +88,7 @@ class DisplayMaterialsTests(unittest.TestCase):
         return create_application(
             lifespan=no_lifespan,
             project_dir=root,
+            frontend_static_dir=frontend_static_directory(root),
             principal_context_middleware=PassThrough,
             request_audit_middleware=PassThrough,
         )
@@ -120,7 +121,6 @@ class DisplayMaterialsTests(unittest.TestCase):
     def test_optional_directory_missing_and_path_escape_are_404(self):
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
-            (root/'app/static').mkdir(parents=True)
             outside = root/'private.json'
             outside.write_text(json.dumps({'private': 'not public'}), encoding='utf-8')
 
