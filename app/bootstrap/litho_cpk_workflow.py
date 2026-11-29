@@ -1,4 +1,4 @@
-"""Controlled bridge from the lithography Skill to the existing named planner."""
+"""Controlled lithography capability Workflow."""
 
 from __future__ import annotations
 
@@ -9,13 +9,10 @@ from ..skills.policies.capability import validate_skill_evidence, validate_skill
 from ..skills.contracts import ComponentReference
 from ..evidence.validator import EvidenceValidation
 from ..intent_runtime.contracts import IntentRoute
-from app.planning_runtime.named_playbooks import (
-    NAMED_PLAYBOOK_VERSION,
-    select_named_playbook,
-)
 from app.planning_runtime.playbook_contracts import PlaybookSelection
 from ..planning_runtime.contracts import ExecutionPlan, PlanStep
-from ..planning_runtime.named_planner import create_named_execution_plan
+from ..planning_runtime.service import create_requirements_plan
+from ..skills.policies.manufacturing import named_evidence_requirements
 
 TREND_TOOL = "get_capability_trend"
 _TREND_STEP_ID = "S05"
@@ -117,21 +114,32 @@ class LithoCpkWorkflow:
             or route.scope_resolution.resolved_ids != ("LITHO",)
         ):
             raise LithoCpkWorkflowError("lithography scope is not supported")
-        selection = select_named_playbook(route)
-        plan = create_named_execution_plan(question, route, selection)
-        playbook = selection.selected_playbook
+        plan = create_requirements_plan(
+            question, route, requirements=self.evidence_requirements,
+            required_inputs=("process_step", "time_range"),
+        )
         if (
-            selection.status != "selected"
-            or playbook is None
-            or playbook.playbook_id != "PB-CAPABILITY-001"
-            or playbook.playbook_version != NAMED_PLAYBOOK_VERSION
-            or plan.status != "ready"
-            or plan.schema_version != "1.2"
-            or plan.planner_version != NAMED_PLAYBOOK_VERSION
-            or any("sql" in step.parameters for step in plan.steps)
+            plan.status != "ready"
+            or any(step.tool == "query_manufacturing_data" or "sql" in step.parameters for step in plan.steps)
         ):
             raise LithoCpkWorkflowError("named capability plan is invalid")
-        return _with_trend_step(plan), selection
+        selection = PlaybookSelection("not_applicable", route.intent, None, (), "已选择光刻诊断技能。")
+        return _with_trend_step(replace(
+            plan, schema_version="1.2", planner_version="2.1.0",
+            reason="已根据光刻诊断技能生成受控计划。",
+        )), selection
+
+    @property
+    def evidence_requirements(self):
+        return named_evidence_requirements("capability_excursion")
+
+    def matches(self, question: str, route: IntentRoute) -> bool:
+        return (
+            route.intent == "capability_excursion"
+            and route.request_type == "diagnosis"
+            and route.process_steps == ("LITHO",)
+            and route.scope_resolution.scope_type == "process"
+        )
 
     @property
     def evidence_validator(self) -> Callable[..., EvidenceValidation]:

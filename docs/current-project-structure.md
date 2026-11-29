@@ -4,6 +4,8 @@
 
 当前聊天链路已接入光刻 Cpk Skill，支持工程师为本次消息指定技能或由助手按意图选择。运行编排复用光刻工作流、能力目录及 Dispatcher。下文保留历史基线。[实现与验收](reports/duty-chat-skill-execution.md)
 
+值班聊天现在从已确认的范围生成具名计划。受控 Skill 由目录和已部署的 Workflow 装配，旧 Playbook 留给历史回放与兼容消费者。[迁移验收](reports/duty-assistant-playbook-transition.md)
+
 2026-11-19 路由补充：`intent_runtime` 独立表达 request_type / business_topics，再选择兼容 intent；`conversation/decision_arbiter.py` 处理类型一致性与新操作追问的范围来源，Planner 批次解析复用任务文本，默认装配收窄 SOP 的运行 Tool。HTTP/Session 保留新增元数据；无新增应用文件或运行依赖。见[报告](reports/issue-2-intent-routing.md)。
 
 2026-11-18 存储补充：历史 SOP/case、运行状态及个人上传索引已分库；运行状态默认在 `runtime/local/state/`，启动器使用实例 `state/`。旧布局通过显式维护迁移保留原数据，不在普通启动中悄悄迁移。见[验收报告](reports/issue-2-runtime-storage-separation.md)。
@@ -71,7 +73,7 @@ app/
 HTTP app.main / api
   → agent_runtime.service.run_agent
   → compatibility 的 live namespace → bootstrap.default_coordinator_assembly
-  → v2 Playbook / named_planner → schema 1.2 Plan
+  → duty_planner 或已授权 Skill 的 Workflow → 具名 Plan
   → bootstrap.default_tool_assembly：业务运行 21 项；通识运行仅知识检索
   → coordinator / stages.prepare / availability / ready / loop
   → Ready / Loop / 知识预取 / 必要的无模型降级 → 同一 Dispatcher 与 Guard
@@ -204,7 +206,7 @@ HTTP 生命周期或会话存储迁入新装配。MOD-018 通过显式 Skill 配
 | `app/bootstrap/agent_assembly.py` | 装配 | 校验 Definition/Binding/能力并建立 AgentApplication；非空 skill_refs 必须显式配置，未启用路径保持兼容。 |
 | `app/bootstrap/skill_assembly.py` | 装配 | 根据实际绑定校验 Skill，连接文件目录或显式发布对象；新 Run 前检查声明或发布准入，将固定文本和基础元数据交给 Runtime。 |
 | `app/bootstrap/evidence_assembly.py` | 装配 | 默认诊断固定策略版本并调用统一报告检查；必需策略缺失明确失败，不依赖模型或用户清单自行宣称合格。 |
-| `app/bootstrap/litho_cpk_workflow.py` | 装配 | 固定光刻 Workflow 与证据策略引用，复用现有 v2 Playbook/Planner，不复制业务步骤。 |
+| `app/bootstrap/litho_cpk_workflow.py` | 装配 | 直接使用共享能力证据声明生成光刻计划，并追加周趋势步骤。 |
 | `app/bootstrap/litho_cpk_demo.py` | 装配 | 显式 Skill Ready/Fake Loop 演示，使用原生工具、同一 Dispatcher/Guard 与精确 Fake 来源。 |
 | `app/bootstrap/agent_demo.py` | 装配 | Fake 模型、Fake/SQLite 设备健康的新 AgentRun 演示。 |
 | `app/bootstrap/dispatcher_demo.py` | 装配 | Dispatcher 试点 CLI 的 Fake/计划辅助。 |
@@ -311,7 +313,8 @@ HTTP 生命周期或会话存储迁入新装配。MOD-018 通过显式 Skill 配
 | `app/planning_runtime/__init__.py` | 包 | 计划运行包锚点。 |
 | `app/planning_runtime/contracts.py` | 纯 | ExecutionPlan、PlanStep、PlanBudget。 |
 | `app/planning_runtime/service.py` | 业务 | 从 route/playbook 建立 ExecutionPlan。 |
-| `app/planning_runtime/named_planner.py` | 纯/版本化业务 | 默认 v2 规划入口；核对路由和声明 Playbook，生成 schema 1.2 / planner 2.0.0 计划，拒绝 SQL 步骤。 |
+| `app/planning_runtime/duty_planner.py` | 纯/版本化业务 | 默认值班规划入口。从已确认范围生成具名计划，恢复同一会话的受控查数追问。 |
+| `app/planning_runtime/named_planner.py` | 历史兼容 | 供旧 v2 规划契约和离线评估读取 Playbook 声明。 |
 | `app/planning_runtime/steps.py` | 业务/过渡 | 新旧版本共享的步骤、预算及证据元数据；具名批次不附加日期，旧 SQL 模板步骤待退役。 |
 | `app/planning_runtime/queries.py` | 业务/过渡 | 新工具结构化参数及来源构造；仍保留旧版本制造 SQL 模板。 |
 | `app/planning_runtime/scope.py` | 业务/过渡 | 具名工具参数的范围/语义映射，以及旧参数/SQL 兼容推导。 |

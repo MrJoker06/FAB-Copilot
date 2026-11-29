@@ -131,6 +131,34 @@ def skills_root():
     return Path(os.getenv("FAB_SKILLS_ROOT") or PROJECT_DIR / "app/skills")
 
 
+@lru_cache(maxsize=1)
+def installed_workflows():
+    from .litho_cpk_workflow import LithoCpkWorkflow
+    from .skill_assembly import ControlledWorkflow
+
+    lithography = LithoCpkWorkflow()
+    workflows = {(lithography.workflow_id, lithography.version): lithography}
+    for entry in entry_points(group="fab_agent.workflows"):
+        for workflow in entry.load()():
+            if not isinstance(workflow, ControlledWorkflow):
+                raise ValueError("invalid installed workflow provider")
+            key = (workflow.workflow_id, workflow.version)
+            if key in workflows:
+                raise ValueError("duplicate installed workflow")
+            workflows[key] = workflow
+    return workflows
+
+
+def workflow_for(manifest):
+    if manifest is None or manifest.workflow is None:
+        return None
+    ref = manifest.workflow
+    workflow = installed_workflows().get((ref.component_id, ref.version))
+    if workflow is not None and manifest.evidence_policy == workflow.required_evidence_policy:
+        return workflow
+    return None
+
+
 def tool_allowed(name, principal, rules=None):
     rules = policies() if rules is None else rules
     rule = rules.get(("tool", name))
@@ -176,6 +204,10 @@ def inventory():
             "version": manifest.version if manifest else None,
             "instructions": skill.instructions,
             "workflow": bool(manifest and manifest.workflow),
+            "chat_executable": bool(
+                manifest and manifest.status == "published"
+                and "ready" in manifest.execution_modes and workflow_for(manifest)
+            ),
             "availability_issue": manifest.status
             if manifest and manifest.status != "published"
             else None,

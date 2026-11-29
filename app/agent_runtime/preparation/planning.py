@@ -17,37 +17,43 @@ class PlanningDependencies:
     playbook_message: Callable[[Any], str]
     plan_message: Callable[[Any], str]
     focus_lookup: Callable[[str, Any, Any], Any] | None = None
+    direct_plan: Callable[[str, Any], Any] | None = None
 
 
 async def prepare_planning_stage(
     question: str, route: Any, run_id: str, progress: Any, *, deps: PlanningDependencies
 ) -> PlanningStageResult:
-    selection = deps.select_playbook(route)
-    if deps.focus_lookup is not None:
-        selection = deps.focus_lookup(question, route, selection)
+    direct = deps.direct_plan(question, route) if deps.direct_plan is not None else None
+    if direct is None:
+        selection = deps.select_playbook(route)
+        if deps.focus_lookup is not None:
+            selection = deps.focus_lookup(question, route, selection)
+    else:
+        selection, plan = direct
     playbook_payload = selection.to_dict()
     selected = selection.selected_playbook
-    deps.emit(
-        "playbook_selected",
-        run_id,
-        status=selection.status,
-        route_intent=route.intent,
-        playbook_id=selected.playbook_id if selected else None,
-        playbook_version=selected.playbook_version if selected else None,
-        candidate_playbooks=[
-            item.playbook_id for item in selection.candidate_playbooks
-        ],
-    )
-    await deps.notify(
-        progress,
-        {
-            "event": "stage",
-            "stage": "playbook",
-            "message": deps.playbook_message(selection),
-            "playbook": playbook_payload,
-        },
-    )
-    plan = deps.create_execution_plan(question, route, selection)
+    if direct is None:
+        deps.emit(
+            "playbook_selected",
+            run_id,
+            status=selection.status,
+            route_intent=route.intent,
+            playbook_id=selected.playbook_id if selected else None,
+            playbook_version=selected.playbook_version if selected else None,
+            candidate_playbooks=[
+                item.playbook_id for item in selection.candidate_playbooks
+            ],
+        )
+        await deps.notify(
+            progress,
+            {
+                "event": "stage",
+                "stage": "playbook",
+                "message": deps.playbook_message(selection),
+                "playbook": playbook_payload,
+            },
+        )
+        plan = deps.create_execution_plan(question, route, selection)
     plan_payload = plan.to_dict()
     deps.emit(
         "execution_plan_created",
@@ -65,6 +71,7 @@ async def prepare_planning_stage(
         planned_tool_calls=plan.budget.planned_tool_calls,
         max_tool_calls=plan.budget.max_tool_calls,
         missing_inputs=list(plan.missing_inputs),
+        **({"evidence_profile": plan.evidence_profile} if direct is not None and plan.evidence_profile else {}),
     )
     return PlanningStageResult(selection, playbook_payload, plan, plan_payload)
 

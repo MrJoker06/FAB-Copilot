@@ -1130,6 +1130,7 @@ class DutyChatRegressionTests(unittest.TestCase):
         from app.demo_data.schemas import EQUIPMENT_SCHEMA, MANUFACTURING_SCHEMA
 
         root = Path(self.enterContext(TemporaryDirectory()))
+        self.fixture_root = root
         self.settings = get_settings()
         self.equipment_path = root / "equipment.db"
         self.manufacturing_path = root / "manufacturing.db"
@@ -1281,7 +1282,8 @@ class DutyChatRegressionTests(unittest.TestCase):
         self.assertEqual((result["intent_route"]["intent"], result["intent_route"]["request_type"]),
                          ("lot_trace", "data_query"))
         plan = result["execution_plan"]
-        self.assertEqual((plan["status"], plan["playbook_id"]), ("ready", "PB-LOT-001"))
+        self.assertEqual((plan["status"], plan["evidence_profile"]), ("ready", "diagnostic:lot_trace"))
+        self.assertIsNone(plan["playbook_id"])
         names = [
             "get_lot_identity", "get_lot_process_history", "get_lot_excursion_history",
             "get_lot_defect_history", "get_lot_wafer_map_patterns",
@@ -1337,12 +1339,133 @@ class DutyChatRegressionTests(unittest.TestCase):
         self._assert_shift_clarification(first, events)
         confirmed, _ = self._chat("确认 2026-08-07 全天数据", session_id=first["session_id"])
         plan = confirmed["execution_plan"]
-        self.assertEqual((plan["status"], plan["playbook_id"]), ("ready", "PB-DUTY-CPK"))
+        self.assertEqual((plan["status"], plan["evidence_profile"]), ("ready", "equipment-cpk"))
+        self.assertIsNone(plan["playbook_id"])
         step, = plan["steps"]
         self.assertEqual(step["tool"], "get_process_capability")
         self.assertEqual(step["parameters"]["start"], "2026-08-07")
         self.assertEqual(step["parameters"]["end"], "2026-08-07")
+        self.assertEqual(step["parameters"]["equipment_id"], "CMP-02")
         self.assertEqual(plan["scope_contract"]["primary_scope_ids"], ["CMP-02"])
+
+    def test_novel_alarm_questions_and_followup_work_without_playbook(self):
+        with patch(
+            "app.planning_runtime.named_planner.select_named_playbook",
+            side_effect=AssertionError("a direct report must not select a Playbook"),
+        ):
+            first, events = self._chat("2026-08-07 CMP-02 报了几次警？")
+            self.assertEqual(first["execution_plan"]["evidence_profile"], "equipment-alarm-count")
+            self.assertIsNone(first["execution_plan"]["playbook_id"])
+            self.assertIn("记录了 2 条报警", first["answer"])
+            self.assertFalse(any(event.get("stage") == "playbook" for event in events))
+            second, _ = self._chat(
+                "其中哪种原因重复最多？", session_id=first["session_id"], stream=False,
+            )
+            self.assertEqual(second["execution_plan"]["evidence_profile"], "equipment-alarm-reasons")
+            call, = second["tool_trace"]
+            self.assertEqual(call["arguments"], {
+                "start": "2026-08-07", "end": "2026-08-07", "equipment_id": "CMP-02",
+            })
+            self.assertIn("synthetic duty fixture，各 2 条", second["answer"])
+
+    def test_lot_identity_and_procedure_lookup_do_not_expand_the_tool_list(self):
+        with patch(
+            "app.planning_runtime.named_planner.select_named_playbook",
+            side_effect=AssertionError("a fact query must not select a Playbook"),
+        ):
+            lot, _ = self._chat(f"查 {self._lot} 的产品和状态")
+            self.assertEqual(lot["execution_plan"]["evidence_profile"], "lot-identity")
+            identity, = lot["tool_trace"]
+            self.assertEqual(identity["tool"], "get_lot_identity")
+            self.assertEqual(identity["arguments"], {"lot_id": self._lot})
+            self.assertEqual(identity["tool_status"], "succeeded")
+            procedure, _ = self._chat("光刻 Cpk 异常时的正式操作规程是什么")
+            self.assertEqual(procedure["intent_route"]["intent"], "sop_lookup")
+            self.assertEqual(procedure["execution_plan"]["evidence_profile"], "sop-references")
+            self.assertTrue(procedure["tool_trace"])
+            self.assertEqual({call["tool"] for call in procedure["tool_trace"]}, {"search_knowledge"})
+
+    def test_register_and_run_a_second_workflow_via_the_duty_catalog(self):
+        from app.bootstrap import capability_catalog as catalog
+        from app.evidence.validator import validate_evidence
+        from app.planning_runtime.duty_planner import create_lookup_plan
+        from app.planning_runtime.playbook_contracts import PlaybookSelection
+        from app.skills.contracts import ComponentReference
+        from app.skills.policies.capability import policy_from_requirements
+        from app.skills.policies.manufacturing import lookup_requirements
+
+        class AlarmReviewWorkflow:
+            workflow_id = "cmp-alarm-review"
+            version = "1.0.0"
+            required_evidence_policy = ComponentReference("equipment-alarm-count", "2.0.0")
+            evidence_requirements = lookup_requirements("equipment-alarm-count")
+
+            def matches(self, question, route):
+                return "值班报警核查" in question and route.process_steps == ("CMP",)
+
+            def build(self, question, route):
+                return create_lookup_plan(question, route), PlaybookSelection(
+                    "not_applicable", route.intent, None, (), "已选择值班报警核查。",
+                )
+
+            def evidence_validator(self, plan, legacy_playbook, observations):
+                return validate_evidence(plan, policy_from_requirements(
+                    self.required_evidence_policy.component_id, self.evidence_requirements,
+                    skill=True, version=self.required_evidence_policy.version,
+                ), observations)
+
+        workflow = AlarmReviewWorkflow()
+        skills = self.fixture_root / "skills"
+        skill_id = "cmp-alarm-review"
+        package = skills / skill_id
+        package.mkdir(parents=True)
+        (package / "SKILL.md").write_text(
+            "---\nname: cmp-alarm-review\ndescription: Review CMP equipment alarms.\n---\n\n"
+            "Use the approved equipment event timeline.\n", encoding="utf-8",
+        )
+        (package / "manifest.json").write_text(json.dumps({
+            "schema_version": "2.0.0",
+            "version": "1.0.0",
+            "title": "CMP alarm review",
+            "status": "published",
+            "process_steps": ["CMP"],
+            "required_inputs": ["process_step", "time_range"],
+            "tools": [{"name": self._tool, "version": "==1.0.0"}],
+            "execution_modes": ["ready"],
+            "workflow": {"component_id": workflow.workflow_id, "version": workflow.version},
+            "evidence_policy": {"component_id": "equipment-alarm-count", "version": "2.0.0"},
+            "resources": [{"path": "SKILL.md", "kind": "instructions"}],
+        }), encoding="utf-8")
+        with (
+            patch.object(catalog, "skills_root", return_value=skills),
+            patch.object(catalog, "installed_workflows", return_value={
+                (workflow.workflow_id, workflow.version): workflow,
+            }),
+            patch.dict(os.environ, {"FAB_ADMIN_API_TOKEN": "second-skill-fixture"}),
+        ):
+            headers = {"Authorization": "Bearer second-skill-fixture"}
+            endpoint = f"/api/admin/capabilities/skill/{skill_id}"
+            rule = {"access": None, "enabled": True, "groups": []}
+            registration = self.client.put(endpoint, json=rule, headers=headers)
+            self.assertEqual(registration.status_code, 200, registration.text)
+            visible = self.client.get("/api/capabilities").json()["items"]
+            self.assertTrue(next(item for item in visible if item["name"] == skill_id)["chat_executable"])
+            automatic, _ = self._chat(f"值班报警核查，{self._question}")
+            self.assertEqual(automatic["skill_execution"]["id"], skill_id)
+            self.assertEqual(automatic["skill_execution"]["selection"], "automatic")
+            self.assertIn("记录了 2 条报警", automatic["answer"])
+            request = {
+                "session_id": automatic["session_id"], "skill_id": skill_id,
+                "message": self._question,
+            }
+            explicit = self.client.post("/api/chat", json=request)
+            self.assertEqual(explicit.status_code, 200, explicit.text)
+            self.assertEqual(explicit.json()["skill_execution"]["selection"], "manual")
+            for change in ({"enabled": False}, {"access": {"owner": "equipment-private"}}):
+                registration = self.client.put(endpoint, json={**rule, **change}, headers=headers)
+                self.assertEqual(registration.status_code, 200, registration.text)
+                denied = self.client.post("/api/chat", json=request)
+                self.assertEqual(denied.status_code, 403, denied.text)
 
     def test_duty_reg_03_unbound_or_invalid_confirmation_never_runs_tools(self):
         standalone, _ = self._chat("改查 2026-08-07 全天")

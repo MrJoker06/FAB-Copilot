@@ -1,6 +1,6 @@
 # PE／EE 值班助手的 Tool、Skill 与 Playbook 迁移方案
 
-**状态：方案已批准，按阶段实施。** 核对基线为 `feat/pe-ee-duty-workspace@98c5615` 及本地 MOD-026 工作树。实施和验收以对应报告为准。
+**状态：已批准实施。** 核对基线为 `feat/pe-ee-duty-workspace@98c5615` 及本地 MOD-026 工作树。实现、定向测试与现场剩余事项见[验收报告](reports/duty-assistant-playbook-transition.md)。
 
 ## 1. 目标和维护成本
 
@@ -20,7 +20,7 @@
 1. 普通值班聊天已区分请求类型与业务主题。默认装配仍选择具名 Playbook，具名 Planner 会再次核对选择，通用 Planner 再从声明生成步骤。未命中时，现有路径可能进入通用 Agent 或要求澄清。迁移应保留有用的澄清，避免把“没有模板”当成扩大工具范围的理由。[默认装配](../app/bootstrap/default_coordinator_assembly.py) · [具名 Planner](../app/planning_runtime/named_planner.py) · [计划生成](../app/planning_runtime/service.py)
 2. 七类内置声明覆盖 SOP、批次履历、设备故障、制程能力、良率、缺陷和综合诊断。单机台报警与 Cpk 查数还会分别派生 `PB-DUTY-ALARMS`、`PB-DUTY-CPK`。业务证据要求已经有共享声明源。迁移时要逐项保留仍有效的字段、来源和限制。[内置声明](../app/planning_runtime/builtin_playbooks.py) · [单机台查询](../app/planning_runtime/named_playbooks.py) · [MOD-031 设计](validator-responsibility-plan.md#43-playbook-的确切处理)
 3. 值班聊天已有手动和自动选 Skill 的入口。当前识别与装配固定了光刻 Skill／Workflow，执行时还会核对 `PB-CAPABILITY-001`。放开部门 Skill 的关键工作是让选择和装配消费已授权目录，并保留 Workflow 版本、依赖与权限校验。[值班 Skill](../app/bootstrap/duty_chat_skill.py) · [Skill 装配](../app/bootstrap/skill_assembly.py) · [光刻 Workflow](../app/bootstrap/litho_cpk_workflow.py)
-4. Playbook 还出现在模型提示、证据评估、正常与失败回答、Trace、历史会话和离线评估。只改 Router 会留下第二条运行依赖。交付清单中的演示也要能从仓库外继续运行。[准备阶段](../app/agent_runtime/preparation/planning.py) · [回答装配](../app/agent_runtime/synthesis/result.py) · [独立演示](module-demo-guide.md)
+4. Playbook 还出现在模型提示、证据评估、正常与失败回答、Trace、历史会话和离线评估。只改 Router 会留下第二条运行依赖。交付清单中的演示也要能从仓库外继续运行。[准备阶段](../app/agent_runtime/preparation/planning.py) · [回答装配](../app/agent_runtime/synthesis/result.py) · [仓库外交付](module-portability.md)
 
 ## 3. 普通请求怎样选工具
 
@@ -67,7 +67,7 @@
 | 手动选禁用 Skill，或追问前撤销部门权限 | 返回不可用或权限拒绝。需要拒绝的请求无来源调用 | 同步、流式和历史结果回读都执行当前权限，用户可见输出保留相应错误语义 |
 | 在测试中注册新部门 Skill；再给出训练匹配规则时未使用的新问法 | 授权部门能手动使用，语义明确时可自动匹配。已有 Tool 足以回答的新问题无需发布新 Skill | 核对工具选择、真实参数、返回值、来源及拒绝。重复调用、越权调用、超预算、任意 SQL 请求均被阻止 |
 
-复用 [DUTY-REG-01～06](duty-chat-regression-plan.md) 和 [MOD-026 演示](reports/mod-026-module-demos.md)。新增少量留出的同义问法、跨轮组合与歧义反例，在改匹配规则前固定场景和预期。离线可用脚本化模型验证允许与拒绝行为，但其结果不足以说明公司量化 Qwen 的意图识别准确率。目标模型到位后，用独立人工标注的问句分别统计选对、误选、漏选、过度追问和越权执行，并记录候选工具数量和延迟，再签收自动选择效果。公司模型、真实班次及 MES 来源沿用已有的现场验收记录。[现场验收 Issue #6](https://github.com/MrJoker06/FAB-Copilot/issues/6)
+复用值班回归和光刻 Skill 演示。新增少量留出的同义问法、跨轮组合与歧义反例，在改匹配规则前固定场景和预期。离线可用脚本化模型验证允许与拒绝行为。目标模型到位后，用独立人工标注的问句分别统计选对、误选、漏选、过度追问和越权执行，并记录候选工具数量和延迟，再签收自动选择效果。公司模型、真实班次及 MES 来源沿用已有的现场验收记录。[DUTY-REG-01～06](duty-chat-regression-plan.md) · [光刻 Skill 演示](../app/bootstrap/litho_cpk_demo.py) · [现场验收 Issue #6](https://github.com/MrJoker06/FAB-Copilot/issues/6)
 
 ## 7. 评审决定与排期
 

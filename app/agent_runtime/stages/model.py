@@ -22,7 +22,10 @@ async def prepare_model_stage(
         })
     state.messages.extend([
         {"role": "system", "content": deps.routing_system_message(state.intent_route)},
-        {"role": "system", "content": deps.playbook_system_message(state.playbook_selection)},
+        *(
+            [{"role": "system", "content": deps.playbook_system_message(state.playbook_selection)}]
+            if getattr(state.playbook_selection, "status", None) != "not_applicable" else []
+        ),
         {"role": "system", "content": deps.planner_system_message(state.execution_plan)},
         {"role": "system", "content": deps.validator_system_message(state.evidence_validation)},
         {"role": "system", "content": deps.synthesizer_system_message(state.answer_contract)},

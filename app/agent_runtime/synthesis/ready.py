@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections import Counter
 import time
 import traceback
 from dataclasses import dataclass
@@ -240,6 +241,7 @@ def ready_synthesis_messages(
         "intent": plan.route_intent,
         "playbook_id": plan.playbook_id,
         "playbook_version": plan.playbook_version,
+        **({"evidence_profile": plan.evidence_profile} if getattr(plan, "evidence_profile", None) else {}),
         "scope": {
             "type": plan.scope_contract.primary_scope_type,
             "ids": plan.scope_contract.primary_scope_ids,
@@ -314,9 +316,12 @@ def ready_synthesis_fallback(
 def synthesize_duty_lookup(validation, contract, observations) -> SynthesizedAnswer | None:
     """Render fixed reports from the completed call, without a model rewrite."""
     component = (getattr(contract, "evidence_policy_ref", None) or {}).get("component_id")
-    if component not in {"PB-DUTY-CPK", "PB-DUTY-ALARMS"} or validation.assessment_status != "checked":
+    if component not in {
+        "PB-DUTY-CPK", "PB-DUTY-ALARMS",
+        "equipment-cpk", "equipment-alarm-count", "equipment-alarm-reasons",
+    } or validation.assessment_status != "checked":
         return None
-    capability = component == "PB-DUTY-CPK"
+    capability = component in {"PB-DUTY-CPK", "equipment-cpk"}
     title = "制程能力报表" if capability else "设备事件时间线"
     tool = "get_process_capability" if capability else "get_equipment_event_timeline"
     calls = [item for item in observations if item.tool == tool]
@@ -362,11 +367,21 @@ def synthesize_duty_lookup(validation, contract, observations) -> SynthesizedAns
     elif any(not row.get("event_type") for row in rows):
         lines.append("部分事件缺少类型，无法确认报警总数。")
     else:
-        alarms = sum(str(row["event_type"]).casefold() in {"alarm", "报警"} for row in rows)
+        records = [row for row in rows if str(row["event_type"]).casefold() in {"alarm", "报警"}]
+        alarms = len(records)
         if len(rows) >= 100:
             lines.append(f"返回的前 100 条事件中有 {alarms} 条报警。已达到来源上限，无法确认该范围内的报警总数。")
         else:
             lines.append(f"该来源在上述范围内记录了 {alarms} 条报警。")
+        if component == "equipment-alarm-reasons" and records:
+            reasons = [str(row.get("reason") or "").strip() for row in records]
+            groups = Counter(reason for reason in reasons if reason)
+            if not groups or any(not reason for reason in reasons) or len(rows) >= 100:
+                lines.append("报警原因或覆盖范围不完整，无法确认哪种原因最多。")
+            else:
+                maximum = max(groups.values())
+                leaders = sorted(reason for reason, count in groups.items() if count == maximum)
+                lines.append(f"按来源记录的原因文本统计，最多的是 {'、'.join(leaders)}，各 {maximum} 条。")
     return SynthesizedAnswer("\n\n".join(lines), AnswerSynthesisReport(
         schema_version=contract.schema_version,
         synthesizer_version=contract.synthesizer_version,

@@ -188,7 +188,14 @@ LEGACY_SYSTEM_PROMPT = f"""你是晶圆厂制造分析 Agent「Fab Copilot」。
 simulation_scenarios 为评测真值表，Agent 无权访问，不得尝试查询。
 """
 
-_DEFAULT_PROMPT_PREFIX = LEGACY_SYSTEM_PROMPT.split("\n数据库字段提示：", 1)[0]
+_DEFAULT_PLANNING_RULES = {
+    "14.": "14. 计划和证据校验定义本轮需要覆盖的证据。必须优先覆盖 required=true 的证据，缺失时说明缺口并收窄结论。",
+    "18.": "18. 计划要求结构化回答时，使用 submit_analysis 提交面向用户的内容。事实应引用合法证据，推断、假设、建议与限制分别提交。输出只包含可公开的内容。",
+}
+_DEFAULT_PROMPT_PREFIX = "\n".join(
+    _DEFAULT_PLANNING_RULES.get(line[:3], line)
+    for line in LEGACY_SYSTEM_PROMPT.split("\n数据库字段提示：", 1)[0].split("\n")
+)
 _DEFAULT_PROMPT_PREFIX = _DEFAULT_PROMPT_PREFIX.replace(
     "simulation_scenarios 为评测真值表，Agent 无权访问，不得尝试查询。",
     "评测真值数据仅供系统使用，Agent 无权访问，不得尝试查询。",

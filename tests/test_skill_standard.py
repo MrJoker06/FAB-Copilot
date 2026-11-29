@@ -280,7 +280,11 @@ class EvidencePolicyStateTests(unittest.TestCase):
                 return result
 
             return replace(
-                binding, workflow=SimpleNamespace(evidence_validator=validator)
+                binding, workflow=SimpleNamespace(
+                    evidence_validator=validator,
+                    required_evidence_policy=binding.evidence_policy,
+                    evidence_requirements=binding.workflow.evidence_requirements,
+                ),
             )
 
         cases = (

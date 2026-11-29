@@ -1074,16 +1074,22 @@ class ConvergenceBoundaryGuardTests(unittest.TestCase):
 
     def test_owner_types_structurally_satisfy_the_read_only_views(self) -> None:
         workflow = LithoCpkWorkflow()
-        plan, selection = workflow.build(_QUESTION, route_question(_QUESTION, _AS_OF))
-        playbook = selection.selected_playbook
+        from app.skills.policies.capability import policy_from_requirements
+
+        plan, _ = workflow.build(_QUESTION, route_question(_QUESTION, _AS_OF))
+        reference = workflow.required_evidence_policy
+        policy = policy_from_requirements(
+            reference.component_id, workflow.evidence_requirements, skill=True,
+            version=reference.version,
+        )
         cases = (
             (evidence_validator.ExecutionPlanView, plan),
             (evidence_validator.PlanStepView, plan.steps[0]),
             (evidence_validator.PlanScopeView, plan.scope_contract),
-            (evidence_validator.EvidencePolicyView, playbook),
+            (evidence_validator.EvidencePolicyView, policy),
             (
                 evidence_validator.EvidenceRequirementView,
-                playbook.evidence_requirements[0],
+                policy.evidence_requirements[0],
             ),
         )
         for protocol, instance in cases:

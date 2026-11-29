@@ -1175,6 +1175,11 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/planning_runtime/duty_planner.py",
+      "primary_module": "orchestration",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/planning_runtime/named_planner.py",
       "primary_module": "orchestration",
       "artifact_group": "platform_core"

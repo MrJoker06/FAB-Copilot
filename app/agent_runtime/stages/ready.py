@@ -96,7 +96,10 @@ async def execute_ready_synthesis(
         )
         return await _finish_synthesis(state, deps, synthesis)
     policy = getattr(state.answer_contract, "evidence_policy_ref", None) or {}
-    if policy.get("component_id") in {"PB-DUTY-CPK", "PB-DUTY-ALARMS"}:
+    if policy.get("component_id") in {
+        "PB-DUTY-CPK", "PB-DUTY-ALARMS",
+        "equipment-cpk", "equipment-alarm-count", "equipment-alarm-reasons",
+    }:
         synthesis = deps.ready_synthesis_fallback(
             state.evidence_validation, state.answer_contract, state.evidence_observations,
             "按日期范围直接呈现已核对的报表结果",

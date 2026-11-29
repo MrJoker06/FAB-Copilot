@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from ..agent_runtime.definition import AgentDefinition
 from ..agent_runtime.execution.runtime_contracts import ModelMessage
@@ -21,15 +21,16 @@ from ..skills.discovery import DiscoveryQuery, discover
 from ..skills.frontmatter import parse_skill_document
 from ..skills.loader import SkillLoader, SkillSnapshot
 from ..skills.manifest import load_manifest
-from .litho_cpk_workflow import LithoCpkWorkflow, LithoCpkWorkflowError
+from .litho_cpk_workflow import LithoCpkWorkflowError
 from ..evidence.validator import assess_validation
-from ..skills.policies.capability import policy_for
+from ..skills.policies.capability import policy_from_requirements
 
 if TYPE_CHECKING:
     from ..evidence.validator import EvidenceObservation, EvidenceValidation
     from app.planning_runtime.playbook_contracts import PlaybookSelection
     from ..planning_runtime.contracts import ExecutionPlan
     from ..skills.releases import SkillReleaseStore
+    from ..skills.policies.manufacturing import EvidenceRequirement
 
 
 class SkillAssemblyError(ValueError):
@@ -38,6 +39,22 @@ class SkillAssemblyError(ValueError):
     def __init__(self, message: str, *, reason: str = "invalid_assembly") -> None:
         super().__init__(message)
         self.reason = reason
+
+
+@runtime_checkable
+class ControlledWorkflow(Protocol):
+    workflow_id: str
+    version: str
+    required_evidence_policy: ComponentReference
+    evidence_requirements: tuple[EvidenceRequirement, ...]
+
+    def matches(self, question: str, route: IntentRoute) -> bool: ...
+
+    def build(self, question: str, route: IntentRoute) -> tuple[ExecutionPlan, PlaybookSelection]: ...
+
+    def evidence_validator(
+        self, plan: ExecutionPlan, legacy_playbook: object, observations: list[EvidenceObservation],
+    ) -> EvidenceValidation: ...
 
 
 EVIDENCE_NOT_CONFIGURED = "not_configured"
@@ -77,20 +94,19 @@ class SkillExecutionRequest:
             not isinstance(self.question, str)
             or not self.question.strip()
             or not isinstance(self.route, IntentRoute)
+            or self.route.time_range is None
             or not isinstance(self.mode, str)
             or self.mode not in {"ready", "loop"}
             or not isinstance(self.resource_paths, tuple)
             or any(not isinstance(item, str) for item in self.resource_paths)
         ):
             raise SkillAssemblyError("invalid skill request")
-        if not self.route.process_steps or not self.route.time_range:
-            raise SkillAssemblyError("skill request lacks confirmed inputs")
 
 
 @dataclass(frozen=True, slots=True)
 class SkillAssemblyConfiguration:
     package_roots: tuple[Path | str, ...]
-    workflows: tuple[LithoCpkWorkflow, ...]
+    workflows: tuple[ControlledWorkflow, ...]
     release_store: SkillReleaseStore | None = None
 
     def __post_init__(self) -> None:
@@ -99,7 +115,7 @@ class SkillAssemblyConfiguration:
             or not isinstance(self.workflows, tuple)
             or (bool(self.package_roots) == (self.release_store is not None))
             or not self.workflows
-            or any(not isinstance(item, LithoCpkWorkflow) for item in self.workflows)
+            or any(not isinstance(item, ControlledWorkflow) for item in self.workflows)
         ):
             raise SkillAssemblyError("invalid skill configuration")
         if self.release_store is not None:
@@ -119,7 +135,7 @@ class SkillBinding:
     catalog: SkillCatalog
     loader: SkillLoader
     snapshot: SkillSnapshot
-    workflow: LithoCpkWorkflow
+    workflow: ControlledWorkflow
     plan: ExecutionPlan
     selection: PlaybookSelection
     metadata: tuple[tuple[str, str], ...]
@@ -131,16 +147,7 @@ class SkillBinding:
     ) -> SkillEvidenceOutcome:
         if self.evidence_policy is None:
             return SkillEvidenceOutcome(EVIDENCE_NOT_CONFIGURED, None)
-        policy = policy_for(
-            self.selection.selected_playbook, skill=True,
-            version=self.evidence_policy.version,
-        )
-        validation = assess_validation(
-            self.plan, policy, list(observations),
-            evaluate=lambda: self.workflow.evidence_validator(
-                self.plan, self.selection.selected_playbook, list(observations)
-            ),
-        )
+        validation = check_workflow_evidence(self.workflow, self.plan, observations)
         return SkillEvidenceOutcome(validation.assessment_status, self.evidence_policy, validation)
 
     def revalidate(self) -> None:
@@ -179,9 +186,21 @@ class SkillBinding:
         return tuple(messages)
 
 
+def check_workflow_evidence(workflow, plan, observations):
+    reference = workflow.required_evidence_policy
+    policy = policy_from_requirements(
+        reference.component_id, workflow.evidence_requirements, skill=True,
+        version=reference.version,
+    )
+    return assess_validation(
+        plan, policy, list(observations),
+        evaluate=lambda: workflow.evidence_validator(plan, None, list(observations)),
+    )
+
+
 def _inventory(
     bindings: tuple[ToolBinding[object, object, object], ...],
-    workflows: tuple[LithoCpkWorkflow, ...],
+    workflows: tuple[ControlledWorkflow, ...],
     selected_workflow: ComponentReference | None = None,
 ) -> DependencyInventory:
     if selected_workflow is not None:
@@ -192,15 +211,13 @@ def _inventory(
         )
         if not workflows:
             raise SkillAssemblyError("controlled workflow is unavailable", reason="workflow_unavailable")
-    elif len({item.evidence_policy_version for item in workflows}) > 1:
+    elif len({item.required_evidence_policy for item in workflows}) > 1:
         raise SkillAssemblyError("select an explicit workflow version", reason="ambiguous_inventory")
     tools = {
         binding.definition.name: binding.definition.version for binding in bindings
     }
     workflow_versions = {item.workflow_id: item.version for item in workflows}
-    policies = {
-        item.evidence_policy_id: item.evidence_policy_version for item in workflows
-    }
+    policies = {item.required_evidence_policy.component_id: item.required_evidence_policy.version for item in workflows}
     return DependencyInventory(tools, workflow_versions, policies)
 
 
@@ -256,10 +273,7 @@ def resolve_skill_binding(
                 and item.version == declared_workflow.version
                 and (
                     declared_policy is None
-                    or (
-                        item.evidence_policy_id == declared_policy.component_id
-                        and item.evidence_policy_version == declared_policy.version
-                    )
+                    or item.required_evidence_policy == declared_policy
                 )
             ),
             None,
@@ -279,12 +293,20 @@ def resolve_skill_binding(
                 "controlled diagnosis policy does not match host requirement",
                 reason="required_policy_mismatch",
             )
-        required_inputs = {"process_step", "time_range"}
+        plan, selection = workflow.build(request.question, request.route)
+        if plan.status != "ready":
+            raise SkillAssemblyError("controlled workflow did not confirm its inputs")
+        available_inputs = frozenset(name for name, value in {
+            "process_step": request.route.process_steps,
+            "time_range": not request.route.time_range.assumed,
+            "equipment_id": len(request.route.equipment_ids) == 1,
+            "lot_id": plan.scope_contract.primary_scope_type == "lot" and plan.scope_contract.primary_scope_ids,
+        }.items() if value)
         query = DiscoveryQuery(
             workflow.workflow_id,
             request.route.process_steps[0] if request.route.process_steps else None,
             request.mode,
-            frozenset(required_inputs),
+            available_inputs,
         )
         result = discover(catalog, query)
         if reference not in tuple(item.reference for item in result.candidates):
@@ -292,7 +314,6 @@ def resolve_skill_binding(
         snapshot = loader.load(reference)
         if request.resource_paths:
             snapshot = loader.expand(snapshot, request.resource_paths)
-        plan, selection = workflow.build(request.question, request.route)
         manifest_tools = {item.name for item in snapshot.manifest.tools}
         binding_versions = {
             item.definition.name: item.definition.version for item in bindings

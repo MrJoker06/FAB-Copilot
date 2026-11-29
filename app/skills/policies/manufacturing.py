@@ -594,8 +594,16 @@ _TOOL_REPLACEMENTS = {
 
 
 def named_requirements(playbook: object) -> tuple[EvidenceRequirement, ...]:
+    return _named_requirements(playbook.evidence_requirements)
+
+
+def named_evidence_requirements(intent: str) -> tuple[EvidenceRequirement, ...]:
+    return _named_requirements(REQUIREMENTS[intent])
+
+
+def _named_requirements(source) -> tuple[EvidenceRequirement, ...]:
     requirements: list[EvidenceRequirement] = []
-    for requirement in playbook.evidence_requirements:
+    for requirement in source:
         tools = _TOOL_REPLACEMENTS.get(requirement.evidence_id)
         if tools is None:
             if "query_manufacturing_data" in requirement.source_tools:
@@ -612,3 +620,31 @@ def named_requirements(playbook: object) -> tuple[EvidenceRequirement, ...]:
                 replaced.append(tool)
         requirements.append(replace(requirement, source_tools=tuple(replaced)))
     return tuple(requirements)
+
+
+def lookup_requirements(profile: str) -> tuple[EvidenceRequirement, ...]:
+    if profile.startswith("diagnostic:"):
+        return named_evidence_requirements(profile.removeprefix("diagnostic:"))
+    if profile == "sop-references":
+        return named_evidence_requirements("sop_lookup")
+    if profile == "lot-identity":
+        return named_evidence_requirements("lot_trace")[:1]
+    if profile == "equipment-cpk":
+        intent, evidence_id, tool, fields = (
+            "capability_excursion", "CAP-01", "get_process_capability",
+            ("equipment_id", "metric_name", "cpk"),
+        )
+    elif profile in {"equipment-alarm-count", "equipment-alarm-reasons"}:
+        intent, evidence_id, tool, fields = (
+            "equipment_fault", "EQP-03", "get_equipment_event_timeline",
+            ("equipment_id", "event_time", "event_type"),
+        )
+    else:
+        raise KeyError(profile)
+    requirement = next(
+        item for item in named_evidence_requirements(intent) if item.evidence_id == evidence_id
+    )
+    return (replace(
+        requirement, source_tools=(tool,), required=True, required_fields=fields,
+        acceptance_criteria=("核对机台、日期和实际结果。",),
+    ),)

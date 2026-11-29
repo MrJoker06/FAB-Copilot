@@ -19,7 +19,7 @@ from ...bootstrap.result_access_assembly import (
     saved_answer_allowed,
 )
 from ...memory_system.ports import HistoryReader
-from ...planning_runtime.named_playbooks import resolve_duty_date_reply
+from ...planning_runtime.duty_planner import resolve_duty_date_reply, resolve_lookup_reply
 from .analysis_attachment import analysis_references, attached_question
 
 
@@ -67,7 +67,11 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
     selection = ChatSkillRequest(principal, skill)
     with selection.activate():
         effective_question = (
-            skill.question if skill else resolve_duty_date_reply(question, trusted_history) or question
+            skill.question if skill else (
+                resolve_duty_date_reply(question, trusted_history)
+                or resolve_lookup_reply(question, trusted_history)
+                or question
+            )
         )
         result = await runtime["run_agent"](effective_question, trusted_history, progress, **options)
         if claims := history_access_claims(principal, trusted_history):
@@ -122,7 +126,7 @@ class ChatService:
             skill_execution = cached.get("skill_execution")
             if isinstance(skill_execution, dict):
                 try:
-                    require_skill(runtime["current_principal"](), skill_execution["id"])
+                    require_skill(runtime["current_principal"](), skill_execution.get("id"))
                 except DutySkillError as exc:
                     raise runtime["http_problem"](exc.status, exc.code, str(exc), False) from None
             if not saved_answer_allowed(runtime["current_principal"](), cached):

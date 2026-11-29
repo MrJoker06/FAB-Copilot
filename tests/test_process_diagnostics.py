@@ -188,7 +188,7 @@ class ProcessDiagnosticsTests(unittest.TestCase):
         )
         self.assertEqual(
             set(PROCESS_CAPABILITY_DEFINITION.json_schema()["properties"]),
-            {"start", "end", "process_step"},
+            {"start", "end", "process_step", "equipment_id"},
         )
         self.assertEqual(
             set(SENSOR_SUMMARY_DEFINITION.json_schema()["properties"]),
@@ -196,7 +196,7 @@ class ProcessDiagnosticsTests(unittest.TestCase):
         )
         with self.assertRaises(DiagnosticsInputError):
             DiagnosticsQuery(
-                "capability", date(2026, 1, 1), date(2026, 1, 1), equipment_id="CMP-01"
+                "capability", date(2026, 1, 1), date(2026, 1, 1), signal_name="Pressure"
             )
 
     def test_capability_handler_rejects_inconsistent_query_scope_and_invalid_fields(

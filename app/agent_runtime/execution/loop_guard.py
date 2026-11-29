@@ -112,7 +112,7 @@ class ToolLoopGuard:
         if self.plan.status == "ready" and tool not in budget.per_tool_limits:
             return self._blocked(
                 "unplanned_tool",
-                f"{tool} 不在当前 Domain Playbook 的确定性执行计划中。",
+                f"{tool} 不在当前{' Domain Playbook 的' if self.plan.playbook_id else ''}确定性执行计划中。",
                 signature_hash,
             )
 

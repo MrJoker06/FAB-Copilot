@@ -95,12 +95,12 @@ class DefaultNativeRuntimeTests(unittest.TestCase):
 
         self.assertIsNotNone(dependencies.tool_run_factory)
         group = dependencies.agent_preparation_dependencies()
-        self.assertEqual(
-            group.planning.select_playbook.__name__, "select_named_playbook"
-        )
-        self.assertEqual(
-            group.planning.create_execution_plan.__name__, "create_named_execution_plan"
-        )
+        from app.intent_runtime.routing import route_question
+
+        question = "查询 LOT-001 的批次信息"
+        selection, plan = group.planning.direct_plan(question, route_question(question))
+        self.assertIsNone(selection.selected_playbook)
+        self.assertEqual(plan.evidence_profile, "diagnostic:lot_trace")
         self.assertIs(dependencies.loop.tools, service.TOOLS)
 
     def test_default_prompt_omits_legacy_catalog_but_preserves_rules(self) -> None:
@@ -132,7 +132,7 @@ class DefaultNativeRuntimeTests(unittest.TestCase):
         finally:
             reset_principal(token)
 
-        self.assertEqual(result["execution_plan"]["planner_version"], "2.0.0")
+        self.assertEqual(result["execution_plan"]["planner_version"], "2.1.0")
         self.assertEqual(result["execution_mode"], "deterministic_ready_plan")
         trace = result["tool_trace"]
         self.assertEqual(len(trace), 6)
@@ -228,13 +228,10 @@ class DefaultNativeRuntimeTests(unittest.TestCase):
                 patch.dict(
                     service.TOOL_HANDLERS, {"query_manufacturing_data": sql_spy}
                 ),
-                patch.dict(
-                    "app.planning_runtime.named_playbooks.NAMED_DOMAIN_PLAYBOOKS", {}, clear=True
-                ),
             ):
                 result = asyncio.run(
                     service._run_agent_impl(
-                        "分析 CMP 划伤缺陷 Pareto",
+                        "给我看工厂总览",
                         [],
                         "default-native-sql-denial",
                     )
@@ -289,13 +286,10 @@ class DefaultNativeRuntimeTests(unittest.TestCase):
                     "app.agent_runtime.service.get_model_health",
                     return_value={"status": "healthy"},
                 ),
-                patch.dict(
-                    "app.planning_runtime.named_playbooks.NAMED_DOMAIN_PLAYBOOKS", {}, clear=True
-                ),
             ):
                 result = asyncio.run(
                     service._run_agent_impl(
-                        "分析 CMP 划伤缺陷 Pareto",
+                        "给我看工厂总览",
                         [],
                         "default-native-loop-success",
                     )

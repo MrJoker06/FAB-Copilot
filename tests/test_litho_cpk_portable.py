@@ -227,7 +227,7 @@ for mode, calls in (('ready', 0), ('loop', 2)):
  result = run_litho_cpk_demo_sync(mode, package_root=str(asset_root))
  assert [item['status'] for item in result['trace']] == ['ok'] * 5
  assert result['validation'].status == 'validated' and result['validation'].validator_version == '2.0.0'
- assert result['plan'].playbook_id == 'PB-CAPABILITY-001' and result['model_calls'] == calls
+ assert result['plan'].playbook_id is None and result['model_calls'] == calls
  assert result['metadata']['skill_id'] == 'litho-cpk-diagnostic'
  assert result['metadata']['evidence_policy_version'] == '2.0.0'
  assert 'SKILL.md' in result['metadata']['loaded_resources']

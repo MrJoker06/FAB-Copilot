@@ -27,12 +27,9 @@ from app.bootstrap.tool_definitions import (
 )
 from app.intent_runtime.routing import route_question
 from app.planning_runtime.named_playbooks import (
-    _TOOL_REPLACEMENTS,
-    NAMED_PLAYBOOK_VERSION,
     NAMED_QUERY_CAPABILITY_VERSION,
-    select_named_playbook,
 )
-from app.planning_runtime.named_planner import create_named_execution_plan
+from app.skills.policies.manufacturing import _TOOL_REPLACEMENTS
 
 
 def _load_manifest(path: Path) -> dict[str, Any]:
@@ -152,17 +149,22 @@ def check(manifest_path: Path = MANIFEST_PATH) -> None:
     if build_default_coordinator_dependencies.__module__ != "app.bootstrap.default_coordinator_assembly":
         raise AssertionError("default coordinator factory import is not stable")
     planning = dependencies.preparation.agent_preparation_dependencies().planning
-    if planning.select_playbook is not select_named_playbook:
-        raise AssertionError("default planning did not select named v2 playbooks")
-    if planning.create_execution_plan is not create_named_execution_plan:
-        raise AssertionError("default planning did not select the named v2 planner")
-    route = route_question("分析 CMP 良率下降", current_date=date(2026, 10, 31))
-    selection = planning.select_playbook(route)
-    plan = planning.create_execution_plan("分析 CMP 良率下降", route, selection)
-    if plan.schema_version != "1.2" or plan.planner_version != NAMED_PLAYBOOK_VERSION:
-        raise AssertionError("default planning did not produce a v2 execution plan")
-    if any(step.tool == "query_manufacturing_data" for step in plan.steps):
-        raise AssertionError("default planning produced a retired SQL tool")
+    if planning.direct_plan is None:
+        raise AssertionError("default planning must use the direct named planner")
+    cases = {
+        "分析 CMP 良率下降": "diagnostic:yield_decline",
+        "查询 2026-10-30 CMP-02 报警次数": "equipment-alarm-count",
+        "追踪批次 LOT-001": "diagnostic:lot_trace",
+        "查询 CMP 的 SOP": "sop-references",
+    }
+    for question, expected_profile in cases.items():
+        route = route_question(question, current_date=date(2026, 10, 31))
+        selection, plan = planning.direct_plan(question, route)
+        if selection.selected_playbook is not None or plan.playbook_id is not None:
+            raise AssertionError("default planning still selected a Playbook")
+        if plan.status != "ready" or plan.evidence_profile != expected_profile:
+            raise AssertionError(f"unexpected duty plan for {question!r}")
+        _assert_no_sql([dict(tool=step.tool, parameters=step.parameters) for step in plan.steps])
     _assert_sql_restoration_is_rejected(manifest)
 
 

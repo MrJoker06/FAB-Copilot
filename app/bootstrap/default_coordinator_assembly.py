@@ -6,8 +6,9 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Mapping
 
 from ..core.identity import current_principal
-from app.planning_runtime.named_playbooks import focus_duty_lookup, select_named_playbook
-from ..planning_runtime.named_planner import create_named_execution_plan
+from ..planning_runtime.duty_planner import create_duty_plan
+from ..planning_runtime.playbook_contracts import PlaybookSelection
+from ..planning_runtime.service import create_requirements_plan
 from .legacy_agent_assembly import build_legacy_coordinator_dependencies
 from .storage_identity_assembly import install_default_storage_identity
 from .result_access_assembly import make_result_access_run
@@ -34,13 +35,14 @@ def build_default_coordinator_dependencies(
     dependencies = build_legacy_coordinator_dependencies(namespace)
     legacy_factory = dependencies.preparation.agent_preparation_dependencies
 
+    def direct_lookup(question, route):
+        return PlaybookSelection("not_applicable", route.intent, None, (), "使用本轮授权能力。"), create_duty_plan(question, route)
+
     def agent_preparation_dependencies() -> PreparationDependencies:
         group = legacy_factory()
         planning = replace(
             group.planning,
-            select_playbook=select_named_playbook,
-            focus_lookup=focus_duty_lookup,
-            create_execution_plan=create_named_execution_plan,
+            direct_plan=direct_lookup,
         )
         from .duty_chat_skill import current_chat_skill_request
 
@@ -63,16 +65,17 @@ def build_default_coordinator_dependencies(
                 ),
             )
 
-        def create_skill_plan(question, route, selection):
-            default_plan = create_named_execution_plan(question, route, selection)
-            return request.selected.planning(route, default_plan) if request.selected else default_plan
-
-        def focus(question, route, selection):
-            return selection if request.selected else focus_duty_lookup(question, route, selection)
+        def direct_chat_plan(question, route):
+            skill = request.selected
+            if skill is None:
+                return direct_lookup(question, route)
+            base = create_requirements_plan(question, route, requirements=None)
+            planned = skill.planning(route, base)
+            return PlaybookSelection("not_applicable", route.intent, None, (), "已选择授权技能。"), planned
 
         return replace(
             group, adjust_routing=adjust_routing,
-            planning=replace(planning, focus_lookup=focus, create_execution_plan=create_skill_plan),
+            planning=replace(planning, direct_plan=direct_chat_plan),
         )
 
     def tool_run_factory(
@@ -183,11 +186,16 @@ def build_default_coordinator_dependencies(
 
     def validate_evidence(plan, playbook, observations):
         skill = current_chat_skill()
-        if skill is not None and skill.binding is not None and plan == skill.binding.plan:
+        if skill is not None:
+            from .skill_assembly import check_workflow_evidence
+
             skill.require_current()
-            validation = skill.binding.check_evidence(observations).validation
-            if validation is not None:
-                return validation
+            if skill.binding is None:
+                return check_workflow_evidence(skill.workflow, plan, observations)
+            if plan == skill.binding.plan:
+                validation = skill.binding.check_evidence(observations).validation
+                if validation is not None:
+                    return validation
         return dependencies.validate_evidence(plan, playbook, observations)
 
     return replace(

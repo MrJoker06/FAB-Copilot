@@ -43,7 +43,7 @@ _INTENT_RULES: dict[str, tuple[tuple[str, int], ...]] = {
         ("在制", 3), ("wip", 3), ("流转", 3),
     ),
     "sop_lookup": (
-        ("sop", 6), ("规范", 4), ("作业指导", 5), ("控制计划", 5),
+        ("sop", 6), ("规范", 4), ("作业指导", 5), ("控制计划", 5), ("操作规程", 5),
         ("知识库", 4), ("文档", 3), ("标准流程", 4), ("处置流程", 4),
         ("怎么处理", 4), ("如何处置", 4),
     ),
@@ -187,7 +187,7 @@ _SPECIALIZED_SCOPE_PATTERNS: dict[str, re.Pattern] = {
     "yield_decline": re.compile(r"(?:良率|yield|直通率|报废率)", re.IGNORECASE),
     "equipment_fault": re.compile(r"(?:设备风险|健康|故障|报警|alarm|宕机|停机|oee|稼动|维护|pm)", re.IGNORECASE),
     "lot_trace": re.compile(r"(?:批次|lot|晶圆|wafer|追踪|追溯|hold|wip)", re.IGNORECASE),
-    "sop_lookup": re.compile(r"(?:sop|规范|作业指导|控制计划|知识库|文档|标准流程)", re.IGNORECASE),
+    "sop_lookup": re.compile(r"(?:sop|规范|作业指导|控制计划|知识库|文档|标准流程|操作规程)", re.IGNORECASE),
     "defect_analysis": re.compile(r"(?:缺陷|defect|划伤|scratch|颗粒|particle|残留|wafer map|晶圆图|pareto)", re.IGNORECASE),
 }
 
@@ -293,9 +293,11 @@ def _request_type(normalized: str, scores: dict[str, int]) -> RequestType:
     # with "what" is still one diagnosis. Do not execute either half silently.
     if explanation and not procedure and (data or (live and (diagnosis or advice) and _CONCEPT_TARGET.search(text))) and re.search(r"[，,；;]|并|然后|再(?:查|分析|诊断)|同时|\band\b", text):
         return "mixed"
+    if procedure and re.search(r"(?:操作规程|作业指导书|控制规范)是(?:什么|哪一份)", text):
+        return "procedure_lookup"
     if explanation and not (live and (causal or (_OBSERVED_STATE.search(text) and not _CONCEPT_TARGET.search(text)))) and not (data and not procedure):
         return "explanation"
-    if procedure and not (live and (causal or diagnosis) and not re.search(r"(?:查|找|检索).{0,30}(?:sop|规范|文档|流程)", text, re.IGNORECASE)):
+    if procedure and not (live and (causal or diagnosis) and not re.search(r"(?:查|找|检索).{0,30}(?:sop|规范|文档|流程|操作规程)", text, re.IGNORECASE)):
         return "procedure_lookup"
     if advice:
         return "recommendation"
@@ -303,6 +305,8 @@ def _request_type(normalized: str, scores: dict[str, int]) -> RequestType:
         return "diagnosis"
     if causal:
         return "explanation"
+    if live and re.search(r"报了几次警|报警(?:有|共)?(?:几次|几条|多少|次数)", text):
+        return "data_query"
     if data:
         return "data_query"
     if live and any(scores.values()):

@@ -122,7 +122,7 @@ class DomainPlaybookTests(unittest.TestCase):
         self.assertIn("get_defect_pareto", tools)
         self.assertIn("get_recent_excursions", tools)
         self.assertIn("get_equipment_health", tools)
-    def test_agent_loop_injects_selected_playbook_and_returns_version(self):
+    def test_default_agent_uses_declared_evidence_without_selecting_playbook(self):
         captured: dict = {}
         progress_events: list[dict] = []
 
@@ -152,20 +152,15 @@ class DomainPlaybookTests(unittest.TestCase):
                 )
             )
 
-        selected = result["domain_playbook"]["selected_playbook"]
-        self.assertEqual(selected["playbook_id"], "PB-CAPABILITY-001")
-        self.assertEqual(selected["playbook_version"], "2.0.0")
-        self.assertTrue(any(item.get("stage") == "playbook" for item in progress_events))
-
-        payload = json.loads(captured["messages"][-1]["content"])
-        self.assertEqual(payload["playbook_id"], "PB-CAPABILITY-001")
-        self.assertEqual(payload["playbook_version"], "2.0.0")
-        required_evidence = {
-            item["evidence_id"]
-            for item in result["domain_playbook"]["selected_playbook"]["evidence_requirements"]
-            if item["required"]
-        }
+        self.assertIsNone(result["domain_playbook"]["selected_playbook"])
+        self.assertFalse(any(item.get("stage") == "playbook" for item in progress_events))
+        plan = result["execution_plan"]
+        self.assertIsNone(plan["playbook_id"])
+        self.assertEqual(plan["evidence_profile"], "diagnostic:capability_excursion")
+        required_evidence = set(plan["required_evidence_ids"])
         self.assertEqual(required_evidence, {"CAP-01", "CAP-02", "CAP-04"})
+        payload = json.loads(captured["messages"][-1]["content"])
+        self.assertEqual(payload["evidence_profile"], plan["evidence_profile"])
 
 
 if __name__ == "__main__":

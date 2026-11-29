@@ -167,11 +167,10 @@ class ToolLoopGuardTests(unittest.TestCase):
             patch("app.agent_runtime.service.get_settings", return_value=settings),
             patch("app.agent_runtime.service._stream_completion", new=fake_stream),
             patch.dict(agent_module.TOOL_HANDLERS, {"get_process_capability": fake_handler}),
-            patch.dict("app.planning_runtime.named_playbooks.NAMED_DOMAIN_PLAYBOOKS", {}, clear=True),
         ):
             result = asyncio.run(
                 agent_module._run_agent_impl(
-                    "分析 CMP 划伤缺陷 Pareto",
+                    "给我看工厂总览",
                     [],
                     "run-loop-guard-test",
                     progress,

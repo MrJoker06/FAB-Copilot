@@ -9,8 +9,8 @@ metadata:
 # Lithography Cpk diagnostic
 
 Use this Skill only for a confirmed LITHO capability-excursion request with a
-bounded time range. The controlled workflow supplies the existing capability
-Playbook and named planner, plus a weekly Cpk trend as optional context. Treat
+bounded time range. The controlled workflow binds the capability evidence
+requirements and adds a weekly Cpk trend as optional context. Treat
 tool results as evidence, disclose gaps, and do not propose automatic
 production changes.
 

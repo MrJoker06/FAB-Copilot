@@ -263,7 +263,7 @@ class SkillAgentAssemblyTests(unittest.TestCase):
         )
         self.assertIsNot(first.dispatcher.registry, second.dispatcher.registry)
         self.assertIsNot(first.dispatcher.budget, second.dispatcher.budget)
-        self.assertEqual(app.skill_binding.plan.playbook_id, "PB-CAPABILITY-001")
+        self.assertIsNone(app.skill_binding.plan.playbook_id)
 
     def test_missing_confirmed_time_range_is_rejected_before_assembly(self) -> None:
         _, _, _, request, _ = self._enabled_inputs()

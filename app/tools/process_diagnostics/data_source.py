@@ -62,6 +62,9 @@ class SQLiteProcessDiagnosticsAdapter:
         if query.process_step:
             clauses.append("process_step = ?")
             params.append(query.process_step.upper())
+        if query.equipment_id:
+            clauses.append("equipment_id = ?")
+            params.append(query.equipment_id)
         sql = f"""WITH stats AS (
                    SELECT process_step, equipment_id, COUNT(measurement_value) AS samples,
                           AVG(measurement_value) AS mean_value,

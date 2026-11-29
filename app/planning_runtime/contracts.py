@@ -68,9 +68,13 @@ class ExecutionPlan:
     budget: PlanBudget
     missing_inputs: tuple[str, ...]
     clarification_questions: tuple[str, ...]
+    evidence_profile: str | None = None
 
     def to_dict(self) -> dict:
-        return json.loads(json.dumps(asdict(self), ensure_ascii=False, default=str))
+        payload = asdict(self)
+        if self.evidence_profile is None:
+            del payload["evidence_profile"]
+        return json.loads(json.dumps(payload, ensure_ascii=False, default=str))
 
     def to_prompt(self) -> str:
         return json.dumps(self.to_dict(), ensure_ascii=False, separators=(",", ":"))

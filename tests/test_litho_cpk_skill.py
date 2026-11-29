@@ -13,8 +13,8 @@ class LithoCpkSkillTests(unittest.TestCase):
     def test_ready_uses_existing_named_plan_and_all_native_fake_tools(self) -> None:
         result = run_litho_cpk_demo_sync("ready")
         plan = result["plan"]
-        self.assertEqual(plan.playbook_id, "PB-CAPABILITY-001")
-        self.assertEqual(plan.playbook_version, "2.0.0")
+        self.assertIsNone(plan.playbook_id)
+        self.assertIsNone(plan.playbook_version)
         self.assertEqual(
             [item["tool"] for item in result["trace"]],
             [
