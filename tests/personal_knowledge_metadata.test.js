@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const metadata = require('../app/static/personal_knowledge_metadata.js');
+const metadata = require('../frontend/static/personal_knowledge_metadata.js');
 
 const automatic = {title: '原题', process_steps: ['ETCH'], equipment_ids: ['ETCH-01'], effective_date: '2026-01-01', tags: ['自动'], tags_source: 'auto'};
 function values(overrides = {}) { return {title:'原题', process_step:'ETCH', equipment_ids:'ETCH-01', effective_date:'2026-01-01', tags:'自动', ...overrides}; }

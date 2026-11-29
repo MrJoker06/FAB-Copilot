@@ -1,7 +1,7 @@
 // Selected only by playwright.live.config.js; this process has no provider or
 // admin credential.  The browser drives the product UI, not a test-only fetch.
 const { test, expect } = require('./support/fixture');
-const sourcePresenter = require('../../app/static/source_presenter.js');
+const sourcePresenter = require('../../frontend/static/source_presenter.js');
 const turnTimeout = Number(process.env.FAB_LIVE_E2E_TURN_TIMEOUT_MS || 300_000);
 
 async function sendThroughUi(page, message, thinking) {

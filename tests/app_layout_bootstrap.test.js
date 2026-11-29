@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const layoutModule = require('../app/static/app/layout/controller.js');
-const bootstrapModule = require('../app/static/app/bootstrap.js');
+const layoutModule = require('../frontend/static/app/layout/controller.js');
+const bootstrapModule = require('../frontend/static/app/bootstrap.js');
 
 test('layout controller updates view ARIA and clamps persisted panel widths', () => {
   const attributes = {};
@@ -115,7 +115,7 @@ test('bootstrap initializes in order and marks the document ready', async () => 
 test('bootstrap retains the migrated dialog, session, source, and chart bindings', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const source = fs.readFileSync(path.join(__dirname, '../app/static/app/bootstrap.js'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../frontend/static/app/bootstrap.js'), 'utf8');
   const requiredSelectors = [
     '#personalKnowledgeDeleteForm',
     '#personalKnowledgeMetadataForm',

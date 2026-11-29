@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const sessions = require('../app/static/app/sessions/controller.js');
-const chat = require('../app/static/app/chat/controller.js');
+const sessions = require('../frontend/static/app/sessions/controller.js');
+const chat = require('../frontend/static/app/chat/controller.js');
 
 test('session controller restores the saved session and preserves its local-storage key', async () => {
   const storage = new Map([['fabInsightSessionId', 'saved-session']]);

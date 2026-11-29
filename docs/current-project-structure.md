@@ -1,5 +1,7 @@
 # 当前项目精细结构快照
 
+当前前端源码统一在 `frontend/static/`。下文的 `app/static/` 路径和源码数量保留历史基线口径。后端可通过 `FAB_FRONTEND_DIR` 挂载独立交接目录，模块源码制品只包含后端成员。
+
 快照日期：2026-11-11。当前为 `feat/local-qwen3-runbook` 的 MOD-031 实现快照，执行起点 `638f772`；本版纳入 MOD-031 提交，提交及远程状态以 Git 记录为准。MOD-001～019、MOD-024、MOD-030 的历史验收不变；本轮验证职责拆分与限制见 [031 报告](reports/mod-031-validator.md)。MOD-020～023、MOD-025～029 保持待做/暂缓；默认 HTTP 未启用 Skill，保留兼容 facade 与配置锚点归 MOD-027。
 
 当前实扫 `app/` 为 **309 文件：281 个 Python、28 个静态文件**，与 `evaluations/mod_003_boundaries_v1.json` 一致。业务 Tool 归 `app/tools/`，Fake、模拟 Provider 和 seed 归 `app/demo_data/`；旧 manufacturing/integrations 目录已退出。MOD-031 将共享业务证据规则归 `app/skills/policies/`，通用 evidence 消费显式策略，默认路径由 bootstrap 装配；测试、缓存、日志及运行产物不计入。

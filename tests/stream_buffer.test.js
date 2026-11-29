@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {FabSmoothTextBuffer} = require('../app/static/stream_buffer.js');
+const {FabSmoothTextBuffer} = require('../frontend/static/stream_buffer.js');
 
 test('a batched answer is revealed over multiple frames', () => {
   const buffer = new FabSmoothTextBuffer();

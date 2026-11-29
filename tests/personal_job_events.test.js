@@ -1,5 +1,5 @@
 const assert = require('assert');
-const events = require('../app/static/personal_job_events.js');
+const events = require('../frontend/static/personal_job_events.js');
 
 const received = [];
 const parser = events.createParser(item => received.push(item));
