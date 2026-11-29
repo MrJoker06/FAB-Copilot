@@ -113,7 +113,12 @@ def _copy_current_app(source: Path, target: Path) -> None:
     app = source / "app"
     if not app.is_dir() or app.is_symlink():
         raise ValueError("current app tree is missing or a symlink")
-    for item in app.rglob("*"):
+    frontend = source / "frontend"
+    ui = frontend / "static"
+    if frontend.is_symlink() or ui.is_symlink():
+        raise ValueError("current frontend tree is a symlink")
+    items = (*app.rglob("*"), *ui.rglob("*"))
+    for item in items:
         relative = item.relative_to(source)
         if item.is_symlink():
             raise ValueError(f"symlink is not permitted: {relative}")
@@ -122,7 +127,7 @@ def _copy_current_app(source: Path, target: Path) -> None:
         if any(part in {".cache", "__pycache__", "cache"} for part in relative.parts):
             continue
         if not item.is_file() or (
-            item.suffix != ".py"
+            not (relative.parts[0] == "app" and item.suffix == ".py")
             and not (
                 "static" in relative.parts and item.suffix.lower() in STATIC_SUFFIXES
             )

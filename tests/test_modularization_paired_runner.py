@@ -133,20 +133,21 @@ class FilesystemTests(unittest.TestCase):
     def test_copy_rejects_symlink_and_only_copies_allowed_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root, output = Path(directory) / "root", Path(directory) / "out"
-            (root / "app/static").mkdir(parents=True)
+            (root / "app").mkdir(parents=True)
+            (root / "frontend/static").mkdir(parents=True)
             (root / "app/a.py").write_text("x", encoding="utf-8")
-            (root / "app/static/a.js").write_text("x", encoding="utf-8")
+            (root / "frontend/static/a.js").write_text("x", encoding="utf-8")
             (root / "app/private.txt").write_text("x", encoding="utf-8")
             (root / "app/private.json").write_text("{}", encoding="utf-8")
-            (root / "app/static/.env").write_text("secret", encoding="utf-8")
-            (root / "app/static/private.db").write_bytes(b"secret")
+            (root / "frontend/static/.env").write_text("secret", encoding="utf-8")
+            (root / "frontend/static/private.db").write_bytes(b"secret")
             runner._copy_current_app(root, output)
             self.assertTrue((output / "app/a.py").is_file())
-            self.assertTrue((output / "app/static/a.js").is_file())
+            self.assertTrue((output / "frontend/static/a.js").is_file())
             self.assertFalse((output / "app/private.txt").exists())
             self.assertFalse((output / "app/private.json").exists())
-            self.assertFalse((output / "app/static/.env").exists())
-            self.assertFalse((output / "app/static/private.db").exists())
+            self.assertFalse((output / "frontend/static/.env").exists())
+            self.assertFalse((output / "frontend/static/private.db").exists())
             try:
                 (root / "app/link.py").symlink_to(root / "app/a.py")
             except OSError:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -67,10 +68,25 @@ class RevalidatingStaticFiles(StaticFiles):
         return response
 
 
+def frontend_static_directory(project_dir: Path) -> Path | None:
+    """Resolve the bundled or independently supplied web assets."""
+    override = os.getenv("FAB_FRONTEND_DIR", "").strip()
+    root = Path(override).expanduser() if override else project_dir / "frontend"
+    if override and not root.is_absolute():
+        raise ValueError("FAB_FRONTEND_DIR must be an absolute path")
+    if not override and not root.exists():
+        return None
+    static_dir = root / "static"
+    if not all((static_dir / page).is_file() for page in ("index.html", "admin.html")):
+        raise ValueError("Frontend must contain static/index.html and static/admin.html")
+    return static_dir
+
+
 def create_application(
     *,
     lifespan: Callable[[FastAPI], AsyncContextManager[None]],
     project_dir: Path,
+    frontend_static_dir: Path | None,
     principal_context_middleware,
     request_audit_middleware,
 ) -> FastAPI:
@@ -82,9 +98,10 @@ def create_application(
     )
     app.add_middleware(principal_context_middleware)
     app.add_middleware(request_audit_middleware)
-    app.mount(
-        "/static",
-        RevalidatingStaticFiles(directory=project_dir / "app" / "static"),
-        name="static",
-    )
+    if frontend_static_dir is not None:
+        app.mount(
+            "/static",
+            RevalidatingStaticFiles(directory=frontend_static_dir),
+            name="static",
+        )
     return app

@@ -1,5 +1,7 @@
 # 当前项目精细结构快照
 
+当前前端源码统一在 `frontend/static/`。下文的 `app/static/` 路径和源码数量保留历史基线口径。后端可通过 `FAB_FRONTEND_DIR` 挂载独立交接目录，模块源码制品只包含后端成员。
+
 当前快照：2026-11-16，`experiment/parallel-platform`；MOD-029 以 `c5312d1` 为起点完成 a～e，保留完整门既有失败，见[实施报告](reports/mod-029-tool-result-access.md)。提交及远程状态以 Git 为准。MOD-031 和此前存储拆分分别见 [031 报告](reports/mod-031-validator.md)、[存储报告](reports/persistence-demo-separation.md)，保留其历史验收限制。MOD-020～023、MOD-025～028 仍待做/暂缓，默认 HTTP 未启用 Skill，兼容 facade 与配置锚点归 MOD-027。
 
 当前实扫 `app/` 为 **320 文件：292 个 Python、28 个静态文件**，与 `evaluations/mod_003_boundaries_v1.json` 一致。业务 Tool 归 `app/tools/`，Fake、模拟 Provider 和 seed 归 `app/demo_data/`；旧 manufacturing/integrations 目录已退出。MOD-031 将共享业务证据规则归 `app/skills/policies/`，通用 evidence 消费显式策略，默认路径由 bootstrap 装配；测试、缓存、日志及运行产物不计入。

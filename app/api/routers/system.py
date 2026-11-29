@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 
 from .runtime import NamespaceProvider, RouterBundle
@@ -11,10 +11,11 @@ from .runtime import NamespaceProvider, RouterBundle
 def create_router(deps: NamespaceProvider) -> RouterBundle:
     def render_versioned_page(page: Literal["index", "admin"]) -> HTMLResponse:
         runtime = deps()
-        html = (
-            runtime["_VERSIONED_PAGE_TEMPLATES"][page]
-            .read_text(encoding="utf-8")
-            .replace("__APP_VERSION__", runtime["APP_VERSION"])
+        template = runtime["_VERSIONED_PAGE_TEMPLATES"].get(page)
+        if template is None:
+            raise HTTPException(404, "Frontend is not installed")
+        html = template.read_text(encoding="utf-8").replace(
+            "__APP_VERSION__", runtime["APP_VERSION"]
         )
         return HTMLResponse(
             html, headers={"Cache-Control": "no-cache, no-store, must-revalidate"}
