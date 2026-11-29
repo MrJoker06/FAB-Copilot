@@ -44,6 +44,10 @@
 
 本地合成班次清单、前端明细、岗位校验与聊天引用完成。公司班次和真实数据继续由 GitHub Issue #6 验收。见[实施与验证](../duty-shift-start-checklist-plan.md)。
 
+## GitHub Issue #5 Windows PostgreSQL 并发写入试点
+
+会话与 Agent 运行状态支持可选 PostgreSQL 后端。Windows 原生隔离环境完成并发对照、备份恢复、迁移和回退。当前默认使用 SQLite。目标主机、正式规模与生产切换继续由 GitHub Issue #6 现场验收。见[复现和实测记录](../windows-postgresql-concurrency-plan.md)。
+
 ## TODO 文档治理
 
 2026-11-12，关联 GitHub [Issue #2 第 1 项](https://github.com/MrJoker06/FAB-Copilot/issues/2)。文档整理完成；提交与推送状态以 Git 记录为准，不新增产品或 MOD 编号。

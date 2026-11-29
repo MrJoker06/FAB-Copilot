@@ -12,7 +12,7 @@ class SessionResultCleanupPending(RuntimeError):
 
 def session_results_permitted(session_id: str, tenant_id: str, owner_id: str) -> bool:
     bindings = storage_identity_bindings()
-    with bindings.session_factory() as connection:
+    with bindings.agent_session() as connection:
         row = connection.execute(
             """SELECT 1 FROM chat_sessions s
                WHERE s.session_id=? AND s.tenant_id=? AND s.owner_user_id=?
@@ -36,7 +36,7 @@ def finish_result_deletion(session_id: str, tenant_id: str, owner_id: str) -> No
         factory().revoke_session(
             tenant_id=tenant_id, owner_id=owner_id, session_id=session_id
         )
-        with bindings.session_factory() as connection:
+        with bindings.agent_session() as connection:
             connection.execute(
                 "DELETE FROM agent.chat_sessions WHERE session_id=? AND tenant_id=? AND owner_user_id=?",
                 (session_id, tenant_id, owner_id),
@@ -55,7 +55,7 @@ def recover_result_deletions() -> None:
     if bindings.result_store_factory is None:
         return
     while True:
-        with bindings.session_factory() as connection:
+        with bindings.agent_session() as connection:
             rows = connection.execute(
                 "SELECT session_id,tenant_id,owner_user_id FROM session_result_deletions WHERE status='pending' LIMIT 100"
             ).fetchall()

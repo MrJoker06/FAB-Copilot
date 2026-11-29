@@ -57,6 +57,10 @@ class StorageIdentityBindings:
     factory_search_backend_factory: FactorySearchBackendFactory
     result_store_factory: Callable[[], Any] | None = None
     cancel_session_runs: Callable[[str, str, str], None] | None = None
+    agent_session_factory: SessionFactory | None = None
+
+    def agent_session(self):
+        return (self.agent_session_factory or self.session_factory)()
 
 
 class StorageIdentityNotConfiguredError(RuntimeError):

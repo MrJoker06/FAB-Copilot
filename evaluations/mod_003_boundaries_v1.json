@@ -1080,6 +1080,11 @@
       "artifact_group": "enterprise_adapters"
     },
     {
+      "path": "app/persistence/postgres_agent_state.py",
+      "primary_module": "persistence",
+      "artifact_group": "enterprise_adapters"
+    },
+    {
       "path": "app/persistence/tool_result_store.py",
       "primary_module": "persistence",
       "artifact_group": "enterprise_adapters"
@@ -2819,6 +2824,23 @@
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
+      "source_file": "app/persistence/postgres_agent_state.py",
+      "imports": [],
+      "calls": [
+        "_driver().connect",
+        "connection.execute",
+        "cursor.executemany",
+        "self._connection.execute"
+      ],
+      "table_hints": [
+        "agent.agent_state_version",
+        "agent_state_version",
+        "chat_request_leases",
+        "chat_sessions"
+      ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
       "source_file": "app/persistence/tool_result_store.py",
       "imports": [],
       "calls": [
@@ -3227,6 +3249,14 @@
         "stores": "application SQLite state",
         "exit_task": "MOD-027",
         "init_effects": "explicit application schema/migrations or SQLite connection setup; no simulation data"
+      },
+      {
+        "source_file": "app/persistence/postgres_agent_state.py",
+        "owner": "persistence",
+        "classification": "internal-store",
+        "stores": "Optional PostgreSQL agent schema for sessions, messages, runs, plans, steps, sources, result deletion intents and short request claims",
+        "init_effects": "Only the explicit initialize command creates the versioned PostgreSQL state schema; optional runtime selection opens a bounded pool",
+        "exit_task": "MOD-027"
       },
       {
         "source_file": "app/persistence/tool_result_store.py",

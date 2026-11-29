@@ -5,8 +5,16 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
-from .database import db_session
+from .database import db_session as _sqlite_session
+from ..core.storage_identity_ports import configured_storage_identity
 from ..core.identity import current_principal
+
+
+def db_session():
+    bindings = configured_storage_identity()
+    if bindings is not None and bindings.agent_session_factory is not None:
+        return bindings.agent_session()
+    return _sqlite_session()
 
 
 _SCOPE_PARAMETERS = (

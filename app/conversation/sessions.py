@@ -13,7 +13,7 @@ from .result_lifecycle import (
 
 
 def db_session():
-    return storage_identity_bindings().session_factory()
+    return storage_identity_bindings().agent_session()
 
 
 def executions_for_session(connection, session_id: str) -> dict[int, dict]:
@@ -188,12 +188,13 @@ def delete_sessions_permanently(session_ids: list[str]) -> dict:
     placeholders = ", ".join("?" for _ in unique_ids)
     tenant_id, owner_user_id = _scope()
     with db_session() as connection:
+        lock = " ORDER BY session_id FOR UPDATE" if getattr(connection, "is_postgres", False) else ""
         existing_ids = {
             row[0]
             for row in connection.execute(
                 f"""SELECT session_id FROM chat_sessions
                     WHERE tenant_id = ? AND owner_user_id = ?
-                      AND session_id IN ({placeholders})""",
+                      AND session_id IN ({placeholders})""" + lock,
                 [tenant_id, owner_user_id, *unique_ids],
             ).fetchall()
         }
@@ -209,7 +210,7 @@ def delete_sessions_permanently(session_ids: list[str]) -> dict:
         result_cleanup = storage_identity_bindings().result_store_factory is not None
         if result_cleanup:
             connection.executemany(
-                "INSERT OR IGNORE INTO agent.session_result_deletions(tenant_id,owner_user_id,session_id,status,requested_at) VALUES (?,?,?,'pending',?)",
+                "INSERT INTO agent.session_result_deletions(tenant_id,owner_user_id,session_id,status,requested_at) VALUES (?,?,?,'pending',?) ON CONFLICT DO NOTHING",
                 [(tenant_id, owner_user_id, item, _now()) for item in deleted_ids],
             )
         else:
@@ -271,12 +272,17 @@ def cached_agent_result(session_id: str, client_message_id: str | None) -> dict 
         return None
     tenant_id, owner_user_id = _scope()
     with db_session() as connection:
+        client_id = (
+            "(m.metadata_json::json ->> 'client_message_id')"
+            if getattr(connection, "is_postgres", False)
+            else "json_extract(m.metadata_json, '$.client_message_id')"
+        )
         row = connection.execute(
-            """SELECT m.content, m.metadata_json FROM chat_messages m
+            f"""SELECT m.content, m.metadata_json FROM chat_messages m
                JOIN chat_sessions s ON s.session_id = m.session_id
                WHERE m.session_id = ? AND m.role = 'assistant'
                  AND s.tenant_id = ? AND s.owner_user_id = ?
-                 AND json_extract(metadata_json, '$.client_message_id') = ?
+                 AND {client_id} = ?
                ORDER BY m.message_id DESC LIMIT 1""",
             (session_id, tenant_id, owner_user_id, client_message_id),
         ).fetchone()
@@ -319,8 +325,16 @@ def append_message(
     timestamp = _now()
     tenant_id, owner_user_id = _scope()
     with db_session() as connection:
+        postgres = getattr(connection, "is_postgres", False)
+        lock = " FOR UPDATE" if postgres else ""
         if storage_identity_bindings().result_store_factory is not None:
-            connection.execute("BEGIN IMMEDIATE")
+            if postgres:
+                connection.execute(
+                    "SELECT session_id FROM chat_sessions WHERE session_id=? AND tenant_id=? AND owner_user_id=? FOR UPDATE",
+                    (session_id, tenant_id, owner_user_id),
+                )
+            else:
+                connection.execute("BEGIN IMMEDIATE")
             deleting = connection.execute(
                 "SELECT 1 FROM session_result_deletions WHERE session_id=? AND tenant_id=? AND owner_user_id=?",
                 (session_id, tenant_id, owner_user_id),
@@ -329,7 +343,7 @@ def append_message(
                 raise ValueError("会话正在删除")
         session = connection.execute(
             """SELECT title FROM chat_sessions
-               WHERE session_id = ? AND tenant_id = ? AND owner_user_id = ?""",
+               WHERE session_id = ? AND tenant_id = ? AND owner_user_id = ?""" + lock,
             (session_id, tenant_id, owner_user_id),
         ).fetchone()
         if session is None:
@@ -356,7 +370,7 @@ def append_message(
                 }
         cursor = connection.execute(
             """INSERT INTO agent.chat_messages(session_id, role, content, metadata_json, client_message_id, created_at)
-               VALUES (?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?) RETURNING message_id""",
             (
                 session_id,
                 role,
@@ -366,6 +380,7 @@ def append_message(
                 timestamp,
             ),
         )
+        message_id = cursor.fetchone()[0]
         title = session["title"]
         if role == "user" and title == "新会话":
             title = content.strip().replace("\n", " ")[:50] or title
@@ -381,7 +396,7 @@ def append_message(
         )
         connection.commit()
     return {
-        "message_id": cursor.lastrowid,
+        "message_id": message_id,
         "role": role,
         "content": content,
         "metadata": metadata or {},

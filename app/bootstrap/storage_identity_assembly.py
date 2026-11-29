@@ -27,6 +27,15 @@ def _session_factory():
     return database.db_session()
 
 
+def _agent_session():
+    dsn = getattr(get_settings(), "agent_state_postgresql_dsn", "")
+    if not dsn:
+        return _session_factory()
+    from ..persistence.postgres_agent_state import session
+
+    return session(dsn)
+
+
 def _current_principal():
     return identity.current_principal()
 
@@ -95,6 +104,7 @@ DEFAULT_STORAGE_IDENTITY_BINDINGS = StorageIdentityBindings(
     factory_search_backend_factory=_sqlite_factory_search_backend,
     result_store_factory=result_store,
     cancel_session_runs=_cancel_session_runs,
+    agent_session_factory=_agent_session,
 )
 
 

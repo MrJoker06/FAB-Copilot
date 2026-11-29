@@ -7,7 +7,7 @@ from ..core.storage_identity_ports import PrincipalView, storage_identity_bindin
 
 
 def db_session():
-    return storage_identity_bindings().session_factory()
+    return storage_identity_bindings().agent_session()
 
 
 _lock = threading.Lock()
@@ -95,7 +95,7 @@ def admin_runtime_overview(hours: int = 24, recent_limit: int = 30) -> dict:
                       COUNT(r.run_id) AS run_count,
                       SUM(CASE WHEN r.status = 'success' THEN 1 ELSE 0 END) AS success_runs,
                       SUM(CASE WHEN r.status IN ('error', 'interrupted') THEN 1 ELSE 0 END) AS failed_runs,
-                      ROUND(AVG(r.duration_ms), 1) AS avg_duration_ms,
+                      ROUND(CAST(AVG(r.duration_ms) AS NUMERIC), 1) AS avg_duration_ms,
                       COALESCE(SUM(r.input_tokens), 0) AS input_tokens,
                       COALESCE(SUM(r.output_tokens), 0) AS output_tokens,
                       MAX(r.completed_at) AS last_run_at
@@ -126,6 +126,8 @@ def admin_runtime_overview(hours: int = 24, recent_limit: int = 30) -> dict:
     persisted_keys = set()
     for row in rows:
         item = dict(row)
+        if item["avg_duration_ms"] is not None:
+            item["avg_duration_ms"] = float(item["avg_duration_ms"])
         key = (item["tenant_id"], item["user_id"])
         persisted_keys.add(key)
         runtime = live.get(key, {})

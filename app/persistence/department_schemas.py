@@ -161,46 +161,7 @@ CREATE INDEX IF NOT EXISTS idx_personal_jobs_owner_updated ON personal_knowledge
 )
 
 
-AGENT_SCHEMA = (
-    SCHEMA_METADATA
-    + """
-CREATE TABLE IF NOT EXISTS model_catalog (
-    model_id TEXT PRIMARY KEY,
-    display_name TEXT NOT NULL,
-    provider TEXT NOT NULL,
-    provider_model TEXT NOT NULL,
-    base_url TEXT NOT NULL,
-    status TEXT NOT NULL CHECK(status IN ('published', 'retired')),
-    capabilities_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(capabilities_json)),
-    compatibility_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(compatibility_json)),
-    compatibility_checked_at TEXT,
-    created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    published_at TEXT
-);
-
-CREATE TABLE IF NOT EXISTS model_health (
-    model_id TEXT PRIMARY KEY REFERENCES model_catalog(model_id) ON DELETE CASCADE,
-    status TEXT NOT NULL DEFAULT 'unknown' CHECK(status IN ('unknown', 'healthy', 'degraded', 'open', 'half_open')),
-    consecutive_failures INTEGER NOT NULL DEFAULT 0 CHECK(consecutive_failures >= 0),
-    opened_at TEXT,
-    open_until TEXT,
-    recovery_claimed_at TEXT,
-    last_success_at TEXT,
-    last_failure_at TEXT,
-    last_error_category TEXT,
-    updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS user_model_preferences (
-    tenant_id TEXT NOT NULL,
-    user_id TEXT NOT NULL,
-    model_id TEXT NOT NULL REFERENCES model_catalog(model_id),
-    updated_at TEXT NOT NULL,
-    PRIMARY KEY(tenant_id, user_id)
-);
-
+AGENT_STATE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS chat_sessions (
     session_id TEXT PRIMARY KEY,
     tenant_id TEXT NOT NULL DEFAULT 'demo-fab',
@@ -314,8 +275,6 @@ CREATE TABLE IF NOT EXISTS message_sources (
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_messages_session ON chat_messages(session_id, message_id);
-CREATE INDEX IF NOT EXISTS idx_model_catalog_status ON model_catalog(status, published_at DESC);
-CREATE INDEX IF NOT EXISTS idx_model_preferences_model ON user_model_preferences(model_id);
 CREATE INDEX IF NOT EXISTS idx_chat_sessions_updated ON chat_sessions(updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_chat_sessions_owner_updated ON chat_sessions(tenant_id, owner_user_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_agent_runs_session ON agent_runs(session_id, completed_at DESC);
@@ -325,11 +284,55 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_tool_events_sequence ON agent_tool_e
 CREATE INDEX IF NOT EXISTS idx_execution_plans_status ON agent_execution_plans(execution_status, updated_at);
 CREATE INDEX IF NOT EXISTS idx_plan_steps_run_status ON agent_plan_steps(run_id, status, sequence_no);
 CREATE INDEX IF NOT EXISTS idx_message_sources_message ON message_sources(message_id);
+""" + SESSION_RESULT_DELETION_SCHEMA
+
+AGENT_SCHEMA = (
+    SCHEMA_METADATA
+    + """
+CREATE TABLE IF NOT EXISTS model_catalog (
+    model_id TEXT PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    provider_model TEXT NOT NULL,
+    base_url TEXT NOT NULL,
+    status TEXT NOT NULL CHECK(status IN ('published', 'retired')),
+    capabilities_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(capabilities_json)),
+    compatibility_json TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(compatibility_json)),
+    compatibility_checked_at TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    published_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS model_health (
+    model_id TEXT PRIMARY KEY REFERENCES model_catalog(model_id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'unknown' CHECK(status IN ('unknown', 'healthy', 'degraded', 'open', 'half_open')),
+    consecutive_failures INTEGER NOT NULL DEFAULT 0 CHECK(consecutive_failures >= 0),
+    opened_at TEXT,
+    open_until TEXT,
+    recovery_claimed_at TEXT,
+    last_success_at TEXT,
+    last_failure_at TEXT,
+    last_error_category TEXT,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_model_preferences (
+    tenant_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    model_id TEXT NOT NULL REFERENCES model_catalog(model_id),
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY(tenant_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_model_catalog_status ON model_catalog(status, published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_model_preferences_model ON user_model_preferences(model_id);
 """
 )
 
 
-AGENT_SCHEMA += SESSION_RESULT_DELETION_SCHEMA
+AGENT_SCHEMA += AGENT_STATE_SCHEMA
 
 DEPARTMENT_SCHEMAS = {"knowledge": KNOWLEDGE_SCHEMA, "agent": AGENT_SCHEMA, "personal": PERSONAL_SCHEMA}
 
