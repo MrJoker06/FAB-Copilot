@@ -1290,166 +1290,6 @@
       "artifact_group": "platform_core"
     },
     {
-      "path": "app/static/admin.css",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/admin.html",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/admin.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/bootstrap.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/chat/controller.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/chat/presenter.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/commonality/controller.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/commonality/model.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/core/api.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/core/dom.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/core/state.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/core/toast.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/core/version.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/dashboard/controller.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/knowledge/controller.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/layout/controller.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/model/controller.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/sessions/controller.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/app/shift/controller.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/capabilities.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/index.html",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/model_capabilities.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/personal_job_events.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/personal_knowledge_metadata.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/personal_upload_queue.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/source_presenter.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/stream_buffer.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/stream_diagnostics.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/stream_markdown.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/styles.css",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/static/thinking_control.js",
-      "primary_module": "static_ui",
-      "artifact_group": "application_bundle"
-    },
-    {
       "path": "app/telemetry/__init__.py",
       "primary_module": "observability",
       "artifact_group": "platform_core"
@@ -1832,9 +1672,6 @@
       "persistence",
       "tool_system"
     ],
-    "static_ui": [
-      "static_ui"
-    ],
     "skills": [
       "skills"
     ],
@@ -1854,7 +1691,6 @@
       "runtime",
       "simulation",
       "skills",
-      "static_ui",
       "tool_system"
     ]
   },

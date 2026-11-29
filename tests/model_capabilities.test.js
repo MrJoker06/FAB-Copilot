@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const capabilities = require('../app/static/model_capabilities.js');
+const capabilities = require('../frontend/static/model_capabilities.js');
 
 test('publish payload always contains exactly four strict boolean capabilities', () => {
   assert.deepEqual(capabilities.publishPayload({streaming: true, thinking: 1, unexpected: true}), {

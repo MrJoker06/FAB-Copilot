@@ -2,9 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
-const html = fs.readFileSync('app/static/admin.html', 'utf8');
-const script = fs.readFileSync('app/static/admin.js', 'utf8');
-const css = fs.readFileSync('app/static/admin.css', 'utf8');
+const html = fs.readFileSync('frontend/static/admin.html', 'utf8');
+const script = fs.readFileSync('frontend/static/admin.js', 'utf8');
+const css = fs.readFileSync('frontend/static/admin.css', 'utf8');
 
 test('admin catalog exposes separate declaration and explicit compatibility actions', () => {
   assert.match(html, /editCapabilitiesDialog/);

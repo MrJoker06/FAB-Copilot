@@ -165,6 +165,7 @@ class ApiRuntimeBoundaryTests(unittest.TestCase):
         app = create_application(
             lifespan=test_lifespan,
             project_dir=main.PROJECT_DIR,
+            frontend_static_dir=main.PROJECT_DIR / "frontend" / "static",
             principal_context_middleware=PrincipalContextMiddleware,
             request_audit_middleware=RequestAuditMiddleware,
         )

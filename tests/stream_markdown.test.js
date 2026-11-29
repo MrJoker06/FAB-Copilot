@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {FabIncrementalMarkdown, presentableMarkdownTail, stableMarkdownBoundary} = require('../app/static/stream_markdown.js');
+const {FabIncrementalMarkdown, presentableMarkdownTail, stableMarkdownBoundary} = require('../frontend/static/stream_markdown.js');
 
 test('completed markdown blocks are emitted once while only the tail changes', () => {
   const stream = new FabIncrementalMarkdown();

@@ -107,7 +107,7 @@ def collect_api_contract() -> dict[str, Any]:
 
 def _collect_page_contract(name: str) -> dict[str, Any]:
     parser = _PageContractParser()
-    parser.feed((PROJECT_DIR / "app" / "static" / f"{name}.html").read_text(encoding="utf-8"))
+    parser.feed((PROJECT_DIR / "frontend" / "static" / f"{name}.html").read_text(encoding="utf-8"))
     if len(parser.element_ids) != len(set(parser.element_ids)):
         raise ValueError(f"duplicate DOM id in {name}.html")
     return {

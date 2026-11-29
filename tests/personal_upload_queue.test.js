@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const queue = require('../app/static/personal_upload_queue.js');
+const queue = require('../frontend/static/personal_upload_queue.js');
 
 function file(name, size = 10, lastModified = 1, type = 'text/plain') { return {name, size, lastModified, type}; }
 

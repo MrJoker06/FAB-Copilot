@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse
 
 from .runtime import NamespaceProvider, RouterBundle
@@ -13,10 +13,11 @@ _PAGE_VIEWS = ("dashboard", "reports", "commonality", "procedures", "autosystem"
 def create_router(deps: NamespaceProvider) -> RouterBundle:
     def render_versioned_page(page: Literal["index", "admin"], view: str | None = None) -> HTMLResponse:
         runtime = deps()
-        html = (
-            runtime["_VERSIONED_PAGE_TEMPLATES"][page]
-            .read_text(encoding="utf-8")
-            .replace("__APP_VERSION__", runtime["APP_VERSION"])
+        template = runtime["_VERSIONED_PAGE_TEMPLATES"].get(page)
+        if template is None:
+            raise HTTPException(404, "Frontend is not installed")
+        html = template.read_text(encoding="utf-8").replace(
+            "__APP_VERSION__", runtime["APP_VERSION"]
         )
         if page == "index":
             selected = "procedures" if view == "cases" else view

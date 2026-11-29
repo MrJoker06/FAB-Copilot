@@ -38,7 +38,6 @@ MODULES = {
     "observability",
     "application_bootstrap",
     "core_contracts_configuration",
-    "static_ui",
     "skills",
 }
 REQUIRED_COMPATIBILITY_FIELDS = {
@@ -118,11 +117,14 @@ def ownership_errors(project_dir: Path, manifest: dict[str, object]) -> list[str
     actual = app_files(project_dir)
     if not (project_dir / "app").is_dir():
         errors.append("application directory missing: app")
-    for path in (project_dir / "app").rglob("*"):
-        if path.is_symlink():
-            errors.append(
-                f"symlink rejected: {path.relative_to(project_dir).as_posix()}"
-            )
+    for name in ("app", "frontend"):
+        root = project_dir / name
+        paths = (root,) if root.is_symlink() else root.rglob("*")
+        for path in paths:
+            if path.is_symlink():
+                errors.append(
+                    f"symlink rejected: {path.relative_to(project_dir).as_posix()}"
+                )
     seen: set[str] = set()
     for entry in entries:
         path, module, artifact = (
