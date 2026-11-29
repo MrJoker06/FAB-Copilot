@@ -9,7 +9,12 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from .api.application import ApplicationDependencies, create_application, lifespan_for
+from .api.application import (
+    ApplicationDependencies,
+    create_application,
+    frontend_static_directory,
+    lifespan_for,
+)
 from .api.dependencies import (
     AuthenticationDependencies,
 )
@@ -104,9 +109,11 @@ async def lifespan(app_instance: FastAPI):
         yield
 
 
+_FRONTEND_STATIC_DIR = frontend_static_directory(PROJECT_DIR)
 app = create_application(
     lifespan=lifespan,
     project_dir=PROJECT_DIR,
+    frontend_static_dir=_FRONTEND_STATIC_DIR,
     principal_context_middleware=PrincipalContextMiddleware,
     request_audit_middleware=RequestAuditMiddleware,
 )
@@ -176,10 +183,11 @@ def personal_problem(exc: PersonalKnowledgeError) -> HTTPException:
     return _personal_problem(exc)
 
 
-_VERSIONED_PAGE_TEMPLATES = {
-    "index": PROJECT_DIR / "app" / "static" / "index.html",
-    "admin": PROJECT_DIR / "app" / "static" / "admin.html",
-}
+_VERSIONED_PAGE_TEMPLATES = (
+    {page: _FRONTEND_STATIC_DIR / f"{page}.html" for page in ("index", "admin")}
+    if _FRONTEND_STATIC_DIR is not None
+    else {}
+)
 
 
 def _router_namespace():
