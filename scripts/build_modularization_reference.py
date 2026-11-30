@@ -9,11 +9,14 @@ import subprocess
 import zipfile
 from collections.abc import Callable
 from datetime import date
+from io import BytesIO
 from pathlib import Path, PurePosixPath
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 REFERENCE_ID = "mod-002-reference-v4"
 BASE_REVISION = "0c93cf6075e181caf1e61dfbcc6c616ff3a0f7e4"
+APPROVED_REVISION = "db4cee6a4dc1890d851625d47c87744acae6e841"
+APPROVED_ARCHIVE_PATH = "evaluations/mod_002_reference_v4.zip"
 OVERLAYS = (
     "app/core/identity.py",
     "app/core/settings.py",
@@ -202,19 +205,18 @@ def build_members(
             f"git:{BASE_REVISION}",
             git(project, "show", f"{BASE_REVISION}:{name}"),
         )
-    for name in OVERLAYS + FIXTURES:
-        safe = str(_safe_member(name))
-        source = project / safe
-        if (
-            source.is_symlink()
-            or not _inside_project(project, source)
-            or not source.is_file()
-        ):
-            raise ValueError(f"missing or unsafe overlay/fixture: {safe}")
-        members[safe] = (
-            "current-reviewed-overlay" if safe in OVERLAYS else "current-fixture",
-            source.read_bytes(),
-        )
+    approved = git(project, "show", f"{APPROVED_REVISION}:{APPROVED_ARCHIVE_PATH}")
+    # Preserve v4 member names and bytes after the source directories moved.
+    try:
+        with zipfile.ZipFile(BytesIO(approved)) as archive:
+            for name in OVERLAYS + FIXTURES:
+                safe = str(_safe_member(name))
+                members[safe] = (
+                    "current-reviewed-overlay" if safe in OVERLAYS else "current-fixture",
+                    archive.read(safe),
+                )
+    except (KeyError, zipfile.BadZipFile) as exc:
+        raise ValueError("approved v4 archive is missing a required overlay or fixture") from exc
     for name in members:
         _safe_member(name)
     if "app/evidence/serialization.py" in members:

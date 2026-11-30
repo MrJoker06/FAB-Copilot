@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import warnings
 import zipfile
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -18,10 +19,6 @@ class ModularizationReferenceTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.project = Path(self.temporary.name) / "project"
         self.project.mkdir()
-        for name in reference.OVERLAYS + reference.FIXTURES:
-            path = self.project / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(name.encode())
 
     def tearDown(self) -> None:
         self.temporary.cleanup()
@@ -33,6 +30,12 @@ class ModularizationReferenceTests(unittest.TestCase):
                 b"100644 blob deadbeef\tapp/evidence/semantics.py\n"
             )
         if args[0] == "show":
+            if args[1] == f"{reference.APPROVED_REVISION}:{reference.APPROVED_ARCHIVE_PATH}":
+                data = BytesIO()
+                with zipfile.ZipFile(data, "w") as archive:
+                    for name in reference.OVERLAYS + reference.FIXTURES:
+                        archive.writestr(name, name.encode())
+                return data.getvalue()
             return b"base"
         self.fail(f"unexpected git call: {args}")
 
@@ -99,8 +102,9 @@ class ModularizationReferenceTests(unittest.TestCase):
             members["app/evidence/semantics.py"][0], f"git:{reference.BASE_REVISION}"
         )
         self.assertNotIn("app/evidence/serialization.py", members)
-        self.assertEqual(members[reference.OVERLAYS[0]][0], "current-reviewed-overlay")
-        self.assertEqual(members[reference.FIXTURES[0]][0], "current-fixture")
+        overlay, fixture = reference.OVERLAYS[0], reference.FIXTURES[0]
+        self.assertEqual(members[overlay], ("current-reviewed-overlay", overlay.encode()))
+        self.assertEqual(members[fixture], ("current-fixture", fixture.encode()))
 
     def test_base_members_rejects_bad_modes_and_ignores_non_app(self) -> None:
         bad_git = Mock(return_value=b"100755 blob deadbeef\tapp/base.py\n")
@@ -137,19 +141,21 @@ class ModularizationReferenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reference.base_members(self.project, git)
 
-    @requires_symlinks
-    def test_overlay_symlink_escape_is_rejected(self) -> None:
-        outside = Path(self.temporary.name) / "outside"
-        outside.mkdir()
-        (outside / "identity.py").write_bytes(b"outside")
-        overlay_parent = self.project / "app/core"
-        for child in overlay_parent.iterdir():
-            child.unlink()
-        overlay_parent.rmdir()
-        overlay_parent.symlink_to(outside, target_is_directory=True)
+    def test_incomplete_approved_archive_is_rejected_even_if_local_overlay_exists(self) -> None:
+        path = self.project / reference.OVERLAYS[0]
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"unapproved replacement")
 
-        with self.assertRaisesRegex(ValueError, "unsafe overlay"):
-            reference.build_members(self.project, self._git)
+        def git(project, *args):
+            if args == ("show", f"{reference.APPROVED_REVISION}:{reference.APPROVED_ARCHIVE_PATH}"):
+                data = BytesIO()
+                with zipfile.ZipFile(data, "w"):
+                    pass
+                return data.getvalue()
+            return self._git(project, *args)
+
+        with self.assertRaisesRegex(ValueError, "missing a required overlay"):
+            reference.build_members(self.project, git)
 
     def test_write_reference_refuses_existing_zip_before_git(self) -> None:
         output = self.project / "reference.zip"
