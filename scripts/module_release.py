@@ -103,21 +103,21 @@ def ownership() -> tuple[dict[str, str], list[str]]:
 def profile_sources(spec: dict[str, Any] | None = None) -> dict[str, list[str]]:
     spec = spec or load_spec()
     tool = _json(TOOL_SOURCES).get("portable_source_files")
-    portable = (
-        _json(PORTABLE_UNITS).get("units", {}).get("model_transport", {}).get("files")
-    )
-    if not isinstance(tool, list) or not isinstance(portable, list):
+    portable = _json(PORTABLE_UNITS)["units"]
+    if not isinstance(tool, list):
         raise TypeError("source inventory is invalid")
     sources = {
         "tool_sources": tool,
         "skill_release": spec["profiles"]["skill_release"]["source_files"],
         "application_storage": spec["profiles"]["application_storage"]["source_files"],
-        "model_transport": [
-            item
-            for item in portable
-            if isinstance(item, str) and item.startswith("app/")
-        ],
     }
+    for profile, unit in (
+        ("model_transport", "model_transport"),
+        ("memory_context", "memory_core"),
+    ):
+        sources[profile] = [
+            item for item in portable[unit]["files"] if item.startswith("app/")
+        ]
     owners, _ = ownership()
     for name, items in sources.items():
         if not isinstance(items, list) or not items or len(items) != len(set(items)):
@@ -218,8 +218,15 @@ def build(output: Path, *, build_id: str | None = None) -> dict[str, Any]:
         encoding="utf-8",
         newline="\n",
     )
-    for script in ("install_module_release.py", "verify_module_release.py"):
+    for script in (
+        "install_module_release.py",
+        "verify_module_release.py",
+        "run_module_demo.py",
+    ):
         shutil.copyfile(ROOT / "scripts" / script, output / script)
+    shutil.copyfile(
+        ROOT / "docs" / "module-demo-guide.md", output / "module-demo-guide.md"
+    )
     return release
 
 

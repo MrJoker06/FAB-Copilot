@@ -194,6 +194,8 @@ class ModuleReleaseTests(unittest.TestCase):
             )
             self.assertTrue((first / "install_module_release.py").is_file())
             self.assertTrue((first / "verify_module_release.py").is_file())
+            self.assertTrue((first / "run_module_demo.py").is_file())
+            self.assertTrue((first / "module-demo-guide.md").is_file())
             self.assertEqual(len(release["ownership"]), 316)
             self.assertEqual(
                 len(release["profiles"]["tool_sources"]["source_files"]), 109
@@ -211,8 +213,9 @@ class ModuleReleaseTests(unittest.TestCase):
             for entry in ("app/api/capability_directory.py", "app/bootstrap/capability_catalog.py", "app/bootstrap/duty_chat_skill.py"):
                 self.assertIn(entry, release["ownership"])
                 self.assertNotIn(entry, union)
-            self.assertEqual(len(union), 167)
-            self.assertEqual(len(union | resources), 171)
+            self.assertEqual(len(release["profiles"]["memory_context"]["source_files"]), 10)
+            self.assertEqual(len(union), 176)
+            self.assertEqual(len(union | resources), 180)
             self.assertTrue(
                 all(name.startswith("app/") for name in release["ownership"])
             )

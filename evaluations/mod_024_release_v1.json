@@ -280,6 +280,9 @@
         "typing_extensions==4.16.0"
       ]
     },
+    "memory_context": {
+      "external_dependencies": []
+    },
     "application_storage": {
       "source_files": [
         "app/__init__.py",
@@ -314,7 +317,8 @@
         ],
         "skill_release": [],
         "tool_sources": [],
-        "application_storage": []
+        "application_storage": [],
+        "memory_context": []
       },
       "python_implementation": "CPython",
       "python_version": "3.11.15",
@@ -335,7 +339,8 @@
         ],
         "skill_release": [],
         "tool_sources": [],
-        "application_storage": []
+        "application_storage": [],
+        "memory_context": []
       },
       "python_implementation": "CPython",
       "python_version": "3.13.5",
