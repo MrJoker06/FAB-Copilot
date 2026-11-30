@@ -156,7 +156,7 @@ class AgentRuntimeBoundaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_ready_stage_skips_non_ready_plan(self):
         state = CoordinatorRunState("问题", None, "run-1", None, False)
-        state.execution_plan = SimpleNamespace(status="needs_model")
+        state.planning = SimpleNamespace(execution_plan=SimpleNamespace(status="needs_model"))
 
         self.assertIsNone(await execute_ready_synthesis(state, deps=object()))
 
@@ -165,14 +165,12 @@ class AgentRuntimeBoundaryTests(unittest.IsolatedAsyncioTestCase):
         state.settings = SimpleNamespace()
         state.connection = SimpleNamespace()
         state.intent_route = SimpleNamespace()
-        state.execution_plan = SimpleNamespace()
-        state.selected_playbook = SimpleNamespace()
         state.loop_guard = SimpleNamespace()
         state.main_recovery_trial = False
         state.health_enabled = False
         state.selected_model_id = "model"
         state.analysis_question = "请用表格比较"
-        state.playbook_selection = SimpleNamespace()
+        state.planning = SimpleNamespace()
         state.context_resolution = SimpleNamespace()
         state.messages = []
         state.trace = []
@@ -200,7 +198,7 @@ class AgentRuntimeBoundaryTests(unittest.IsolatedAsyncioTestCase):
             execute_registered_tool=lambda *_: None, usable_knowledge_result=lambda *_: False,
             normalize_general_knowledge_answer=lambda value: value,
             has_knowledge_fallback_disclosure=lambda *_: False,
-            knowledge_fallback_state=lambda *_: {}, validate_evidence=lambda *_: None,
+            knowledge_fallback_state=lambda *_: {},
             create_answer_contract=lambda *_a, **_k: None, validator_system_message=lambda *_: "",
             synthesizer_system_message=lambda *_: "", synthesize_legacy_answer=lambda *_: None,
             synthesize_submission=lambda *_a, **_k: None, emit_answer_synthesis=lambda *_: None,

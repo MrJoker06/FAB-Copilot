@@ -102,7 +102,7 @@ class SkillReleaseAssemblyTests(unittest.TestCase):
         self.as_of = date(2026, 10, 31)
         self.route = route_question(_QUESTION, self.as_of)
         self.workflow = LithoCpkWorkflow()
-        self.plan, _ = self.workflow.build(_QUESTION, self.route)
+        self.plan = self.workflow.build(_QUESTION, self.route)
         self.source = (
             Path(__file__).parents[1]
             / "app"
@@ -322,7 +322,6 @@ class SkillReleaseAssemblyTests(unittest.TestCase):
             self.assertEqual(
                 old.app.skill_binding.workflow.evidence_validator(
                     self.plan,
-                    old.app.skill_binding.selection.selected_playbook,
                     list(old_observations),
                 ).coverage["required_covered"],
                 3,
@@ -330,7 +329,6 @@ class SkillReleaseAssemblyTests(unittest.TestCase):
             self.assertEqual(
                 new.app.skill_binding.workflow.evidence_validator(
                     self.plan,
-                    new.app.skill_binding.selection.selected_playbook,
                     list(new_observations),
                 ).coverage["required_covered"],
                 3,

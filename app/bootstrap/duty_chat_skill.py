@@ -193,7 +193,7 @@ class DutyChatSkill:
                 reason="Skill 运行范围尚未确认。",
             )
         try:
-            plan, _ = self.workflow.build(self.question, route)
+            plan = self.workflow.build(self.question, route)
         except (LithoCpkWorkflowError, SkillAssemblyError) as error:
             raise DutySkillError(
                 "SKILL_UNAVAILABLE", "当前请求无法生成技能执行计划。", 409

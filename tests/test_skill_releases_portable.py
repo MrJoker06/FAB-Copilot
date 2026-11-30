@@ -122,10 +122,10 @@ from app.intent_runtime.routing import route_question
 from app.knowledge.decision import usable_result
 from app.skills.catalog import SkillReference
 from app.skills.releases import SkillReleaseStore
-route = route_question(_QUESTION, date(2026,10,31)); workflow = LithoCpkWorkflow(); plan,_ = workflow.build(_QUESTION,route)
+route = route_question(_QUESTION, date(2026,10,31)); workflow = LithoCpkWorkflow(); plan = workflow.build(_QUESTION,route)
 bindings, adapters = _bindings(plan,date(2026,10,31),_Principal()); inventory = _inventory(bindings,(workflow,))
 FRONTMATTER = '---\nname: litho-cpk-diagnostic\ndescription: Portable release fixture.\n---\n\n'
-store = SkillReleaseStore(); (author/'SKILL.md').write_text(FRONTMATTER + '# published one\n'); store.publish(author,inventory); v1 = SkillReference('litho-cpk-diagnostic','2.0.0'); store.activate(v1)
+store = SkillReleaseStore(); (author/'SKILL.md').write_text(FRONTMATTER + '# published one\n'); v1 = store.publish(author,inventory).reference; store.activate(v1)
 class Events:
  async def emit(self,event): return None
 class Model:
@@ -151,7 +151,7 @@ async def execute(app,model,holder,mode,run=None):
   binding=bind_ready_run(app.skill_binding.plan,guard,run,projector); outcome=await execute_dispatched_ready_plan(app.skill_binding.plan,guard,context.run_id,None,binding=binding,notify=notify,emit_event=lambda *a,**k:None)
  else:
   binding=bind_loop_run(app.skill_binding.plan,guard,run,projector); first=await run.model_stage(call_id='first',messages=(ModelMessage('user',_QUESTION),)); outcome=await execute_dispatched_loop_round(app.skill_binding.plan,guard,context.run_id,1,classify_loop_response(first.value),None,binding=binding,notify=notify,emit_event=lambda *a,**k:None); await run.model_stage(call_id='second',messages=(ModelMessage('user',_QUESTION),ModelMessage('assistant','',tool_calls=first.value.tool_calls),*(ModelMessage('tool',x['content'],tool_call_id=x['tool_call_id']) for x in outcome.tool_messages)))
- observations=tuple(EvidenceObservation(**item) for item in outcome.observation_payloads); validation=app.skill_binding.workflow.evidence_validator(app.skill_binding.plan,app.skill_binding.selection.selected_playbook,list(observations)); assert validation.coverage['required_covered']==3; assert all(x['status']=='ok' for x in outcome.trace); return run
+ observations=tuple(EvidenceObservation(**item) for item in outcome.observation_payloads); validation=app.skill_binding.workflow.evidence_validator(app.skill_binding.plan,list(observations)); assert validation.coverage['required_covered']==3; assert all(x['status']=='ok' for x in outcome.trace); return run
 old,oldmodel,oldholder=app_for(v1); oldprojector=ReadyResultPolicy(frozenset({'search_knowledge'}),usable_result); oldrun=old.new_run(RuntimeContext(_Principal(),'portable-old',ToolExecutionLimits(20,100,time.monotonic()+5)),result_policy=oldprojector)
 v2root = author.parent.parent / 'v2' / author.name; shutil.copytree(author,v2root); manifest=json.loads((v2root/'manifest.json').read_text()); manifest['version']='3.0.0'; (v2root/'manifest.json').write_text(json.dumps(manifest)); (v2root/'SKILL.md').write_text(FRONTMATTER + '# published two\n'); store.publish(v2root,inventory); shutil.rmtree(author)
 asyncio.run(oldrun.model_stage(call_id='old-after-publication',messages=(ModelMessage('user',_QUESTION),))); assert 'published one' in oldmodel.requests[-1].messages[1].content

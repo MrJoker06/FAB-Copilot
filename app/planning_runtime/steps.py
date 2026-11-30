@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from app.planning_runtime.playbook_contracts import EvidenceRequirement
 from ..intent_runtime.contracts import IntentRoute
 from .contracts import PlanBudget, PlanStep
 from .queries import _base_parameters, _manufacturing_queries
 from .scope import _scope_role, _step_scope, _step_semantics, _target_scope
+
+if TYPE_CHECKING:
+    from ..skills.policies.manufacturing import EvidenceRequirement
 
 
 @dataclass

@@ -152,7 +152,7 @@ class DomainPlaybookTests(unittest.TestCase):
                 )
             )
 
-        self.assertIsNone(result["domain_playbook"]["selected_playbook"])
+        self.assertNotIn("domain_playbook", result)
         self.assertFalse(any(item.get("stage") == "playbook" for item in progress_events))
         plan = result["execution_plan"]
         self.assertIsNone(plan["playbook_id"])

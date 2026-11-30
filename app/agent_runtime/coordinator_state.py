@@ -10,11 +10,9 @@ if TYPE_CHECKING:
     from ..evidence.answer_synthesizer import AnswerContract
     from ..evidence.validator import EvidenceObservation, EvidenceValidation
     from ..intent_runtime.contracts import IntentRoute
-    from app.planning_runtime.playbook_contracts import DomainPlaybook
-    from app.planning_runtime.playbook_contracts import PlaybookSelection
     from ..memory_system.contracts import ContextResolution
     from ..planning_runtime.contracts import ExecutionPlan
-    from .contracts import PreparationResult, ProgressCallback
+    from .contracts import PlanningStageResult, ProgressCallback
     from .execution.loop_guard import ToolLoopGuard
     from .ports import RuntimeModelConnection, RuntimeSettings, ToolRunBindings
 
@@ -49,7 +47,7 @@ class CoordinatorRunState:
     thinking_effort: str = "off"
     thinking_dialect: str = ""
     settings: RuntimeSettings | None = None
-    preparation: PreparationResult | None = None
+    planning: PlanningStageResult | None = None
     context_resolution: ContextResolution | None = None
     context_usage: dict[str, Any] = field(default_factory=dict)
     health_enabled: bool = False
@@ -58,11 +56,6 @@ class CoordinatorRunState:
     intent_route: IntentRoute | None = None
     turn_decision: TurnDecision | None = None
     route_payload: dict[str, Any] = field(default_factory=dict)
-    playbook_selection: PlaybookSelection | None = None
-    playbook_payload: dict[str, Any] = field(default_factory=dict)
-    selected_playbook: DomainPlaybook | None = None
-    execution_plan: ExecutionPlan | None = None
-    plan_payload: dict[str, Any] = field(default_factory=dict)
     thinking_answer_effective: bool = False
     loop_guard: ToolLoopGuard | None = None
     tool_run: ToolRunBindings | None = None
@@ -89,10 +82,9 @@ class CoordinatorRunState:
     def __post_init__(self) -> None:
         # Views group stage concerns without introducing parallel mutable facts.
         self.preparation_state = CoordinatorStateView(self, (
-            "settings", "preparation", "context_resolution", "context_usage", "health_enabled",
+            "settings", "planning", "context_resolution", "context_usage", "health_enabled",
             "selected_model_id", "analysis_question", "intent_route", "turn_decision", "route_payload",
-            "playbook_selection", "playbook_payload", "selected_playbook", "execution_plan",
-            "plan_payload", "loop_guard", "evidence_validation", "answer_contract",
+            "loop_guard", "evidence_validation", "answer_contract",
         ))
         self.availability_state = CoordinatorStateView(self, (
             "connection", "model_health", "main_recovery_trial", "health",
@@ -105,3 +97,8 @@ class CoordinatorRunState:
             "trace", "sources", "evidence_observations", "evidence_validation", "answer_contract",
             "total_usage", "knowledge_fallback", "fallback_announced", "applied_synthesis_reason", "health",
         ))
+
+    @property
+    def execution_plan(self) -> ExecutionPlan:
+        assert self.planning is not None
+        return self.planning.execution_plan

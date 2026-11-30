@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from ..evidence.validator import EvidenceObservation
     from ..model_gateway.gateway import ModelGatewayPort
+    from ..planning_runtime.contracts import ExecutionPlan
     from .execution.agent_loop import AgentLoopContext
     from .execution.loop_guard import ToolLoopGuard
     from .ports import (
@@ -27,7 +28,6 @@ if TYPE_CHECKING:
         ContractMessageBuilder,
         DisclosurePredicate,
         EvidenceValidationEmitter,
-        EvidenceValidator,
         GeneralKnowledgePrefetcher,
         JsonObject,
         KnowledgeFallbackStateBuilder,
@@ -42,8 +42,6 @@ if TYPE_CHECKING:
         ModelSuccessRecorder,
         OfflineAnswerer,
         OfflineToolRunner,
-        PlanMessageBuilder,
-        PlaybookMessageBuilder,
         ProgressSink,
         ProviderRequestOptions,
         ReadyAssistantSynthesizer,
@@ -84,8 +82,7 @@ class PreparationDependencies:
     get_settings: SettingsProvider
     prepare_agent_run: AgentRunPreparer
     agent_preparation_dependencies: AgentPreparationFactory
-    tool_loop_guard_type: type[ToolLoopGuard]
-    validate_evidence: EvidenceValidator
+    tool_loop_guard_factory: Callable[[ExecutionPlan], ToolLoopGuard]
     create_answer_contract: AnswerContractFactory
     emit: AuditEmitter
     notify: ProgressSink
@@ -108,8 +105,6 @@ class AvailabilityDependencies:
 class ModelDependencies:
     context_system_message: ContextMessageBuilder
     routing_system_message: RouteMessageBuilder
-    playbook_system_message: PlaybookMessageBuilder
-    planner_system_message: PlanMessageBuilder
     validator_system_message: ValidationMessageBuilder
     synthesizer_system_message: ContractMessageBuilder
     prefetch_general_knowledge: GeneralKnowledgePrefetcher

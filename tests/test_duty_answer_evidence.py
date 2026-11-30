@@ -2,10 +2,11 @@ from datetime import date
 from unittest import TestCase
 
 from app.agent_runtime.synthesis.ready import synthesize_duty_lookup
-from app.bootstrap.evidence_assembly import validate_evidence
+from app.bootstrap.evidence_assembly import validate_evidence, validate_planned_evidence
 from app.evidence.answer_synthesizer import create_answer_contract, synthesize_submission
 from app.evidence.validator import EvidenceObservation
 from app.intent_runtime.routing import route_question
+from app.planning_runtime.duty_planner import create_duty_plan
 from app.planning_runtime.named_playbooks import focus_duty_lookup, select_named_playbook
 from app.planning_runtime.service import create_execution_plan
 
@@ -18,13 +19,14 @@ def plan_for(question):
 
 class DutyAnswerEvidenceTests(TestCase):
     def test_cpk_lookup_calls_only_the_metric_and_renders_actual_value(self):
-        plan, playbook = plan_for("查询 2026-08-07 CMP-02 的 Cpk 是多少")
+        question = "查询 2026-08-07 CMP-02 的 Cpk 是多少"
+        plan = create_duty_plan(question, route_question(question, date(2026, 8, 8)))
         self.assertEqual([step.tool for step in plan.steps], ["get_process_capability"])
         step = plan.steps[0]
         call = EvidenceObservation(step.tool, step.parameters, "success", [{
             "equipment_id": "CMP-02", "metric_name": "Thickness", "cpk": 0.92, "samples": 18,
         }], source_ref="TOOL:S01")
-        validation = validate_evidence(plan, playbook, [call])
+        validation = validate_planned_evidence(plan, [call])
         contract = create_answer_contract(validation)
         answer = synthesize_duty_lookup(validation, contract, [call])
         self.assertIn("Thickness 的 Cpk 为 0.92", answer.answer)
@@ -35,7 +37,8 @@ class DutyAnswerEvidenceTests(TestCase):
         self.assertNotIn("capability_values", contract.to_dict())
 
     def test_alarm_zero_requires_complete_success(self):
-        plan, playbook = plan_for("查询 2026-08-07 CMP-02 有没有报警")
+        question = "查询 2026-08-07 CMP-02 有没有报警"
+        plan = create_duty_plan(question, route_question(question, date(2026, 8, 8)))
         self.assertEqual([step.tool for step in plan.steps], ["get_equipment_event_timeline"])
         step = plan.steps[0]
         for status, rows, error, expected in (
@@ -47,7 +50,7 @@ class DutyAnswerEvidenceTests(TestCase):
             with self.subTest(status=status, expected=expected):
                 arguments = step.parameters if status == "success" else {}
                 call = EvidenceObservation(step.tool, arguments, status, rows, error=error, source_ref="TOOL:S01")
-                validation = validate_evidence(plan, playbook, [call])
+                validation = validate_planned_evidence(plan, [call])
                 answer = synthesize_duty_lookup(validation, create_answer_contract(validation), [call])
                 self.assertIn(expected, answer.answer)
                 if status != "success" or rows:

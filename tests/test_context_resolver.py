@@ -125,21 +125,21 @@ class ContextResolverTests(unittest.TestCase):
             },
         )
         captured: dict[str, str] = {}
-        original_create_plan = agent_module._coordinator_dependencies().agent_preparation_dependencies().planning.create_execution_plan
+        from app.bootstrap.default_coordinator_assembly import create_duty_plan
 
         async def resolved_context(*_args, **_kwargs):
             return context, {}
 
         def capture_plan(question, *args, **kwargs):
             captured["question"] = question
-            return original_create_plan(question, *args, **kwargs)
+            return create_duty_plan(question, *args, **kwargs)
 
         settings = _settings()
         settings.model_connection.api_key = ""
         with (
             patch("app.agent_runtime.service.get_settings", return_value=settings),
             patch("app.agent_runtime.service._resolve_conversation_turn", new=resolved_context),
-            patch("app.bootstrap.default_coordinator_assembly.create_named_execution_plan", new=capture_plan),
+            patch("app.bootstrap.default_coordinator_assembly.create_duty_plan", new=capture_plan),
         ):
             result = asyncio.run(agent_module._run_agent_impl(
                 "分析昨天良率，但优先参考知识库",
@@ -557,7 +557,7 @@ class ContextResolverTests(unittest.TestCase):
         self.assertEqual(result["context_resolution"]["strategy"], "semantic_correction")
         self.assertIn("继续介绍光刻", result["context_resolution"]["resolved_question"])
         self.assertEqual(result["intent_route"]["intent"], "general_knowledge")
-        self.assertIsNone(result["domain_playbook"]["selected_playbook"])
+        self.assertNotIn("domain_playbook", result)
 
     def test_context_model_protocol_failure_falls_back_without_binding_history(self):
         calls = 0

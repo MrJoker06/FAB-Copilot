@@ -210,6 +210,7 @@ def ready_synthesis_messages(
     observations: list[Any],
     *,
     deps: ReadySynthesisDependencies,
+    plan_metadata: dict | None = None,
 ) -> list[dict[str, str]]:
     evidence: list[dict[str, Any]] = []
     for index, item in enumerate(observations):
@@ -239,8 +240,7 @@ def ready_synthesis_messages(
         "question": question,
         "plan_id": plan.plan_id,
         "intent": plan.route_intent,
-        "playbook_id": plan.playbook_id,
-        "playbook_version": plan.playbook_version,
+        **(plan_metadata or {}),
         **({"evidence_profile": plan.evidence_profile} if getattr(plan, "evidence_profile", None) else {}),
         "scope": {
             "type": plan.scope_contract.primary_scope_type,
@@ -282,8 +282,9 @@ def ready_synthesis_fallback(
     reason: str,
     *,
     deps: ReadySynthesisDependencies,
+    lookup_profile: str | None = None,
 ) -> Any:
-    lookup = synthesize_duty_lookup(validation, contract, observations)
+    lookup = synthesize_duty_lookup(validation, contract, observations, profile=lookup_profile)
     if lookup is not None:
         return lookup
     succeeded = [item.source_ref for item in observations if item.status == "success"]
@@ -313,15 +314,14 @@ def ready_synthesis_fallback(
     )
 
 
-def synthesize_duty_lookup(validation, contract, observations) -> SynthesizedAnswer | None:
+def synthesize_duty_lookup(validation, contract, observations, *, profile=None) -> SynthesizedAnswer | None:
     """Render fixed reports from the completed call, without a model rewrite."""
-    component = (getattr(contract, "evidence_policy_ref", None) or {}).get("component_id")
+    component = profile or (getattr(contract, "evidence_policy_ref", None) or {}).get("component_id")
     if component not in {
-        "PB-DUTY-CPK", "PB-DUTY-ALARMS",
         "equipment-cpk", "equipment-alarm-count", "equipment-alarm-reasons",
     } or validation.assessment_status != "checked":
         return None
-    capability = component in {"PB-DUTY-CPK", "equipment-cpk"}
+    capability = component == "equipment-cpk"
     title = "制程能力报表" if capability else "设备事件时间线"
     tool = "get_process_capability" if capability else "get_equipment_event_timeline"
     calls = [item for item in observations if item.tool == tool]

@@ -1389,7 +1389,6 @@ class DutyChatRegressionTests(unittest.TestCase):
         from app.bootstrap import capability_catalog as catalog
         from app.evidence.validator import validate_evidence
         from app.planning_runtime.duty_planner import create_lookup_plan
-        from app.planning_runtime.playbook_contracts import PlaybookSelection
         from app.skills.contracts import ComponentReference
         from app.skills.policies.capability import policy_from_requirements
         from app.skills.policies.manufacturing import lookup_requirements
@@ -1404,11 +1403,9 @@ class DutyChatRegressionTests(unittest.TestCase):
                 return "值班报警核查" in question and route.process_steps == ("CMP",)
 
             def build(self, question, route):
-                return create_lookup_plan(question, route), PlaybookSelection(
-                    "not_applicable", route.intent, None, (), "已选择值班报警核查。",
-                )
+                return create_lookup_plan(question, route)
 
-            def evidence_validator(self, plan, legacy_playbook, observations):
+            def evidence_validator(self, plan, observations):
                 return validate_evidence(plan, policy_from_requirements(
                     self.required_evidence_policy.component_id, self.evidence_requirements,
                     skill=True, version=self.required_evidence_policy.version,

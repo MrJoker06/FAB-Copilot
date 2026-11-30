@@ -1392,7 +1392,7 @@ def synthesize_submission(
         adjustments.append(
             f"将 {moved} 条模型声明归类为模型通用知识或待验证内容。"
             if contract.model_knowledge_fallback
-            else f"将 {moved} 条超出证据等级或缺少引用的声明降级为待验证假设。"
+            else f"将 {moved} 条依据不足或缺少有效引用的声明列为待验证假设。"
         )
 
     submitted_conclusion = _clean_text(payload.get("conclusion"))

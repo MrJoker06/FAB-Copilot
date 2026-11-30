@@ -38,21 +38,20 @@ async def execute_agent_loop(
     async def native_fallback() -> dict:
         precomputed = await offline_tool_runner(state)
         return deps.offline_answer(
-            state.analysis_question, state.intent_route, state.playbook_selection,
-            state.execution_plan, state.loop_guard, state.context_resolution,
+            state.analysis_question, state.intent_route, state.planning, state.loop_guard, state.context_resolution,
             fallback_reason="upstream_unavailable", precomputed_tools=precomputed,
         )
 
     context = deps.agent_loop_context_type(
         settings=state.settings, connection=state.connection, intent_route=state.intent_route,
-        execution_plan=state.execution_plan, selected_playbook=state.selected_playbook,
+        planning=state.planning,
         loop_guard=state.loop_guard, run_id=state.run_id, progress=state.progress,
         thinking=state.thinking, thinking_effort=state.thinking_effort,
         thinking_dialect=state.thinking_dialect,
         main_recovery_trial=state.main_recovery_trial,
         health_enabled=state.health_enabled, selected_model_id=state.selected_model_id,
         question=state.question,
-        analysis_question=state.analysis_question, playbook_selection=state.playbook_selection,
+        analysis_question=state.analysis_question,
         context_resolution=state.context_resolution, messages=state.messages, trace=state.trace,
         sources=state.sources, evidence_observations=state.evidence_observations,
         evidence_validation=state.evidence_validation, answer_contract=state.answer_contract,
@@ -71,7 +70,7 @@ async def execute_agent_loop(
         normalize_general_knowledge_answer=deps.normalize_general_knowledge_answer,
         has_knowledge_fallback_disclosure=deps.has_knowledge_fallback_disclosure,
         knowledge_fallback_state=deps.knowledge_fallback_state,
-        validate_evidence=deps.validate_evidence, create_answer_contract=deps.create_answer_contract,
+        create_answer_contract=deps.create_answer_contract,
         validator_system_message=deps.validator_system_message,
         synthesizer_system_message=deps.synthesizer_system_message,
         synthesize_legacy_answer=deps.synthesize_legacy_answer,

@@ -9,7 +9,6 @@ from ..skills.policies.capability import validate_skill_evidence, validate_skill
 from ..skills.contracts import ComponentReference
 from ..evidence.validator import EvidenceValidation
 from ..intent_runtime.contracts import IntentRoute
-from app.planning_runtime.playbook_contracts import PlaybookSelection
 from ..planning_runtime.contracts import ExecutionPlan, PlanStep
 from ..planning_runtime.service import create_requirements_plan
 from ..skills.policies.manufacturing import named_evidence_requirements
@@ -21,7 +20,7 @@ _TREND_STEP_ID = "S05"
 def _with_trend_step(plan: ExecutionPlan) -> ExecutionPlan:
     """Add the Skill's weekly trend as optional context after the Cpk step.
 
-    The shared capability Playbook has no trend requirement, so the step carries
+    The shared capability evidence policy has no trend requirement, so the step carries
     no evidence id and cannot change required coverage or conclusion strength.
     """
     capability = next(
@@ -102,7 +101,7 @@ class LithoCpkWorkflow:
 
     def build(
         self, question: str, route: IntentRoute
-    ) -> tuple[ExecutionPlan, PlaybookSelection]:
+    ) -> ExecutionPlan:
         if (
             not isinstance(question, str)
             or not question.strip()
@@ -123,11 +122,10 @@ class LithoCpkWorkflow:
             or any(step.tool == "query_manufacturing_data" or "sql" in step.parameters for step in plan.steps)
         ):
             raise LithoCpkWorkflowError("named capability plan is invalid")
-        selection = PlaybookSelection("not_applicable", route.intent, None, (), "已选择光刻诊断技能。")
         return _with_trend_step(replace(
             plan, schema_version="1.2", planner_version="2.1.0",
             reason="已根据光刻诊断技能生成受控计划。",
-        )), selection
+        ))
 
     @property
     def evidence_requirements(self):

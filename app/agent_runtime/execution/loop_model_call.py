@@ -248,8 +248,7 @@ async def _local_fallback(
         result = context.offline_answer(
             context.analysis_question,
             context.intent_route,
-            context.playbook_selection,
-            context.execution_plan,
+            context.planning,
             context.loop_guard,
             context_resolution,
             fallback_reason="upstream_unavailable",

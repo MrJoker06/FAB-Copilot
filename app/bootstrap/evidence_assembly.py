@@ -16,16 +16,27 @@ def validate_evidence(
     policy = (
         policy_for(playbook, version=policy_version) if playbook is not None else None
     )
+    if getattr(plan, "evidence_profile", None):
+        return validate_planned_evidence(
+            plan, observations, step_matcher=step_matcher, policy_version=policy_version,
+        )
+    return _validate(plan, policy, plan.playbook_id, observations, step_matcher, policy_version)
+
+
+def validate_planned_evidence(plan, observations, *, step_matcher=None, policy_version="2.0.0"):
     profile = getattr(plan, "evidence_profile", None)
+    policy = None
     if profile is not None:
-        policy = None
         try:
             requirements = lookup_requirements(profile)
         except KeyError:
             pass
         else:
             policy = policy_from_requirements(profile, requirements, version=policy_version)
-    expected_policy = profile or plan.playbook_id
+    return _validate(plan, policy, profile, observations, step_matcher, policy_version)
+
+
+def _validate(plan, policy, expected_policy, observations, step_matcher, policy_version):
     if policy is None and plan.status == "ready" and expected_policy:
         return replace(
             assess_validation(plan, None, []),

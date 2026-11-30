@@ -13,6 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from app.agent_runtime.contracts import PlanningStageResult
 from app.agent_runtime.execution.agent_loop import AgentLoopContext, run_agent_loop
 from app.model_gateway.gateway import HttpModelGateway
 from app.agent_runtime.execution.loop_dispatch import (
@@ -746,8 +747,7 @@ class LoopDispatcherTests(unittest.TestCase):
                 provider="fake",
             ),
             intent_route=SimpleNamespace(intent="analysis"),
-            execution_plan=plan,
-            selected_playbook=object(),
+            planning=PlanningStageResult(plan, lambda _observations: Validation()),
             loop_guard=guard,
             run_id="run",
             progress=None,
@@ -757,7 +757,6 @@ class LoopDispatcherTests(unittest.TestCase):
             selected_model_id="fake",
             question="question",
             analysis_question="question",
-            playbook_selection=None,
             context_resolution=SimpleNamespace(to_dict=dict),
             messages=[],
             trace=[],
@@ -804,7 +803,6 @@ class LoopDispatcherTests(unittest.TestCase):
             normalize_general_knowledge_answer=lambda answer: answer,
             has_knowledge_fallback_disclosure=lambda *_args: False,
             knowledge_fallback_state=lambda *_args: {"used": False, "disclosure": None},
-            validate_evidence=lambda *_args: Validation(),
             create_answer_contract=lambda *_args, **_kwargs: SimpleNamespace(
                 status="optional"
             ),
@@ -893,7 +891,7 @@ class LoopDispatcherTests(unittest.TestCase):
 
         submit_context = replace(
             context,
-            execution_plan=submit_plan,
+            planning=replace(context.planning, execution_plan=submit_plan),
             loop_guard=submit_guard,
             messages=[],
             trace=[],
@@ -963,8 +961,7 @@ class LoopDispatcherTests(unittest.TestCase):
                 provider="fake",
             ),
             intent_route=SimpleNamespace(intent="analysis"),
-            execution_plan=plan,
-            selected_playbook=object(),
+            planning=PlanningStageResult(plan, lambda _observations: None),
             loop_guard=guard,
             run_id="run",
             progress=None,

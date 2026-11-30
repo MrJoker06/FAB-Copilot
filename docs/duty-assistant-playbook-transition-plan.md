@@ -1,6 +1,6 @@
 # PE／EE 值班助手的 Tool、Skill 与 Playbook 迁移方案
 
-**状态：已批准实施。** 核对基线为 `feat/pe-ee-duty-workspace@98c5615` 及本地 MOD-026 工作树。实现、定向测试与现场剩余事项见[验收报告](reports/duty-assistant-playbook-transition.md)。
+**通用 Runtime 的 Playbook 迁移与残留清理已完成本地验收。** 实施起点为 `feat/pe-ee-duty-workspace@98c5615`，收尾起点为 `4895ec3`。企业现场验收继续由 Issue #6 跟踪。实现、双平台定向验证和迁移影响见[验收报告](reports/duty-assistant-playbook-transition.md)。
 
 ## 1. 目标和维护成本
 

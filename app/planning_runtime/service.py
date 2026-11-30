@@ -4,13 +4,17 @@ import hashlib
 import json
 import re
 from collections import Counter
+from typing import TYPE_CHECKING
 
-from app.planning_runtime.playbook_contracts import EvidenceRequirement, PlaybookSelection
 from ..intent_runtime.contracts import IntentRoute
 from .contracts import ExecutionPlan, PlanBudget
 from .queries import _resolved_inputs
 from .scope import _analysis_scope_contract
 from .steps import _empty_budget, _generic_budget, _ready_steps
+
+if TYPE_CHECKING:
+    from ..skills.policies.manufacturing import EvidenceRequirement
+    from .playbook_contracts import PlaybookSelection
 
 
 def _plan_id(
@@ -45,6 +49,11 @@ def create_execution_plan(
         selection_status=selection.status,
         playbook_id=playbook.playbook_id if playbook else None,
         playbook_version=playbook.playbook_version if playbook else None,
+        shift_query=(
+            playbook is not None
+            and playbook.playbook_id in {"PB-DUTY-CPK", "PB-DUTY-ALARMS"}
+            and bool(re.search(r"昨晚|昨班|当班|本班|上班次|夜班|白班|早班|晚班|班次", question))
+        ),
         legacy=True,
     )
 
@@ -84,9 +93,6 @@ def create_requirements_plan(
             ),
             evidence_profile=evidence_profile,
         )
-    shift_query = shift_query or playbook_id in {"PB-DUTY-CPK", "PB-DUTY-ALARMS"} and re.search(
-        r"昨晚|昨班|当班|本班|上班次|夜班|白班|早班|晚班|班次", question,
-    )
     if shift_query or selection_status == "clarification_required" or route.intent == "unknown" or route.clarification_needed:
         questions = route.clarification_questions
         if shift_query:
@@ -216,17 +222,22 @@ def create_requirements_plan(
     )
 
 
-def planner_system_message(plan: ExecutionPlan) -> str:
+def planner_system_message(plan: ExecutionPlan, *, legacy: bool | None = None) -> str:
+    if legacy is None:
+        legacy = plan.planner_version in {"1.1.0", "2.0.0"}
     intro = (
         "以下 execution_plan 是 Router 与 Domain Playbook 的确定性实例化结果，不是已执行证据。"
-        if plan.planner_version in {"1.1.0", "2.0.0"}
+        if legacy
         else "以下 execution_plan 记录本轮执行范围、步骤和预算。实际证据来自工具结果。"
     )
+    payload = plan.to_dict()
+    if not legacy:
+        del payload["playbook_id"], payload["playbook_version"]
     return intro + (
         "status=ready 时按 depends_on 满足依赖，优先完成 required=true 的步骤，并使用给定参数。"
         "任一步无法满足 success_criteria 时必须报告证据缺口。"
         "budget 由运行时守卫强制执行，不得超过总调用、单工具、相同参数和无进展轮次限制。"
         "status=clarification_required 时先提出 clarification_questions，不调用工具。"
         "status=unsupported 时继续遵守通用 Agent 规则。\n"
-        f"execution_plan={plan.to_prompt()}"
+        f"execution_plan={json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}"
     )

@@ -43,7 +43,7 @@ class SkillAgentAssemblyTests(unittest.TestCase):
         as_of = date(2026, 10, 31)
         route = route_question(_QUESTION, as_of)
         workflow = LithoCpkWorkflow()
-        plan, _ = workflow.build(_QUESTION, route)
+        plan = workflow.build(_QUESTION, route)
         definition = AgentDefinition(
             "skill-test",
             "1.0.0",
@@ -52,7 +52,7 @@ class SkillAgentAssemblyTests(unittest.TestCase):
             tuple(ComponentReference(name, "1.0.0") for name in _TOOLS),
             ComponentReference("model", "1.0.0"),
             ComponentReference("policy", "1.0.0"),
-            (ComponentReference("litho-cpk-diagnostic", "2.0.0"),),
+            (ComponentReference("litho-cpk-diagnostic", "2.0.1"),),
         )
         root = (
             Path(__file__).parents[1]
@@ -144,7 +144,7 @@ class SkillAgentAssemblyTests(unittest.TestCase):
         self,
     ) -> None:
         definition, bindings, _, request, capabilities = self._enabled_inputs()
-        plan, _ = LithoCpkWorkflow().build(_QUESTION, request.route)
+        plan = LithoCpkWorkflow().build(_QUESTION, request.route)
         bindings, adapters = _bindings(plan, date(2026, 10, 31), _Principal())
         for field, value in (
             ("workflow", {"component_id": "unknown-workflow", "version": "2.0.0"}),
@@ -247,7 +247,7 @@ class SkillAgentAssemblyTests(unittest.TestCase):
                 frozenset(_TOOLS), frozenset({"analyst"}), tenant_id="demo"
             ),
             budget_factory=lambda: LoopGuardToolBudget(
-                ToolLoopGuard(LithoCpkWorkflow().build(_QUESTION, request.route)[0])
+                ToolLoopGuard(LithoCpkWorkflow().build(_QUESTION, request.route))
             ),
             server_capabilities=capabilities,
             model_policy_ref=definition.model_policy,
@@ -305,7 +305,7 @@ class SkillAgentAssemblyTests(unittest.TestCase):
             (),
             ComponentReference("model", "1.0.0"),
             ComponentReference("policy", "1.0.0"),
-            (ComponentReference("litho-cpk-diagnostic", "2.0.0"),),
+            (ComponentReference("litho-cpk-diagnostic", "2.0.1"),),
         )
         with self.assertRaises(AssemblyError):
             assemble_agent(

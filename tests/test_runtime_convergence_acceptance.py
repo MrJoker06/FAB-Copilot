@@ -79,7 +79,7 @@ ROOT = Path(__file__).resolve().parents[1]
 _AS_OF = date(2026, 10, 31)
 _EXTRA_TOOL = "get_defect_pareto"
 _ALL_TOOLS = (*_TOOLS, _EXTRA_TOOL)
-_SKILL = SkillReference("litho-cpk-diagnostic", "2.0.0")
+_SKILL = SkillReference("litho-cpk-diagnostic", "2.0.1")
 _SKILL_SOURCE = ROOT / "app" / "skills" / "litho-cpk-diagnostic"
 _SKILL_MODES = ("off", "file", "release")
 _VOLATILE = frozenset({"run_id", "started_at", "completed_at", "traceback"})
@@ -234,7 +234,6 @@ class _EventSink:
 class _TypedFixture:
     app: object
     workflow: LithoCpkWorkflow
-    selection: object
     model: _TypedModel
     sink: _EventSink
     adapters: tuple[object, ...]
@@ -252,7 +251,7 @@ class TypedApplicationAcceptanceTests(unittest.TestCase):
     def _fixture(self, skill: str, mode: str = "loop") -> _TypedFixture:
         workflow = LithoCpkWorkflow()
         route = route_question(_QUESTION, _AS_OF)
-        plan, selection = workflow.build(_QUESTION, route)
+        plan = workflow.build(_QUESTION, route)
         native, adapters = _bindings(plan, _AS_OF, _Principal())
         # The unused extra binding makes Skill capability narrowing observable.
         bindings = (
@@ -323,10 +322,8 @@ class TypedApplicationAcceptanceTests(unittest.TestCase):
             ),
         )
         holder["app"] = app
-        if app.skill_binding is not None:
-            selection = app.skill_binding.selection
         return _TypedFixture(
-            app, workflow, selection, model, sink, adapters, guards, store, package_root
+            app, workflow, model, sink, adapters, guards, store, package_root
         )
 
     async def _run(
@@ -407,7 +404,6 @@ class TypedApplicationAcceptanceTests(unittest.TestCase):
         record["last_request"] = len(fx.model.requests)
         record["validation"] = fx.workflow.evidence_validator(
             plan,
-            fx.selection.selected_playbook,
             [EvidenceObservation(**item) for item in outcome.observation_payloads],
         )
         return record
@@ -1076,7 +1072,7 @@ class ConvergenceBoundaryGuardTests(unittest.TestCase):
         workflow = LithoCpkWorkflow()
         from app.skills.policies.capability import policy_from_requirements
 
-        plan, _ = workflow.build(_QUESTION, route_question(_QUESTION, _AS_OF))
+        plan = workflow.build(_QUESTION, route_question(_QUESTION, _AS_OF))
         reference = workflow.required_evidence_policy
         policy = policy_from_requirements(
             reference.component_id, workflow.evidence_requirements, skill=True,

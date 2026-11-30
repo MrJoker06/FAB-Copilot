@@ -33,6 +33,9 @@ class QualityGateTests(unittest.TestCase):
         ])
         self.assertIn([sys.executable, "scripts/check_repository.py"], quick)
         self.assertIn([sys.executable, "scripts/check_repository.py"], full)
+        self.assertIn([sys.executable, "scripts/check_default_tool_migration.py"], quick)
+        self.assertIn([sys.executable, "scripts/check_default_tool_migration.py"], full)
+        self.assertIn("tests.test_default_native_runtime", quick[0])
 
     def test_full_gate_runs_coverage_before_all_remaining_checks(self):
         commands = run_quality_gate.quality_commands("full")

@@ -8,17 +8,19 @@ from dataclasses import replace
 from app.bootstrap.litho_cpk_demo import run_litho_cpk_demo_sync
 from app.skills.policies.capability import validate_skill_evidence
 from app.bootstrap.evidence_assembly import validate_evidence
+from app.planning_runtime.builtin_playbooks import DOMAIN_PLAYBOOKS
 
 
 class SkillEvidencePolicyTests(unittest.TestCase):
     def setUp(self) -> None:
         result = run_litho_cpk_demo_sync()
-        self.plan, self.playbook = result["plan"], result["playbook"]
+        self.plan = result["plan"]
         self.observations = result["observations"]
 
     def test_default_stays_12_and_skill_policy_covers_required_evidence(self) -> None:
-        old = validate_evidence(self.plan, self.playbook, list(self.observations), policy_version="1.2.0")
-        new = validate_skill_evidence(self.plan, self.playbook, list(self.observations))
+        reference = DOMAIN_PLAYBOOKS["capability_excursion"]
+        old = validate_evidence(self.plan, reference, list(self.observations), policy_version="1.2.0")
+        new = validate_skill_evidence(self.plan, list(self.observations))
         self.assertEqual(old.validator_version, "1.2.0")
         self.assertEqual(
             next(x for x in old.evidence_checks if x.evidence_id == "CAP-04").status,
@@ -39,7 +41,7 @@ class SkillEvidencePolicyTests(unittest.TestCase):
         changed = tuple(
             replace(x, result=[row]) if x is target else x for x in self.observations
         )
-        result = validate_skill_evidence(self.plan, self.playbook, list(changed))
+        result = validate_skill_evidence(self.plan, list(changed))
         self.assertEqual(
             next(x for x in result.evidence_checks if x.evidence_id == "CAP-04").status,
             "missing",
@@ -61,7 +63,7 @@ class SkillEvidencePolicyTests(unittest.TestCase):
                 replace(x, arguments=arguments) if x is target else x
                 for x in self.observations
             )
-            result = validate_skill_evidence(self.plan, self.playbook, list(changed))
+            result = validate_skill_evidence(self.plan, list(changed))
             check = next(x for x in result.evidence_checks if x.evidence_id == "CAP-04")
             self.assertEqual(check.status, "missing", key)
 
@@ -73,7 +75,7 @@ class SkillEvidencePolicyTests(unittest.TestCase):
             replace(x, result=[row]) if x is target else x for x in self.observations
         )
         missing_result = validate_skill_evidence(
-            self.plan, self.playbook, list(missing)
+            self.plan, list(missing)
         )
         self.assertEqual(
             next(
@@ -88,7 +90,7 @@ class SkillEvidencePolicyTests(unittest.TestCase):
             for x in self.observations
         )
         conflict_result = validate_skill_evidence(
-            self.plan, self.playbook, list(conflict)
+            self.plan, list(conflict)
         )
         self.assertEqual(
             next(
@@ -104,7 +106,7 @@ class SkillEvidencePolicyTests(unittest.TestCase):
         changed = tuple(
             replace(x, result=[row]) if x is target else x for x in self.observations
         )
-        result = validate_skill_evidence(self.plan, self.playbook, list(changed))
+        result = validate_skill_evidence(self.plan, list(changed))
         self.assertTrue(any(item.code == "fact_conflict" for item in result.conflicts))
         self.assertFalse(result.evidence_sufficient)
 

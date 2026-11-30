@@ -143,6 +143,7 @@ python scripts/run_quality_gate.py full
 
 Linux 使用 `python scripts/run_quality_gate.py full`，Windows 定向验收使用 `python scripts/run_quality_gate.py platform`。全新检出时，给其中任一命令加 `--prepare-data` 并设置 `CI=true`，即可在隔离环境生成固定 730 天、截至 2026-12-25 的合成数据。已有数据的目录保留 `prepare_ci_data.py` 的拒绝规则。普通入口只传递系统和测试工具所需环境，并禁用应用 `.env` 发现。PostgreSQL 用 `python scripts/run_quality_gate.py postgres`，要求显式传入 `FAB_POSTGRES_PILOT_TEST_DSN`。该 DSN 仅传给这一个测试阶段，准备阶段继续使用 SQLite。
 
+`quick` 和 `full` 运行 `scripts/check_default_tool_migration.py` 与 `tests.test_default_native_runtime`，分别验证当前的具名工具规划和实际执行。完整门中的会话系统测试也覆盖当前值班聊天。Playbook 黄金集、Ready 基准和 Trace 回放使用各自固定的历史契约，验证旧行为等价。[验收记录](reports/duty-assistant-playbook-transition.md)
 
 在同一台机器并行跑 WSL 和 Windows 的浏览器回归时，为其中一端显式设置不同的 `PLAYWRIGHT_PORT`，避免环回端口转发造成冲突。托管任务各有独立运行器。
 

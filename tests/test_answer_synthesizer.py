@@ -1373,7 +1373,9 @@ class AnswerSynthesizerTests(unittest.TestCase):
         self.assertEqual(streamed, result["answer"])
         self.assertEqual(result["answer_synthesis"]["status"], "structured")
         self.assertIn("**证据限制**", result["answer"])
-        self.assertNotIn("CMP-03 的能力偏低，但当前只能形成待验证假设", result["answer"])
+        conclusion = result["answer"].split("\n\n", 1)[0]
+        self.assertEqual(conclusion, "**结论**\n推测（未经证实）：CMP-03 的能力偏低，但当前只能形成待验证假设。")
+        self.assertIn("**事实**\n- CMP-03 Cpk 为 1.1。", result["answer"])
         self.assertIn("submit_analysis", {tool["function"]["name"] for tool in requests[0]["tools"]})
         prompt_contract = next(
             json.loads(item["content"].split("answer_contract=", 1)[1])

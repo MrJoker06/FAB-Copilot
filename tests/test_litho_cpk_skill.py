@@ -26,7 +26,7 @@ class LithoCpkSkillTests(unittest.TestCase):
             ],
         )
         self.assertEqual(result["metadata"]["skill_id"], "litho-cpk-diagnostic")
-        self.assertEqual(result["metadata"]["skill_version"], "2.0.0")
+        self.assertEqual(result["metadata"]["skill_version"], "2.0.1")
         self.assertEqual(result["metadata"]["evidence_policy_status"], "configured")
         self.assertEqual(len(result["model_context"]), 1)
         self.assertEqual(result["model_calls"], 0)
@@ -97,6 +97,9 @@ class LithoCpkSkillTests(unittest.TestCase):
         )
         acceptance = json.loads(asset.read_text(encoding="utf-8"))
         result = run_litho_cpk_demo_sync("ready")
+        self.assertNotIn("expected_playbook", acceptance)
+        self.assertEqual(acceptance["expected_tools"], [step.tool for step in result["plan"].steps])
+        self.assertEqual(acceptance["required_evidence"], list(result["plan"].required_evidence_ids))
         self.assertEqual(
             acceptance["workflow"],
             {

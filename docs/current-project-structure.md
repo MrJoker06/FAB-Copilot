@@ -4,7 +4,7 @@
 
 当前聊天链路已接入光刻 Cpk Skill，支持工程师为本次消息指定技能或由助手按意图选择。运行编排复用光刻工作流、能力目录及 Dispatcher。下文保留历史基线。[实现与验收](reports/duty-chat-skill-execution.md)
 
-值班聊天现在从已确认的范围生成具名计划。受控 Skill 由目录和已部署的 Workflow 装配，旧 Playbook 留给历史回放与兼容消费者。[迁移验收](reports/duty-assistant-playbook-transition.md)
+值班聊天从已确认的范围生成具名计划。受控 Skill 由目录和已部署的 Workflow 装配。通用 Runtime 消费生成的计划、提示和证据校验函数。旧 Playbook 的选择和提示由显式兼容装配处理。[迁移验收](reports/duty-assistant-playbook-transition.md)
 
 2026-11-19 路由补充：`intent_runtime` 独立表达 request_type / business_topics，再选择兼容 intent；`conversation/decision_arbiter.py` 处理类型一致性与新操作追问的范围来源，Planner 批次解析复用任务文本，默认装配收窄 SOP 的运行 Tool。HTTP/Session 保留新增元数据；无新增应用文件或运行依赖。见[报告](reports/issue-2-intent-routing.md)。
 
@@ -242,7 +242,7 @@ HTTP 生命周期或会话存储迁入新装配。MOD-018 通过显式 Skill 配
 | `app/agent_runtime/preparation/__init__.py` | 包 | 准备阶段包锚点。 |
 | `app/agent_runtime/preparation/context.py` | 业务 | 问题/历史上下文解析阶段。 |
 | `app/agent_runtime/preparation/pipeline.py` | 业务 | 准备阶段串联及依赖对象。 |
-| `app/agent_runtime/preparation/planning.py` | 业务 | route/playbook/plan 准备。 |
+| `app/agent_runtime/preparation/planning.py` | 编排 | 调用装配提供的规划函数，报告计划范围、预算和进度。 |
 | `app/agent_runtime/preparation/routing.py` | 业务 | 意图和运行路径准备。 |
 | `app/agent_runtime/retrieval/__init__.py` | 包 | 检索阶段包锚点。 |
 | `app/agent_runtime/retrieval/general_knowledge.py` | 业务 | 通用知识回退判定与披露。 |
@@ -544,7 +544,7 @@ MOD-016～018 已实现独立 Manifest、依赖校验、安全资源、显式 Ca
 
 ## 5. 当前耦合与迁移事实
 
-当前边界清单记录 **8 条精确依赖债务、37 个 DB 调用候选文件、7 个兼容入口、99 个静态消费者**。MOD-025 移除了模型网关到 Context 的两条依赖，完整 Context 探针由应用装配组合。
+当前边界清单记录 **7 条精确依赖债务、39 个 DB 调用候选文件、7 个兼容入口、99 个静态消费者**。MOD-025 移除了模型网关到 Context 的两条依赖，完整 Context 探针由应用装配组合。默认值班装配退出旧 Playbook 回退时，移除了兼容门面对旧装配的一条导入。
 兼容消费者扫描只覆盖 app/scripts/tests 内的静态 import、字面动态 import 与常见 mock patch；
 外部调用方和计算出的动态引用仍需人工审查。
 

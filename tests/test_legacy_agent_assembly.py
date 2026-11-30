@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import app.agent_runtime.service as agent
 from app.agent_runtime.dependencies import CoordinatorDependencies
-from app.bootstrap.legacy_agent_assembly import build_legacy_coordinator_dependencies
+from app.bootstrap.legacy_agent_assembly import build_coordinator_dependencies, build_legacy_coordinator_dependencies
 
 
 class LegacyAgentAssemblyTests(unittest.TestCase):
@@ -107,7 +107,7 @@ class LegacyAgentAssemblyTests(unittest.TestCase):
         )
 
     def test_bootstrap_source_has_no_concrete_runtime_or_settings_imports(self):
-        source = inspect.getsource(build_legacy_coordinator_dependencies)
+        source = inspect.getsource(build_coordinator_dependencies)
         module_source = inspect.getsource(
             __import__(build_legacy_coordinator_dependencies.__module__, fromlist=["*"])
         )

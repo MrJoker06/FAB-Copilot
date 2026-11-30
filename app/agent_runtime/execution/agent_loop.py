@@ -25,19 +25,16 @@ if TYPE_CHECKING:
     from ...evidence.answer_synthesizer import AnswerContract
     from ...evidence.validator import EvidenceObservation, EvidenceValidation
     from ...intent_runtime.contracts import IntentRoute
-    from app.planning_runtime.playbook_contracts import DomainPlaybook
-    from app.planning_runtime.playbook_contracts import PlaybookSelection
     from ...memory_system.contracts import ContextResolution
     from ...model_gateway.gateway import ModelGatewayPort
     from ...planning_runtime.contracts import ExecutionPlan
-    from ..contracts import ProgressCallback
+    from ..contracts import PlanningStageResult, ProgressCallback
     from ..ports import (
         AnswerContractFactory,
         AnswerStreamer,
         AnswerSynthesisEmitter,
         AuditEmitter,
         ContractMessageBuilder,
-        EvidenceValidator,
         KnowledgeFallbackStateBuilder,
         LegacyAnswerSynthesizer,
         LoopResultBuilder,
@@ -60,8 +57,7 @@ class AgentLoopContext:
     settings: RuntimeSettings
     connection: RuntimeModelConnection
     intent_route: IntentRoute
-    execution_plan: ExecutionPlan
-    selected_playbook: DomainPlaybook | None
+    planning: PlanningStageResult
     loop_guard: ToolLoopGuard
     run_id: str
     progress: ProgressCallback | None
@@ -71,7 +67,6 @@ class AgentLoopContext:
     selected_model_id: str
     question: str
     analysis_question: str
-    playbook_selection: PlaybookSelection
     context_resolution: ContextResolution
     messages: list[dict]
     trace: list[dict]
@@ -104,7 +99,6 @@ class AgentLoopContext:
     normalize_general_knowledge_answer: Callable[[str], str]
     has_knowledge_fallback_disclosure: Callable[[str], bool]
     knowledge_fallback_state: KnowledgeFallbackStateBuilder
-    validate_evidence: EvidenceValidator
     create_answer_contract: AnswerContractFactory
     validator_system_message: ValidationMessageBuilder
     synthesizer_system_message: ContractMessageBuilder
@@ -120,6 +114,10 @@ class AgentLoopContext:
     native_fallback: Callable[[], Awaitable[dict]] | None = None
     thinking_effort: str = "off"
     thinking_dialect: str = ""
+
+    @property
+    def execution_plan(self) -> ExecutionPlan:
+        return self.planning.execution_plan
 
 
 def _resolve_dispatch_binding(

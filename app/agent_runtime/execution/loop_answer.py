@@ -77,7 +77,7 @@ async def finish_text_answer(
             {
                 "event": "stage",
                 "stage": "synthesis",
-                "message": "正在按证据等级整理结构化答案",
+                "message": "正在按已核对的证据整理结构化答案",
             },
         )
         await context.stream_answer(progress, synthesis.answer)

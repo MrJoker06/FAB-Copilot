@@ -91,16 +91,33 @@ class DefaultNativeRuntimeTests(unittest.TestCase):
     def test_default_coordinator_uses_per_run_tool_factory_and_named_planner(
         self,
     ) -> None:
-        dependencies = service._coordinator_dependencies()
-
-        self.assertIsNotNone(dependencies.tool_run_factory)
-        group = dependencies.agent_preparation_dependencies()
         from app.intent_runtime.routing import route_question
 
         question = "查询 LOT-001 的批次信息"
-        selection, plan = group.planning.direct_plan(question, route_question(question))
-        self.assertIsNone(selection.selected_playbook)
+        with (
+            patch("app.agent_runtime.service.select_playbook", side_effect=AssertionError("legacy selector called")),
+            patch("app.agent_runtime.service.playbook_system_message", side_effect=AssertionError("legacy prompt called")),
+            patch("app.agent_runtime.service._ready_synthesis_fallback", side_effect=AssertionError("legacy fallback called")),
+        ):
+            dependencies = service._coordinator_dependencies()
+            group = dependencies.agent_preparation_dependencies()
+            planning = asyncio.run(
+                group.planning.plan_request(question, route_question(question), "named-plan", None)
+            )
+            plan = planning.execution_plan
+            validation = planning.validate_evidence([])
+            contract = dependencies.create_answer_contract(validation)
+            messages = dependencies.ready_synthesis_messages(question, plan, validation, contract, [])
+            fallback = dependencies.synthesize_ready_assistant(
+                {"role": "assistant", "content": ""},
+                contract, [], validation, [], "named-plan",
+            )
+        self.assertIsNotNone(dependencies.tool_run_factory)
+        self.assertNotIn("domain_playbook", planning.result_metadata)
+        self.assertNotIn("playbook", " ".join(planning.system_messages).lower())
         self.assertEqual(plan.evidence_profile, "diagnostic:lot_trace")
+        self.assertFalse(any("playbook_id" in item["content"] for item in messages))
+        self.assertTrue(fallback.answer)
         self.assertIs(dependencies.loop.tools, service.TOOLS)
 
     def test_default_prompt_omits_legacy_catalog_but_preserves_rules(self) -> None:
@@ -166,7 +183,10 @@ class DefaultNativeRuntimeTests(unittest.TestCase):
 
         token = set_principal(Principal("demo", "analyst"))
         try:
-            with patch("app.agent_runtime.service.get_settings", return_value=self._settings()):
+            with (
+                patch("app.agent_runtime.service.get_settings", return_value=self._settings()),
+                patch("app.agent_runtime.service._ready_synthesis_fallback", side_effect=AssertionError("legacy fallback called")),
+            ):
                 result = asyncio.run(service._run_agent_impl(
                     "查询 2026-01-02 CMP-01 有没有报警", [], "duty-alarm-fixture", progress,
                 ))
@@ -248,10 +268,10 @@ class DefaultNativeRuntimeTests(unittest.TestCase):
 
     def test_model_loop_executes_native_named_tool(self) -> None:
         settings = self._settings(api_key="fixture-key")
-        calls: list[object] = []
+        calls: list[dict] = []
 
-        async def stream(_client, _endpoint, _headers, _payload, _progress, _state):
-            calls.append(None)
+        async def stream(_client, _endpoint, _headers, payload, _progress, _state):
+            calls.append(payload)
             if len(calls) == 1:
                 return (
                     {
@@ -298,6 +318,10 @@ class DefaultNativeRuntimeTests(unittest.TestCase):
             reset_principal(token)
 
         self.assertEqual(len(calls), 2)
+        self.assertNotIn("domain_playbook", result)
+        system_messages = [item["content"] for item in calls[0]["messages"] if item["role"] == "system"]
+        self.assertTrue(any("execution_plan=" in text for text in system_messages))
+        self.assertFalse(any("playbook" in text.lower() for text in system_messages))
         self.assertEqual(result["loop_guard"]["total_calls"], 1)
         self.assertEqual(len(result["tool_trace"]), 1)
         trace = result["tool_trace"][0]

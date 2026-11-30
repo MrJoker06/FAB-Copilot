@@ -286,7 +286,7 @@ async def run_litho_cpk_demo(
     as_of = date(2026, 10, 31)
     route = route_question(_QUESTION, as_of)
     workflow = LithoCpkWorkflow()
-    provisional_plan, _ = workflow.build(_QUESTION, route)
+    provisional_plan = workflow.build(_QUESTION, route)
     principal = _Principal(roles=(role,))
     bindings, adapters = _bindings(provisional_plan, as_of, principal)
     definition = AgentDefinition(
@@ -297,7 +297,7 @@ async def run_litho_cpk_demo(
         tuple(ComponentReference(name, "1.0.0") for name in _TOOLS),
         ComponentReference("litho-demo-model", "1.0.0"),
         ComponentReference("litho-demo-policy", "1.0.0"),
-        (ComponentReference("litho-cpk-diagnostic", "2.0.0"),),
+        (ComponentReference("litho-cpk-diagnostic", "2.0.1"),),
     )
     default_root = str(
         Path(__file__).resolve().parents[1] / "skills" / "litho-cpk-diagnostic"
@@ -405,7 +405,6 @@ async def run_litho_cpk_demo(
         "plan": plan,
         "trace": trace,
         "observations": observations,
-        "playbook": app.skill_binding.selection.selected_playbook,
         "evidence": evidence,
         "validation": evidence.validation,
         "metadata": dict(run.skill_metadata),

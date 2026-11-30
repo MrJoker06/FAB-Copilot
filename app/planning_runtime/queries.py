@@ -3,11 +3,13 @@ from __future__ import annotations
 import re
 from dataclasses import asdict
 from datetime import date, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from app.planning_runtime.playbook_contracts import EvidenceRequirement
 from ..intent_runtime.contracts import IntentRoute
 from ..intent_runtime.rules import _active_request_text
+
+if TYPE_CHECKING:
+    from ..skills.policies.manufacturing import EvidenceRequirement
 
 _LOT_ID_PATTERN = re.compile(
     r"\b(?:LOT[-_ ]?[A-Z0-9]+(?:-[A-Z0-9]+)*|L\d{4,}-\d{3,})\b",

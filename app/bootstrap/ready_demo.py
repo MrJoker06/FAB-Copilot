@@ -6,7 +6,7 @@ import argparse
 import asyncio
 import json
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 
@@ -69,22 +69,7 @@ def _ready_plan(
         100,
         "primary",
     )
-    return ExecutionPlan(
-        base.plan_id,
-        base.schema_version,
-        base.planner_version,
-        base.status,
-        base.reason,
-        base.route_intent,
-        base.playbook_id,
-        base.playbook_version,
-        base.scope_contract,
-        base.required_evidence_ids,
-        (step,),
-        base.budget,
-        base.missing_inputs,
-        base.clarification_questions,
-    )
+    return replace(base, steps=(step,))
 
 
 def _agent_parser() -> argparse.ArgumentParser:

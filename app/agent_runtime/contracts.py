@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, Callable, TypeAlias
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Callable, TypeAlias
+
+if TYPE_CHECKING:
+    from ..planning_runtime.contracts import ExecutionPlan
+    from .ports import EvidenceValidator
 
 
 ProgressCallback = Callable[[dict], Any]
@@ -76,10 +80,12 @@ class RoutingStageResult:
 class PlanningStageResult:
     """Planning-stage values passed unchanged to execution."""
 
-    playbook_selection: Any
-    playbook_payload: dict
-    execution_plan: Any
-    plan_payload: dict
+    execution_plan: ExecutionPlan
+    validate_evidence: EvidenceValidator
+    system_messages: tuple[str, ...] = ()
+    result_metadata: dict = field(default_factory=dict)
+    audit_metadata: dict = field(default_factory=dict)
+    local_synthesis: bool = False
 
 
 @dataclass(frozen=True, slots=True)

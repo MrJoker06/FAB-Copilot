@@ -209,9 +209,11 @@ def quality_commands(mode: str) -> list[list[str]]:
         commands.append(["node", "--test", *map(str, node_tests)])
     commands.extend([["node", "--check", str(path)] for path in static_scripts])
     commands.append([sys.executable, "scripts/check_repository.py"])
+    commands.append([sys.executable, "scripts/check_default_tool_migration.py"])
     commands.extend([
         [sys.executable, "scripts/evaluate_rag.py"],
         [sys.executable, "scripts/evaluate_ocr.py"],
+        # These three suites replay the historical Playbook contract.
         [sys.executable, "scripts/evaluate_playbooks.py"],
         [sys.executable, "scripts/evaluate_ready_execution.py"],
         [sys.executable, "scripts/evaluate_trace_replay.py"],

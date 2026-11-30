@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
 from datetime import date
@@ -149,8 +150,6 @@ def check(manifest_path: Path = MANIFEST_PATH) -> None:
     if build_default_coordinator_dependencies.__module__ != "app.bootstrap.default_coordinator_assembly":
         raise AssertionError("default coordinator factory import is not stable")
     planning = dependencies.preparation.agent_preparation_dependencies().planning
-    if planning.direct_plan is None:
-        raise AssertionError("default planning must use the direct named planner")
     cases = {
         "分析 CMP 良率下降": "diagnostic:yield_decline",
         "查询 2026-10-30 CMP-02 报警次数": "equipment-alarm-count",
@@ -159,8 +158,9 @@ def check(manifest_path: Path = MANIFEST_PATH) -> None:
     }
     for question, expected_profile in cases.items():
         route = route_question(question, current_date=date(2026, 10, 31))
-        selection, plan = planning.direct_plan(question, route)
-        if selection.selected_playbook is not None or plan.playbook_id is not None:
+        prepared = asyncio.run(planning.plan_request(question, route, "native-migration-check", None))
+        plan = prepared.execution_plan
+        if "domain_playbook" in prepared.result_metadata or plan.playbook_id is not None:
             raise AssertionError("default planning still selected a Playbook")
         if plan.status != "ready" or plan.evidence_profile != expected_profile:
             raise AssertionError(f"unexpected duty plan for {question!r}")

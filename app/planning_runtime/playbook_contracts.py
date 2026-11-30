@@ -16,7 +16,7 @@ PlaybookIntent = Literal[
     "fab_diagnostic",
     "defect_analysis",
 ]
-SelectionStatus = Literal["selected", "clarification_required", "unsupported", "not_applicable"]
+SelectionStatus = Literal["selected", "clarification_required", "unsupported"]
 
 
 @dataclass(frozen=True)

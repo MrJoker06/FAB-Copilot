@@ -466,12 +466,9 @@ def policy_from_requirements(
 
 
 def validate_skill_evidence(
-    plan: object, playbook: object, observations: list[EvidenceObservation]
+    plan: object, observations: list[EvidenceObservation]
 ) -> EvidenceValidation:
-    requirements = (
-        named_evidence_requirements("capability_excursion")
-        if playbook is None else playbook.evidence_requirements
-    )
+    requirements = named_evidence_requirements("capability_excursion")
     return evaluate_evidence(
         plan, policy_from_requirements("capability-evidence", requirements, skill=True),
         observations,
@@ -479,12 +476,9 @@ def validate_skill_evidence(
 
 
 def validate_skill_evidence_v2(
-    plan: object, playbook: object, observations: list[EvidenceObservation]
+    plan: object, observations: list[EvidenceObservation]
 ) -> EvidenceValidation:
-    requirements = (
-        named_evidence_requirements("capability_excursion")
-        if playbook is None else playbook.evidence_requirements
-    )
+    requirements = named_evidence_requirements("capability_excursion")
     return evaluate_evidence(
         plan, policy_from_requirements(
             "capability-evidence", requirements, skill=True, version="2.0.0",

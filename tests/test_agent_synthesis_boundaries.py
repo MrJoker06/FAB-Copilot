@@ -265,7 +265,7 @@ class AgentSynthesisBoundaryTests(unittest.TestCase):
         report = SimpleNamespace(source_refs=("KB-1", "TOOL:x"), to_dict=lambda: {"status": "structured"})
         value = build_result(
             "answer", report, trace=[], sources={"KB-1": {"reference_id": "KB-1"}, "KB-2": {"reference_id": "KB-2"}},
-            intent_route=SimpleNamespace(intent="fab_diagnostic"), connection=SimpleNamespace(model="m"), total_usage={}, route_payload={}, playbook_payload={}, plan_payload={},
+            intent_route=SimpleNamespace(intent="fab_diagnostic"), connection=SimpleNamespace(model="m"), total_usage={}, route_payload={}, result_metadata={}, plan_payload={},
             loop_guard=SimpleNamespace(summary=lambda: {}), evidence_validation=SimpleNamespace(to_dict=lambda: {}), answer_contract=SimpleNamespace(to_dict=lambda: {}), context_resolution=SimpleNamespace(to_dict=lambda: {}), knowledge_fallback={}, retrieval_decision_payload={"selected_reference_ids": []}, thinking=False, thinking_answer_effective=False, turn_decision=SimpleNamespace(to_dict=lambda: {}),
         )
         self.assertEqual(value["sources"], [{"reference_id": "KB-1"}])
@@ -274,7 +274,7 @@ class AgentSynthesisBoundaryTests(unittest.TestCase):
     def test_early_ready_no_model_result_has_contract_fields(self):
         report = SimpleNamespace(to_dict=lambda: {"status": "fallback"})
         result = build_ready_model_unavailable_result(
-            "answer", report, trace=[], route_payload={}, playbook_payload={}, plan_payload={}, loop_guard=SimpleNamespace(summary=lambda: {}),
+            "answer", report, trace=[], route_payload={}, result_metadata={}, plan_payload={}, loop_guard=SimpleNamespace(summary=lambda: {}),
             evidence_validation=SimpleNamespace(to_dict=lambda: {}), answer_contract=SimpleNamespace(to_dict=lambda: {}), context_resolution=SimpleNamespace(to_dict=lambda: {}), thinking=True, turn_decision=SimpleNamespace(to_dict=lambda: {}), selected_model_id="id", fallback_reason="circuit_open", model_health={"status": "open"}, usage={},
         )
         self.assertEqual(result["retrieval_decision"]["state"], "NOT_APPLICABLE")

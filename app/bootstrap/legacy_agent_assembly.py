@@ -1,4 +1,4 @@
-"""Legacy coordinator dependency assembly from an invocation-local namespace."""
+"""Shared coordinator wiring and the explicit legacy dependency profile."""
 
 from __future__ import annotations
 
@@ -13,6 +13,25 @@ def build_legacy_coordinator_dependencies(
     namespace: Mapping[str, Any],
 ) -> CoordinatorDependencies:
     """Build one legacy dependency snapshot without bypassing live patch bindings."""
+    return build_coordinator_dependencies(
+        namespace,
+        agent_preparation_dependencies=namespace["_agent_preparation_dependencies"],
+        tool_loop_guard_factory=namespace["_legacy_loop_guard"],
+        ready_synthesis_messages=namespace["_ready_synthesis_messages"],
+        ready_synthesis_fallback=namespace["_ready_synthesis_fallback"],
+        synthesize_ready_assistant=namespace["_synthesize_ready_assistant"],
+    )
+
+
+def build_coordinator_dependencies(
+    namespace: Mapping[str, Any],
+    *,
+    agent_preparation_dependencies,
+    tool_loop_guard_factory,
+    ready_synthesis_messages,
+    ready_synthesis_fallback,
+    synthesize_ready_assistant,
+) -> CoordinatorDependencies:
     # Ready and Loop share one gateway per snapshot; its client factory and SSE
     # function are read from the namespace so test and legacy patches stay live.
     model_gateway = namespace["HttpModelGateway"](
@@ -27,13 +46,12 @@ def build_legacy_coordinator_dependencies(
             effective_agent_settings=namespace["effective_agent_settings"],
             get_settings=namespace["get_settings"],
             prepare_agent_run=namespace["prepare_agent_run"],
-            agent_preparation_dependencies=namespace["_agent_preparation_dependencies"],
-            tool_loop_guard_type=namespace["ToolLoopGuard"],
-            validate_evidence=namespace["validate_evidence"],
+            agent_preparation_dependencies=agent_preparation_dependencies,
+            tool_loop_guard_factory=tool_loop_guard_factory,
             create_answer_contract=namespace["create_answer_contract"],
             emit=namespace["emit"],
             notify=namespace["_notify"],
-            offline_answer=namespace["_offline_answer"],
+            offline_answer=namespace["_offline_answer_for_plan"],
             emit_evidence_validation=namespace["_emit_evidence_validation"],
             stream_answer=namespace["_stream_answer"],
         ),
@@ -41,7 +59,7 @@ def build_legacy_coordinator_dependencies(
             get_model_health=namespace["get_model_health"],
             claim_model_call=namespace["claim_model_call"],
             execute_ready_plan=namespace["_execute_ready_plan"],
-            ready_synthesis_fallback=namespace["_ready_synthesis_fallback"],
+            ready_synthesis_fallback=ready_synthesis_fallback,
             emit_answer_synthesis=namespace["_emit_answer_synthesis"],
             build_ready_model_unavailable_result=namespace[
                 "_build_ready_model_unavailable_result_runtime"
@@ -50,8 +68,6 @@ def build_legacy_coordinator_dependencies(
         model=namespace["CoordinatorModelDependencies"](
             context_system_message=namespace["context_system_message"],
             routing_system_message=namespace["routing_system_message"],
-            playbook_system_message=namespace["playbook_system_message"],
-            planner_system_message=namespace["planner_system_message"],
             validator_system_message=namespace["validator_system_message"],
             synthesizer_system_message=namespace["synthesizer_system_message"],
             prefetch_general_knowledge=namespace["_prefetch_general_knowledge"],
@@ -61,10 +77,10 @@ def build_legacy_coordinator_dependencies(
         ),
         ready=namespace["CoordinatorReadyDependencies"](
             model_gateway=model_gateway,
-            ready_synthesis_messages=namespace["_ready_synthesis_messages"],
+            ready_synthesis_messages=ready_synthesis_messages,
             request_ready_synthesis=namespace["_request_ready_synthesis_session"],
             record_model_success=namespace["record_model_success"],
-            synthesize_ready_assistant=namespace["_synthesize_ready_assistant"],
+            synthesize_ready_assistant=synthesize_ready_assistant,
             retryable_model_error=namespace["_retryable_model_error"],
             record_model_failure=namespace["record_model_failure"],
             model_error_category=namespace["_model_error_category"],

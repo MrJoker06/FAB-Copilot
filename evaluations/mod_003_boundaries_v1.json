@@ -1702,12 +1702,6 @@
   "dependency_debt": [
     {
       "source": "app.agent_runtime.compatibility",
-      "target": "app.bootstrap.legacy_agent_assembly",
-      "reason": "Legacy facade delegates coordinator dependency snapshot assembly while preserving invocation-local live patch bindings. Retained at MOD-015 closeout (015e): public run_agent API and its per-call live-patch namespace are kept by design; removal belongs to the MOD-027 Fake integration profile / minimal complete application.",
-      "exit_task": "MOD-027"
-    },
-    {
-      "source": "app.agent_runtime.compatibility",
       "target": "app.bootstrap.default_coordinator_assembly",
       "reason": "Default runtime facade delegates v2 named-plan and per-run native-tool assembly while preserving its public live-patch seam. Retained at MOD-015 closeout (015e): public run_agent API and its live-patch seam are kept by design; removal belongs to the MOD-027 Fake integration profile / minimal complete application.",
       "exit_task": "MOD-027"

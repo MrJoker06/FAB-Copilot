@@ -121,7 +121,7 @@ class StandardPackageTests(unittest.TestCase):
         self.assertEqual(skill.document.name, "litho-cpk-diagnostic")
         self.assertEqual(skill.execution_status, EXECUTION_EXTENSION)
         self.assertFalse(skill.execution_authorized)
-        self.assertEqual(skill.manifest.version, "2.0.0")
+        self.assertEqual(skill.manifest.version, "2.0.1")
         self.assertEqual(skill.manifest.description, skill.document.description)
 
     def test_v2_manifest_takes_identity_from_skill_md(self) -> None:
@@ -166,10 +166,10 @@ class EvidencePolicyStateTests(unittest.TestCase):
         self.root = Path(directory.name) / "litho-cpk-diagnostic"
         shutil.copytree(SKILL_SOURCE, self.root)
 
-    def _resolve(self, *, skill_version="2.0.0", workflows=None, release_store=None):
+    def _resolve(self, *, skill_version="2.0.1", workflows=None, release_store=None):
         route = route_question(_QUESTION, AS_OF)
         workflow = LithoCpkWorkflow()
-        plan, _ = workflow.build(_QUESTION, route)
+        plan = workflow.build(_QUESTION, route)
         bindings, adapters = _bindings(plan, AS_OF, _Principal())
         self.adapters = adapters
         definition = AgentDefinition(
@@ -216,7 +216,7 @@ class EvidencePolicyStateTests(unittest.TestCase):
         workflow = LithoCpkWorkflow()
         old_workflow = LithoCpkWorkflow(version="2.1.0", evidence_policy_version="1.3.0")
         route = route_question(_QUESTION, AS_OF)
-        plan, _ = workflow.build(_QUESTION, route)
+        plan = workflow.build(_QUESTION, route)
         bindings, _ = _bindings(plan, AS_OF, _Principal())
         store = SkillReleaseStore()
         old = json.loads(current_document)
@@ -228,9 +228,9 @@ class EvidencePolicyStateTests(unittest.TestCase):
         store.activate(SkillReference("litho-cpk-diagnostic", "1.1.0"))
         (self.root / "manifest.json").write_text(current_document, encoding="utf-8")
         store.publish(self.root, _inventory(bindings, (workflow,)))
-        store.activate(SkillReference("litho-cpk-diagnostic", "2.0.0"))
+        store.activate(SkillReference("litho-cpk-diagnostic", "2.0.1"))
         for ordered in ((old_workflow, workflow), (workflow, old_workflow)):
-            for skill_version, expected in (("1.1.0", "1.3.0"), ("2.0.0", "2.0.0")):
+            for skill_version, expected in (("1.1.0", "1.3.0"), ("2.0.1", "2.0.0")):
                 with self.subTest(order=ordered, version=skill_version):
                     binding, _ = self._resolve(skill_version=skill_version, workflows=ordered, release_store=store)
                     report = binding.check_evidence([])

@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 
 from app.agent_runtime import service as agent
+from app.agent_runtime.contracts import PlanningStageResult
 from app.agent_runtime.execution.agent_loop import AgentLoopContext, run_agent_loop
 from app.core.settings import get_settings
 from app.model_gateway import gateway as gateway_module
@@ -407,8 +408,9 @@ def _loop_context(
             provider="test", api_key="k", base_url="https://example.test", model="m"
         ),
         intent_route=SimpleNamespace(intent="conversation"),
-        execution_plan=SimpleNamespace(status="unsupported", steps=()),
-        selected_playbook=None,
+        planning=PlanningStageResult(
+            SimpleNamespace(status="unsupported", steps=()), lambda _observations: None,
+        ),
         loop_guard=_Guard(
             max_model_iterations=2,
             total_calls=0,
@@ -423,7 +425,6 @@ def _loop_context(
         selected_model_id="model-a",
         question="q",
         analysis_question="q",
-        playbook_selection=None,
         context_resolution=SimpleNamespace(to_dict=dict),
         messages=messages
         if messages is not None
@@ -460,7 +461,6 @@ def _loop_context(
         normalize_general_knowledge_answer=lambda answer: answer,
         has_knowledge_fallback_disclosure=lambda *_args: False,
         knowledge_fallback_state=lambda *_args: {"used": False, "disclosure": None},
-        validate_evidence=lambda *_args: None,
         create_answer_contract=lambda *_a, **_k: None,
         validator_system_message=lambda *_args: "",
         synthesizer_system_message=lambda *_args: "",

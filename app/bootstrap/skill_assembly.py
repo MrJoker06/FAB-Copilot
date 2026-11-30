@@ -27,7 +27,6 @@ from ..skills.policies.capability import policy_from_requirements
 
 if TYPE_CHECKING:
     from ..evidence.validator import EvidenceObservation, EvidenceValidation
-    from app.planning_runtime.playbook_contracts import PlaybookSelection
     from ..planning_runtime.contracts import ExecutionPlan
     from ..skills.releases import SkillReleaseStore
     from ..skills.policies.manufacturing import EvidenceRequirement
@@ -50,10 +49,10 @@ class ControlledWorkflow(Protocol):
 
     def matches(self, question: str, route: IntentRoute) -> bool: ...
 
-    def build(self, question: str, route: IntentRoute) -> tuple[ExecutionPlan, PlaybookSelection]: ...
+    def build(self, question: str, route: IntentRoute) -> ExecutionPlan: ...
 
     def evidence_validator(
-        self, plan: ExecutionPlan, legacy_playbook: object, observations: list[EvidenceObservation],
+        self, plan: ExecutionPlan, observations: list[EvidenceObservation],
     ) -> EvidenceValidation: ...
 
 
@@ -137,7 +136,6 @@ class SkillBinding:
     snapshot: SkillSnapshot
     workflow: ControlledWorkflow
     plan: ExecutionPlan
-    selection: PlaybookSelection
     metadata: tuple[tuple[str, str], ...]
     release_store: SkillReleaseStore | None = None
     evidence_policy: ComponentReference | None = None
@@ -194,7 +192,7 @@ def check_workflow_evidence(workflow, plan, observations):
     )
     return assess_validation(
         plan, policy, list(observations),
-        evaluate=lambda: workflow.evidence_validator(plan, None, list(observations)),
+        evaluate=lambda: workflow.evidence_validator(plan, list(observations)),
     )
 
 
@@ -293,7 +291,7 @@ def resolve_skill_binding(
                 "controlled diagnosis policy does not match host requirement",
                 reason="required_policy_mismatch",
             )
-        plan, selection = workflow.build(request.question, request.route)
+        plan = workflow.build(request.question, request.route)
         if plan.status != "ready":
             raise SkillAssemblyError("controlled workflow did not confirm its inputs")
         available_inputs = frozenset(name for name, value in {
@@ -359,7 +357,6 @@ def resolve_skill_binding(
             snapshot,
             workflow,
             plan,
-            selection,
             metadata,
             configuration.release_store,
             declared_policy,

@@ -8,7 +8,6 @@ from app.conversation.turn_decision import TurnDecisionValidationError, build_tu
 from app.intent_runtime.routing import route_question
 from app.memory_system.context.resolver import semantic_context_resolution
 from app.conversation.decision_arbiter import arbitrate_decision, recover_active_flow
-from scripts.check_module_boundaries import load_manifest
 
 
 class TurnDecisionTests(unittest.TestCase):
@@ -39,19 +38,13 @@ class TurnDecisionTests(unittest.TestCase):
 
     def test_catalog_hides_admin_and_backing_references_are_real(self):
         self.assertNotIn("model_governance", [item.capability_id for item in user_capabilities()])
-        manifest = load_manifest()
-        retired = manifest["retired_modules"]
         for item in CAPABILITIES:
             for reference in item.backing_references:
                 kind, value = reference.split(":", 1)
                 if kind == "TOOL_HANDLERS":
                     self.assertIn(value, TOOL_HANDLERS)
                 elif kind == "MODULE":
-                    entry = retired.get(value)
-                    target = entry["target"] if isinstance(entry, dict) else value
-                    self.assertIsNotNone(importlib.util.find_spec(target), target)
-                    if entry is not None:
-                        self.assertIn(value, retired)
+                    self.assertIsNotNone(importlib.util.find_spec(value), value)
                 else:
                     self.fail(f"unknown backing reference kind: {kind}")
 

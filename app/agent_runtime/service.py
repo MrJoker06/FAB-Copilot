@@ -147,8 +147,6 @@ async def run_agent(
             source_count=len(result.get("sources", [])),
             intent=result.get("intent_route", {}).get("intent", "unknown"),
             risk_level=result.get("intent_route", {}).get("risk_level", "unknown"),
-            playbook_id=(result.get("domain_playbook", {}).get("selected_playbook") or {}).get("playbook_id"),
-            playbook_version=(result.get("domain_playbook", {}).get("selected_playbook") or {}).get("playbook_version"),
             plan_id=result.get("execution_plan", {}).get("plan_id"),
             plan_status=result.get("execution_plan", {}).get("status"),
             guard_stop_reason=result.get("loop_guard", {}).get("stop_reason"),

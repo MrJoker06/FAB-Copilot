@@ -7,10 +7,6 @@
     "component_id": "capability-evidence",
     "version": "2.0.0"
   },
-  "expected_playbook": {
-    "playbook_id": "PB-CAPABILITY-001",
-    "version": "2.0.0"
-  },
   "expected_tools": [
     "get_process_capability",
     "get_recent_excursions",

@@ -17,6 +17,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from app.agent_runtime.contracts import PlanningStageResult
 from app.agent_runtime.execution.agent_loop import AgentLoopContext, run_agent_loop
 from app.agent_runtime.execution.loop_guard import ToolLoopGuard
 from app.evidence.validator import EvidenceObservation
@@ -242,7 +243,9 @@ def build_context(
     retryable=lambda exc: isinstance(exc, ConnectionError),
 ):
     plan = plan or legacy_plan()
-    guard = guard or ToolLoopGuard(plan)
+    guard = guard or ToolLoopGuard(
+        plan, unplanned_tool_message="{tool} 不在当前 Domain Playbook 的确定性执行计划中。",
+    )
     gateway = ScriptedGateway(recorder, script)
     holder: dict = {}
 
@@ -385,8 +388,7 @@ def build_context(
     def offline_answer(
         question,
         route,
-        selection,
-        plan_value,
+        planning,
         guard_value,
         resolution,
         *,
@@ -396,7 +398,7 @@ def build_context(
             "offline_answer",
             question=question,
             intent=route.intent,
-            plan_id=plan_value.plan_id,
+            plan_id=planning.execution_plan.plan_id,
             fallback_reason=fallback_reason,
         )
         return {
@@ -435,8 +437,7 @@ def build_context(
             api_key="k",
         ),
         intent_route=SimpleNamespace(intent=intent),
-        execution_plan=plan,
-        selected_playbook="playbook-1",
+        planning=PlanningStageResult(plan, lambda observations: validate(plan, "playbook-1", observations)),
         loop_guard=guard,
         run_id="run",
         progress=PROGRESS,
@@ -446,7 +447,6 @@ def build_context(
         selected_model_id="model-a",
         question="原始问题",
         analysis_question="分析问题",
-        playbook_selection=SimpleNamespace(name="selection"),
         context_resolution=SimpleNamespace(to_dict=lambda: {"resolved": True}),
         messages=[{"role": "user", "content": "原始问题"}],
         trace=[],
@@ -489,7 +489,6 @@ def build_context(
         normalize_general_knowledge_answer=lambda answer: f"GK:{answer}",
         has_knowledge_fallback_disclosure=lambda answer: answer.startswith(">"),
         knowledge_fallback_state=fallback_state,
-        validate_evidence=validate,
         create_answer_contract=create_contract,
         validator_system_message=lambda validation: (
             f"validator:{validation.allowed_conclusion_strength}"
