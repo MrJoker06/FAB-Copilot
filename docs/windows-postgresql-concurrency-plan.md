@@ -67,7 +67,15 @@ Remove-Item Env:FAB_POSTGRES_PILOT_TEST_DSN
 
 切换演练先停写并保留 SQLite、独立 Tool 结果库和 PostgreSQL 备份。初始化空目标库后，用 `scripts/migrate_agent_state_postgres.py import-sqlite --snapshot <sqlite-backup>` 导入一致快照，核对每张表的新增与保留计数，再带试点 DSN 用 `run.bat` 启动。对照重新打开代表性会话、审计和结果引用。
 
-回退同样先停写。使用 `export-sqlite --template <current-sqlite-state> --destination <new-file>` 导出。模板采用当前 SQLite 状态库的快照，保留试点期间仍在 SQLite 中更新的模型目录等数据。校验导出副本后，按实例的 SQLite 配置指向新副本并清除试点 DSN。保留两端原件及单独的 Tool 结果库。原生 PostgreSQL 备份用 `pg_dump -Fc -f <dump> <trial-db>`，恢复使用 `pg_restore --exit-on-error -d <fresh-db> <dump>`，再核对消息、运行和关联。
+回退同样先停写。使用 `export-sqlite --template <current-sqlite-state> --destination <new-file>` 导出。模板采用当前 SQLite 状态库的快照，保留试点期间仍在 SQLite 中更新的模型目录等数据。校验副本后，从同一个实例启动。在 PowerShell 进程中将 `FAB_AGENT_DATABASE_PATH` 设为导出文件的绝对路径，并将 `FAB_AGENT_STATE_POSTGRESQL_DSN` 设为单个空格，使应用读取到空 DSN 并覆盖 `.env` 中可能存在的配置。启动器继续使用该实例的 Tool 结果库和个人库。
+
+```powershell
+$env:FAB_AGENT_DATABASE_PATH = '<导出文件的绝对路径>'
+$env:FAB_AGENT_STATE_POSTGRESQL_DSN = ' '
+.\run.bat
+```
+
+保留两端原件及单独的 Tool 结果库。原生 PostgreSQL 备份用 `pg_dump -Fc -f <dump> <trial-db>`，恢复使用 `pg_restore --exit-on-error -d <fresh-db> <dump>`，再核对消息、运行和关联。
 
 ## 试点实测与结论
 

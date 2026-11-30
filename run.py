@@ -192,6 +192,12 @@ def _environment(
 ) -> dict[str, str]:
     departments = instance / "data" / "departments"
     env = os.environ.copy()
+    agent_override = env.get("FAB_AGENT_DATABASE_PATH", "").strip()
+    agent_database = (
+        (root / agent_override).resolve()
+        if agent_override
+        else instance / "state" / "ai_operations.db"
+    )
     env.update(
         {
             "PYTHONDONTWRITEBYTECODE": "1",
@@ -221,7 +227,7 @@ def _environment(
             "FAB_QUALITY_DATABASE_PATH": str(departments / "yield_quality.db"),
             "FAB_KNOWLEDGE_DATABASE_PATH": str(departments / "process_knowledge.db"),
             "FAB_RUNTIME_DATABASE_DIR": str(instance / "state"),
-            "FAB_AGENT_DATABASE_PATH": str(instance / "state" / "ai_operations.db"),
+            "FAB_AGENT_DATABASE_PATH": str(agent_database),
             "FAB_PERSONAL_DATABASE_PATH": str(instance / "state" / "personal_knowledge.db"),
             "FAB_TOOL_RESULT_DATABASE_PATH": str(instance / "state" / "tool_results.db"),
             "FAB_PERSONAL_KNOWLEDGE_STORAGE_PATH": str(
@@ -427,6 +433,7 @@ def main(argv: list[str] | None = None) -> int:
                 sys.executable,
                 "-m",
                 "app.demo_data.seed",
+                "--startup",
                 "--days",
                 str(args.seed_days),
             ],

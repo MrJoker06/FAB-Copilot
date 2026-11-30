@@ -8,7 +8,7 @@ import random
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
-from app.core.settings import PROJECT_DIR
+from app.core.settings import PROJECT_DIR, get_settings
 from app.demo_data.database import db_session, department_paths, ensure_department_databases, initialize, writable_table
 from app.core.manufacturing_terms import MANUFACTURING_STEPS
 
@@ -706,7 +706,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Generate deterministic semiconductor fab history")
     parser.add_argument("--days", type=int, default=730)
     parser.add_argument("--end-date", type=_parse_end_date, default=None, help="Strict ISO horizon end date (YYYY-MM-DD)")
-    parser.add_argument("--force", action="store_true", help="Regenerate even when the database exists")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--force", action="store_true", help="Regenerate even when the database exists")
+    mode.add_argument("--startup", action="store_true", help="Seed only an empty synthetic instance")
     return parser
 
 
@@ -718,9 +720,34 @@ def _main(
     generate=generate_database,
 ) -> int:
     args = build_parser().parse_args(argv)
-    ensure_databases()
+    if args.startup:
+        settings = get_settings()
+        if settings.enterprise_data_provider != "synthetic":
+            print("Skipping demo seed for the configured provider.")
+            return 0
+        legacy = settings.database_path
+        if legacy.exists() and legacy.resolve() != settings.manufacturing_database_path.resolve():
+            print("Skipping demo seed because a legacy database exists. Use the manual migration command.")
+            return 0
+        initialize()
+    else:
+        ensure_databases()
     with session() as connection:
-        has_data = bool(connection.execute("SELECT EXISTS(SELECT 1 FROM lots LIMIT 1)").fetchone()[0])
+        tables = (
+            (
+                "lots", "process_runs", "equipment_events", "sensor_readings", "defect_records",
+                "wafer_maps", "equipment_state_intervals", "simulation_metadata",
+                "simulation_scenarios", "knowledge_documents", "knowledge_chunks", "historical_cases",
+            )
+            if args.startup else ("lots",)
+        )
+        has_data = any(
+            connection.execute(f"SELECT EXISTS(SELECT 1 FROM {table} LIMIT 1)").fetchone()[0]
+            for table in tables
+        )
+    if args.startup and has_data:
+        print("Skipping demo seed because the instance already contains data.")
+        return 0
     if has_data and not args.force:
         paths = ", ".join(str(path) for path in department_paths().values())
         print(f"Department databases already exist: {paths}. Use --force to regenerate.")

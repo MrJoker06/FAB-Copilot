@@ -44,7 +44,6 @@ from .api.routers.shared_documents import (
 )
 from .api.routers.shared_documents import resume_shared_documents
 from .api.runtime_dependencies import (
-    MANUFACTURING_STEPS,
     PROJECT_DIR,
     RUNTIME_DEPENDENCIES,
     ChatService,
@@ -56,12 +55,9 @@ from .api.runtime_dependencies import (
     chat_router,
     current_principal,
     current_request_id,
-    db_session,
     emit,
-    ensure_department_databases,
     ensure_model_catalog,
     enterprise_router,
-    generate_database,
     get_settings,
     initialize_result_storage,
     knowledge_router,
@@ -73,11 +69,12 @@ from .api.runtime_dependencies import (
     process_personal_document_deletion,
     recover_interrupted_executions,
     reports_router,
-    seed_reference_data,
     sessions_router,
     system_router,
 )
 from .api.services.history import LiveHistoryReader
+from .demo_data.database import initialize as initialize_demo_storage
+from .persistence.database import initialize as initialize_application_storage
 
 # Route and service factories obtain this module namespace on every call. Publish
 # the original objects once so existing patch("app.main.<name>") call sites retain
@@ -87,13 +84,13 @@ globals().update(RUNTIME_DEPENDENCIES)
 
 def _application_dependencies() -> ApplicationDependencies:
     return ApplicationDependencies(
-        ensure_department_databases=ensure_department_databases,
+        initialize_databases=(
+            initialize_demo_storage
+            if get_settings().enterprise_data_provider == "synthetic"
+            else initialize_application_storage
+        ),
         recover_interrupted_executions=recover_interrupted_executions,
         ensure_model_catalog=ensure_model_catalog,
-        db_session=db_session,
-        manufacturing_steps=MANUFACTURING_STEPS,
-        generate_database=generate_database,
-        seed_reference_data=seed_reference_data,
         pending_personal_jobs=pending_personal_jobs,
         process_personal_document=process_personal_document,
         process_personal_document_deletion=process_personal_document_deletion,

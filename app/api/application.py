@@ -13,13 +13,9 @@ from fastapi.staticfiles import StaticFiles
 
 @dataclass(frozen=True)
 class ApplicationDependencies:
-    ensure_department_databases: Callable[[], None]
+    initialize_databases: Callable[[], None]
     recover_interrupted_executions: Callable[[], None]
     ensure_model_catalog: Callable[[], None]
-    db_session: Callable
-    manufacturing_steps: tuple | list
-    generate_database: Callable[[], None]
-    seed_reference_data: Callable[[], None]
     pending_personal_jobs: Callable[[], object]
     process_personal_document: Callable
     process_personal_document_deletion: Callable
@@ -31,29 +27,13 @@ class ApplicationDependencies:
 def lifespan_for(deps: ApplicationDependencies):
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        deps.ensure_department_databases()
+        deps.initialize_databases()
         if deps.initialize_result_storage is not None:
             deps.initialize_result_storage()
         deps.recover_interrupted_executions()
         if deps.resume_shared_documents is not None:
             await deps.to_thread(deps.resume_shared_documents)
         deps.ensure_model_catalog()
-        with deps.db_session() as connection:
-            populated_steps = {
-                row[0]
-                for row in connection.execute(
-                    "SELECT DISTINCT process_step FROM process_runs WHERE measurement_value IS NOT NULL"
-                )
-            }
-            has_sensor_data = bool(
-                connection.execute("SELECT EXISTS(SELECT 1 FROM sensor_readings LIMIT 1)").fetchone()[0]
-            )
-            max_operation = connection.execute("SELECT MAX(operation_seq) FROM process_runs").fetchone()[0] or 0
-            knowledge_count = connection.execute("SELECT COUNT(*) FROM knowledge_chunks").fetchone()[0]
-        if not set(deps.manufacturing_steps).issubset(populated_steps) or not has_sensor_data or max_operation < 18:
-            deps.generate_database()
-        elif knowledge_count == 0:
-            deps.seed_reference_data()
         for document_id, owner_user_id, job_id, status in deps.pending_personal_jobs():
             worker = deps.process_personal_document_deletion if status == "deleting" else deps.process_personal_document
             await deps.to_thread(worker, document_id, owner_user_id, job_id)

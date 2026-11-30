@@ -2339,17 +2339,9 @@
       "source_file": "app/api/application.py",
       "imports": [],
       "calls": [
-        "connection.execute",
-        "deps.db_session",
-        "deps.ensure_department_databases",
-        "deps.generate_database",
-        "deps.seed_reference_data"
+        "deps.initialize_databases"
       ],
-      "table_hints": [
-        "knowledge_chunks",
-        "process_runs",
-        "sensor_readings"
-      ],
+      "table_hints": [],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
@@ -2518,7 +2510,6 @@
         "initialize"
       ],
       "table_hints": [
-        "lots",
         "process_runs"
       ],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
@@ -2544,15 +2535,6 @@
         "knowledge_chunks",
         "knowledge_documents"
       ],
-      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
-    },
-    {
-      "source_file": "app/main.py",
-      "imports": [
-        "api.runtime_dependencies.db_session"
-      ],
-      "calls": [],
-      "table_hints": [],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
@@ -2928,9 +2910,9 @@
       {
         "source_file": "app/api/application.py",
         "owner": "application_bootstrap",
-        "classification": "mixed-startup",
-        "stores": "knowledge_chunks, process_runs, sensor_readings",
-        "init_effects": "Lifespan invokes ensure_department_databases, generate_database or seed_reference_data and resumes personal jobs; startup is not safe company read-only access",
+        "classification": "bootstrap-init",
+        "stores": "application state or demo schema, bound by app.main",
+        "init_effects": "Lifespan invokes the configured initializer and resumes persisted jobs. External providers use the application-state initializer; automatic demo seeding is owned by the launcher.",
         "exit_task": "MOD-027"
       },
       {
@@ -3026,14 +3008,6 @@
         "owner": "integrations",
         "classification": "knowledge-read",
         "stores": "historical_cases, knowledge.case_trigram_fts, knowledge.knowledge_trigram_fts, knowledge_chunks, knowledge_documents",
-        "init_effects": "Uses or binds global db_session: its default connect may initialize missing stores and attach a main database plus four department databases (five total)",
-        "exit_task": "MOD-027"
-      },
-      {
-        "source_file": "app/main.py",
-        "owner": "application_bootstrap",
-        "classification": "bootstrap-init",
-        "stores": "unknown/dynamic or delegated; review consumer operation",
         "init_effects": "Uses or binds global db_session: its default connect may initialize missing stores and attach a main database plus four department databases (five total)",
         "exit_task": "MOD-027"
       },

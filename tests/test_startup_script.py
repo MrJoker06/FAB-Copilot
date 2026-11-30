@@ -64,6 +64,7 @@ class StartupScriptTests(unittest.TestCase):
             "from pathlib import Path\n"
             "Path(os.environ['TEST_LAUNCH_LOG']).open('a', encoding='utf-8').write("
             "json.dumps({'step':'seed','days':__import__('sys').argv[-1],"
+            "'startup':'--startup' in __import__('sys').argv,"
             "'db':os.environ['FAB_DATABASE_PATH'],'id':os.environ['FAB_INSTANCE_ID']}, ensure_ascii=False)+'\\n')\n"
             "raise SystemExit(int(os.environ.get('TEST_SEED_EXIT', '0')))\n",
             encoding="utf-8",
@@ -73,6 +74,8 @@ class StartupScriptTests(unittest.TestCase):
             "from pathlib import Path\n"
             "Path(os.environ['TEST_LAUNCH_LOG']).open('a', encoding='utf-8').write("
             "json.dumps({'step':'server','source':os.environ['FAB_SOURCE_MODE'],"
+            "'agent_db':os.environ['FAB_AGENT_DATABASE_PATH'],"
+            "'results_db':os.environ['FAB_TOOL_RESULT_DATABASE_PATH'],"
             "'report_directory':os.environ['FAB_REPORT_DIRECTORY_PATH'],"
             "'shared_documents':os.environ['FAB_SHARED_DOCUMENTS_ROOT']}, "
             "ensure_ascii=False)+'\\n')\n"
@@ -91,6 +94,7 @@ class StartupScriptTests(unittest.TestCase):
         # Exercise launcher defaults without inheriting a system suite's store roots.
         environment.pop("FAB_REPORT_DIRECTORY_PATH", None)
         environment.pop("FAB_SHARED_DOCUMENTS_ROOT", None)
+        environment.pop("FAB_AGENT_DATABASE_PATH", None)
         environment.update(
             {"FAB_INSTANCE_ROOT": str(instance), "TEST_LAUNCH_LOG": str(log)}
         )
@@ -117,6 +121,7 @@ class StartupScriptTests(unittest.TestCase):
         ]
         self.assertEqual([event["step"] for event in events], ["seed", "server"])
         self.assertEqual(events[0]["days"], "1")
+        self.assertTrue(events[0]["startup"])
         self.assertEqual(events[0]["id"], "space")
         self.assertTrue(events[0]["db"].startswith(str(instance)))
         self.assertEqual(events[1]["report_directory"], str((self.repo / "runtime/local/report_directory.json").resolve()))
@@ -136,6 +141,17 @@ class StartupScriptTests(unittest.TestCase):
             json.loads((instance / "source" / "display_mock_data" / "catalog.json").read_text(encoding="utf-8")),
             {"synthetic": True, "title": "值班报表"},
         )
+
+    def test_launch_passes_explicit_sqlite_rollback_file_to_server(self):
+        instance = self.root / "runtime" / "rollback"
+        log = self.root / "rollback.jsonl"
+        rollback = self.root / "exported rollback.db"
+        self.assertEqual(self._launch(
+            instance, log, "--source-mode", "worktree", FAB_AGENT_DATABASE_PATH=str(rollback),
+        ), 0)
+        server = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual(server["agent_db"], str(rollback))
+        self.assertEqual(server["results_db"], str(instance / "state" / "tool_results.db"))
 
     def test_snapshot_excludes_uncommitted_changes_and_worktree_includes_them(
         self,

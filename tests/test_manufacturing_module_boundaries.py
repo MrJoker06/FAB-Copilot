@@ -3,6 +3,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import app.tools.production_reports.reports as _report_app_tools_production_reports_reports
@@ -63,6 +64,57 @@ class ManufacturingModuleBoundaryTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 seed.main(["--end-date", "2026/12/25"])
         ensure.assert_not_called()
+
+    def test_startup_seed_skips_non_demo_provider_before_opening_stores(self):
+        with (
+            patch.object(seed, "get_settings", return_value=SimpleNamespace(enterprise_data_provider="external")),
+            patch.object(seed, "ensure_department_databases") as ensure,
+            patch.object(seed, "initialize") as initialize,
+            patch.object(seed, "db_session") as session,
+            patch.object(seed, "generate_database") as generate,
+        ):
+            self.assertEqual(seed.main(["--startup", "--days", "1"]), 0)
+        ensure.assert_not_called()
+        initialize.assert_not_called()
+        session.assert_not_called()
+        generate.assert_not_called()
+
+    def test_startup_seed_preserves_existing_reference_data_in_a_sparse_instance(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(seed, "initialize"),
+            patch.object(seed, "db_session") as session,
+            patch.object(seed, "generate_database") as generate,
+        ):
+            connection = session.return_value.__enter__.return_value
+            connection.execute.side_effect = lambda sql: SimpleNamespace(
+                fetchone=lambda: ("FROM historical_cases " in sql,),
+            )
+            settings = SimpleNamespace(
+                enterprise_data_provider="synthetic", database_path=Path(directory) / "legacy.db",
+            )
+            with patch.object(seed, "get_settings", return_value=settings):
+                self.assertEqual(seed.main(["--startup", "--days", "1"]), 0)
+        generate.assert_not_called()
+
+    def test_startup_seed_leaves_legacy_database_for_explicit_migration(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(seed, "initialize") as initialize,
+            patch.object(seed, "generate_database") as generate,
+        ):
+            legacy = Path(directory) / "legacy.db"
+            legacy.write_bytes(b"existing legacy file")
+            settings = SimpleNamespace(
+                enterprise_data_provider="synthetic",
+                database_path=legacy,
+                manufacturing_database_path=Path(directory) / "manufacturing.db",
+            )
+            with patch.object(seed, "get_settings", return_value=settings):
+                self.assertEqual(seed.main(["--startup"]), 0)
+            self.assertEqual(legacy.read_bytes(), b"existing legacy file")
+        initialize.assert_not_called()
+        generate.assert_not_called()
 
     def test_canonical_processes_is_a_pure_boundary_module(self):
         with tempfile.TemporaryDirectory() as temporary:

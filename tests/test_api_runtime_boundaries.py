@@ -1,6 +1,6 @@
 import asyncio
 import unittest
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -101,25 +101,6 @@ class ApiRuntimeBoundaryTests(unittest.TestCase):
     def test_lifespan_order_and_personal_workers(self):
         calls = []
 
-        class Connection:
-            def execute(self, query):
-                calls.append(query)
-                if "DISTINCT" in query:
-                    return Cursor([("CVD",)])
-                if "EXISTS" in query:
-                    return Cursor([(1,)])
-                if "MAX" in query:
-                    return Cursor([(18,)])
-                return Cursor([(1,)])
-
-        class Cursor(list):
-            def fetchone(self):
-                return self[0]
-
-        @contextmanager
-        def session():
-            yield Connection()
-
         async def to_thread(worker, *args):
             calls.append((worker.__name__, args))
 
@@ -130,13 +111,9 @@ class ApiRuntimeBoundaryTests(unittest.TestCase):
             pass
 
         deps = ApplicationDependencies(
-            ensure_department_databases=lambda: calls.append("departments"),
+            initialize_databases=lambda: calls.append("departments"),
             recover_interrupted_executions=lambda: calls.append("recovery"),
             ensure_model_catalog=lambda: calls.append("catalog"),
-            db_session=session,
-            manufacturing_steps=("CVD",),
-            generate_database=lambda: calls.append("generate"),
-            seed_reference_data=lambda: calls.append("seed"),
             pending_personal_jobs=lambda: [
                 ("doc-1", "owner", "job-1", "indexing"),
                 ("doc-2", "owner", "job-2", "deleting"),
@@ -151,11 +128,17 @@ class ApiRuntimeBoundaryTests(unittest.TestCase):
                 calls.append("yield")
 
         asyncio.run(run())
-        self.assertEqual(calls[:3], ["departments", "recovery", "catalog"])
-        self.assertNotIn("generate", calls)
-        self.assertNotIn("seed", calls)
-        self.assertIn(("regular", ("doc-1", "owner", "job-1")), calls)
-        self.assertIn(("deleting", ("doc-2", "owner", "job-2")), calls)
+        self.assertEqual(calls, [
+            "departments", "recovery", "catalog",
+            ("regular", ("doc-1", "owner", "job-1")),
+            ("deleting", ("doc-2", "owner", "job-2")),
+            "yield",
+        ])
+
+    def test_external_provider_binds_application_storage_initializer(self):
+        with patch("app.main.get_settings", return_value=SimpleNamespace(enterprise_data_provider="external")):
+            deps = main._application_dependencies()
+        self.assertIs(deps.initialize_databases, main.initialize_application_storage)
 
     def test_application_keeps_middleware_and_static_configuration(self):
         @asynccontextmanager
