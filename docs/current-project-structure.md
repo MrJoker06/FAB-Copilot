@@ -42,8 +42,9 @@ MOD-029c 增补：`app/agent_runtime/tools/result_access.py` 提供每 Run 辅�
 
 根目录 `run.py` 统一处理启动检查、源码快照、隔离实例与子进程生命周期；`run.bat`
 直接运行原生 Windows Python，`run.sh` 用于 Linux / WSL，支持各自 venv 和既有 Conda。
-`scripts/instance_lock.py` 提供平台锁，`scripts/manage_runtime.py` 维护安全的实例检查/
-清理。以上均在 `app/` 之外。MOD-016 之前应用源码为 258 文件，016/017 累计新增九个 Skill 文件，018 另增三个 bootstrap 和一个 evidence 文件，019 再增一个 releases 模块；009 新增两个来源装配/演示文件和一个可选设备健康汇总。四个光刻 Skill 文本资产另计。启动入口不计入应用源码统计。
+`app/core/instance_lock.py` 提供启动器和实例维护工具共用的平台锁。`--migrate-storage` 调用 `app.persistence.storage_maintenance`。维护者也可用 `scripts/manage_runtime.py` 检查或清理实例。启动与业务处理可独立于 `scripts/` 运行，新建的源码快照排除该目录。
+
+MOD-016 之前应用源码为 258 文件，016/017 累计新增九个 Skill 文件，018 另增三个 bootstrap 和一个 evidence 文件，019 再增一个 releases 模块；009 新增两个来源装配/演示文件和一个可选设备健康汇总。四个光刻 Skill 文本资产另计。启动入口不计入应用源码统计。
 启动方式见 [README](../README.md#快速启动)，实际验证见 [跨平台启动报告](reports/cross-platform-startup.md)。
 
 ## 1. 当前物理树与逻辑边界

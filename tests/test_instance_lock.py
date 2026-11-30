@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.instance_lock import is_locked, lock_path
+from app.core.instance_lock import is_locked, lock_path
 
 
 class InstanceLockTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class InstanceLockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             instance = Path(temporary) / "instance"
             code = (
-                "from pathlib import Path; from scripts.instance_lock import InstanceLock; "
+                "from pathlib import Path; from app.core.instance_lock import InstanceLock; "
                 "import sys, time; lock=InstanceLock(Path(sys.argv[1])); "
                 "assert lock.acquire(); print('locked', flush=True); time.sleep(2)"
             )

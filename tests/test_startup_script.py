@@ -3,39 +3,137 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
+import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest import mock
+from urllib.error import URLError
+from urllib.request import ProxyHandler, build_opener
 
 import run
+from scripts.run_quality_gate import offline_environment
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 
 
-class StartupScriptTests(unittest.TestCase):
-    def test_storage_maintenance_uses_instance_state_without_starting_server(self):
-        instance = self.root / "runtime" / "maintenance"
-        legacy = instance / "data" / "departments"
-        legacy.mkdir(parents=True)
-        (legacy / "tool_results.db").touch()
-        with (
-            mock.patch.object(run, "PROJECT", self.repo),
-            mock.patch.dict(os.environ, {"FAB_INSTANCE_ROOT": str(instance)}, clear=True),
-            mock.patch.object(run, "_run_child", return_value=0) as child,
-        ):
-            self.assertEqual(run.main(["--source-mode", "worktree", "--migrate-storage"]), 0)
-        child.assert_called_once()
-        command, _, environment = child.call_args.args
-        self.assertIn("separate-runtime", command)
-        self.assertIn(str(legacy / "tool_results.db"), command)
-        self.assertIn(str(instance / "state"), command)
-        self.assertEqual(environment["FAB_AGENT_DATABASE_PATH"], str(instance / "state" / "ai_operations.db"))
-        self.assertEqual(environment["FAB_PERSONAL_DATABASE_PATH"], str(instance / "state" / "personal_knowledge.db"))
-        self.assertEqual(environment["FAB_TOOL_RESULT_DATABASE_PATH"], str(instance / "state" / "tool_results.db"))
+def export_application(root):
+    export = root / "release"
+    export.mkdir()
+    for name in ("app", "frontend", "knowledge", "cases", "display_mock_data"):
+        shutil.copytree(PROJECT_DIR / name, export / name, ignore=shutil.ignore_patterns("__pycache__"))
+    for name in ("run.py", "run.bat", "run.sh"):
+        shutil.copy2(PROJECT_DIR / name, export / name)
+    return export
 
+
+class NativeApplicationLaunchTests(unittest.TestCase):
+    def test_native_launcher_serves_the_bundled_frontend_and_sqlite_api(self):
+        with tempfile.TemporaryDirectory(prefix="fab-platform-") as raw:
+            runtime = Path(raw).resolve()
+            export = export_application(runtime)
+            instance_id = "platform-acceptance"
+            environment = offline_environment()
+            environment.update(
+                FAB_PYTHON=sys.executable,
+                FAB_INSTANCE_ROOT=str(runtime / "值班 实例"),
+                FAB_INSTANCE_ID=instance_id,
+            )
+            with socket.socket() as listener:
+                listener.bind(("127.0.0.1", 0))
+                port = listener.getsockname()[1]
+            launcher = (
+                ["cmd.exe", "/d", "/c", "run.bat"]
+                if os.name == "nt" else ["bash", "run.sh"]
+            )
+            output = runtime / "launch.log"
+            opener = build_opener(ProxyHandler({}))
+            base_url = f"http://127.0.0.1:{port}"
+
+            def get(path):
+                with opener.open(base_url + path, timeout=4) as response:
+                    return response.read(), response.headers
+
+            with output.open("wb") as log:
+                child = subprocess.Popen(
+                    [*launcher, "--port", str(port), "--seed-days", "3"],
+                    cwd=export, env=environment, stdout=log, stderr=subprocess.STDOUT,
+                    start_new_session=os.name != "nt",
+                )
+                try:
+                    deadline = time.monotonic() + 75
+                    while True:
+                        try:
+                            health = json.loads(get("/api/health")[0])
+                        except (URLError, TimeoutError):
+                            if child.poll() is not None or time.monotonic() >= deadline:
+                                self.fail(f"Native launcher did not become ready:\n{output.read_text(encoding='utf-8', errors='replace')}")
+                            time.sleep(0.25)
+                        else:
+                            break
+                    self.assertEqual(health["instance"]["id"], instance_id)
+                    self.assertEqual(health["status"], "ok")
+                    self.assertGreater(health["database"]["lots"], 0)
+                    self.assertFalse((Path(environment["FAB_INSTANCE_ROOT"]) / "source" / "scripts").exists())
+                    page, _ = get("/?view=reports")
+                    self.assertIn(b'data-initial-view="reports"', page)
+                    self.assertIn(b"/static/admin.js", get("/admin")[0])
+                    script, headers = get("/static/app.js")
+                    self.assertEqual(script, (PROJECT_DIR / "frontend" / "static" / "app.js").read_bytes())
+                    self.assertIn("must-revalidate", headers["Cache-Control"])
+                finally:
+                    if child.poll() is None:
+                        if os.name == "nt":
+                            subprocess.run(
+                                ["taskkill", "/PID", str(child.pid), "/T", "/F"],
+                                env=environment, capture_output=True, check=False, timeout=15,
+                            )
+                        else:
+                            os.killpg(child.pid, signal.SIGTERM)
+                    child.wait(timeout=20)
+
+
+    def test_storage_maintenance_uses_instance_state_without_starting_server(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            export = export_application(root)
+            instance = root / "maintenance"
+            legacy = instance / "data" / "departments"
+            legacy.mkdir(parents=True)
+            old_snapshot = instance / "source"
+            old_snapshot.mkdir()
+            marker = old_snapshot / ".fab-git-commit"
+            marker.write_text("old-release\n", encoding="utf-8")
+            for name in ("process_knowledge.db", "ai_operations.db", "tool_results.db"):
+                with closing(sqlite3.connect(legacy / name)) as connection:
+                    connection.execute("CREATE TABLE marker(value TEXT)")
+                    connection.execute("INSERT INTO marker VALUES (?)", (name,))
+                    connection.commit()
+            environment = offline_environment()
+            environment["FAB_INSTANCE_ROOT"] = str(instance)
+            for status in ("completed", "already_migrated"):
+                result = subprocess.run(
+                    [sys.executable, "run.py", "--migrate-storage"], cwd=export, env=environment,
+                    capture_output=True, text=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["status"], status)
+            state = instance / "state"
+            self.assertEqual(list(old_snapshot.iterdir()), [marker])
+            self.assertEqual(marker.read_text(encoding="utf-8"), "old-release\n")
+            self.assertTrue((state / "personal_knowledge.db").is_file())
+            for name in ("ai_operations.db", "tool_results.db"):
+                with closing(sqlite3.connect(state / name)) as connection:
+                    self.assertEqual(connection.execute("SELECT value FROM marker").fetchone(), (name,))
+
+
+class StartupScriptTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
@@ -88,6 +186,8 @@ class StartupScriptTests(unittest.TestCase):
             '{"synthetic":true,"title":"值班报表"}\n', encoding="utf-8"
         )
         (self.repo / "README.md").write_text("fixture", encoding="utf-8")
+        (self.repo / "scripts").mkdir()
+        (self.repo / "scripts" / "development.py").write_text("# development only\n", encoding="utf-8")
 
     def _environment(self, instance: Path, log: Path, **extra: str) -> dict[str, str]:
         environment = os.environ.copy()
@@ -129,6 +229,7 @@ class StartupScriptTests(unittest.TestCase):
         manifest = json.loads((instance / "instance.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["source_mode"], "snapshot")
         self.assertEqual(manifest["platform"], os.name)
+        self.assertFalse((instance / "source" / "scripts").exists())
         commit = subprocess.check_output(
             ["git", "rev-parse", "--short=12", "HEAD"], cwd=self.repo, encoding="ascii"
         ).strip()
@@ -210,6 +311,7 @@ class StartupScriptTests(unittest.TestCase):
         export.mkdir()
         shutil.copytree(self.repo / "app", export / "app")
         shutil.copytree(self.repo / "display_mock_data", export / "display_mock_data")
+        shutil.copytree(self.repo / "scripts", export / "scripts")
         (export / "data").mkdir()
         (export / "data" / "secret.db").write_text("no", encoding="utf-8")
         (export / "user.xlsx").write_text("no", encoding="utf-8")
@@ -221,6 +323,7 @@ class StartupScriptTests(unittest.TestCase):
             {"synthetic": True, "title": "值班报表"},
         )
         self.assertFalse((copied / "data").exists())
+        self.assertFalse((copied / "scripts").exists())
         self.assertFalse((copied / "user.xlsx").exists())
 
     def test_export_copy_rejects_nested_source_symlinks(self) -> None:

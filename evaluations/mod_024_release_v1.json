@@ -296,6 +296,7 @@
         "app/persistence/database.py",
         "app/persistence/department_schemas.py",
         "app/persistence/migrations.py",
+        "app/persistence/storage_maintenance.py",
         "app/persistence/tool_result_store.py"
       ],
       "external_dependencies": []

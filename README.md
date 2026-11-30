@@ -173,7 +173,8 @@ FTS5 trigram，输出启动位置，不创建实例、生成数据库或启动�
 manifest。正常文件系统使用目录重命名发布快照；WSL 挂载盘拒绝重命名时，在持锁期间
 复制完整内容并最后写入完成标记，未完成副本不会启动服务。没有新增 SHA-256 校验。
 
-没有 Git 的源码导出目录也可以启动：仅复制应用、知识、案例、评估与脚本等源码白名单，
+Windows 和 Linux 都可从缺少 `scripts/` 的发布目录启动，也可在该目录运行 `run.py --migrate-storage`。新实例的源码快照排除 `scripts/`。
+没有 Git 的源码导出目录按白名单复制应用、前端、知识、案例和展示资料等文件，
 不复制 `.env`、数据库、日志、虚拟环境或用户工作簿，并明确标为 `unversioned`。
 WSL 创建的 Git worktree 元数据可能无法被 Windows Git 识别，此时原生 Windows 使用
 同一导出副本方式，不改写 `.git`。需要固定提交来源时，使用本机 Git 可识别的克隆。
@@ -320,11 +321,11 @@ Agent 不直接访问数据库连接，而是通过 `app/agent_runtime/tools/` �
 旧布局必须在停服维护窗口显式迁移，默认仅预览、不改数据：
 
 ```bash
-python -m scripts.manage_databases separate-runtime --knowledge data/departments/process_knowledge.db --agent data/departments/ai_operations.db --results data/departments/tool_results.db --destination runtime/local/state
+python -m app.persistence.storage_maintenance --knowledge data/departments/process_knowledge.db --agent data/departments/ai_operations.db --results data/departments/tool_results.db --destination runtime/local/state
 # 核对来源后，在相同命令末尾追加 --apply；若原来没有结果库，省略 --results。
 ```
 
-已有启动实例用 `FAB_INSTANCE_ROOT` 指定原实例，再运行 `run.py --migrate-storage`（开发工作树可加 `--source-mode worktree`）；迁移后用同一实例正常启动。迁移前自动备份，目标存在则拒绝覆盖；保留原模型目录和会话配置，不生成替代配置。详细路径、恢复和限制见[存储分离报告](docs/reports/issue-2-runtime-storage-separation.md)。
+已有启动实例用 `FAB_INSTANCE_ROOT` 指定原实例，再运行 `python run.py --migrate-storage`。启动器持有实例锁，使用当前安装版本的迁移代码读取旧库并备份，保留旧实例的源码快照和模型配置。正常启动仍按所选源码模式运行。详细路径、恢复和限制见[存储分离报告](docs/reports/issue-2-runtime-storage-separation.md)。
 
 `FAB_SQLITE_JOURNAL_MODE=auto` 会在 WSL 的 `/mnt/*` Windows 挂载盘上使用 `DELETE` journal，避免 DrvFs 不支持 WAL 共享内存锁而产生 `disk I/O error`；Linux 本地文件系统继续使用 `WAL`。也可以显式设置为 `DELETE` 或 `WAL`。
 
@@ -507,7 +508,7 @@ frontend/static/ 报表、值班助手与管理端页面
 knowledge/      虚拟厂内 SOP / 控制计划
 cases/          固定格式历史案例 JSON
 evaluations/    RAG 黄金问题与预期来源
-scripts/        RAG 评估脚本
+scripts/        开发检查、运维、模块交付和离线评估工具
 data/           生成的 SQLite 数据库
 tests/          关键链路测试
 logs/           Agent JSONL 审计日志（不提交）

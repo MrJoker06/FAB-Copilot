@@ -333,7 +333,8 @@
       ]
     },
     "production_forbidden_imports": [
-      "app.conversation.context_resolver"
+      "app.conversation.context_resolver",
+      "scripts"
     ]
   },
   "existing_edge_exceptions": [

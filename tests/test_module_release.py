@@ -143,7 +143,7 @@ class ModuleReleaseTests(unittest.TestCase):
 
     def _build(self, root: Path) -> Path:
         module_release.build(root, build_id="test-build")
-        self.assertEqual(module_release.verify(root)["members"], 316)
+        self.assertEqual(module_release.verify(root)["members"], 318)
         return root
 
     @staticmethod
@@ -198,7 +198,7 @@ class ModuleReleaseTests(unittest.TestCase):
             self.assertTrue((first / "verify_module_release.py").is_file())
             self.assertTrue((first / "run_module_demo.py").is_file())
             self.assertTrue((first / "module-demo-guide.md").is_file())
-            self.assertEqual(len(release["ownership"]), 316)
+            self.assertEqual(len(release["ownership"]), 318)
             self.assertEqual(
                 len(release["profiles"]["tool_sources"]["source_files"]), 109
             )
@@ -216,8 +216,11 @@ class ModuleReleaseTests(unittest.TestCase):
                 self.assertIn(entry, release["ownership"])
                 self.assertNotIn(entry, union)
             self.assertEqual(len(release["profiles"]["memory_context"]["source_files"]), 10)
-            self.assertEqual(len(union), 176)
-            self.assertEqual(len(union | resources), 180)
+            self.assertIn("app/core/instance_lock.py", release["ownership"])
+            self.assertNotIn("app/core/instance_lock.py", union)
+            self.assertIn("app/persistence/storage_maintenance.py", release["profiles"]["application_storage"]["source_files"])
+            self.assertEqual(len(union), 177)
+            self.assertEqual(len(union | resources), 181)
             self.assertTrue(
                 all(name.startswith("app/") for name in release["ownership"])
             )

@@ -211,7 +211,7 @@ class PersistenceSeparationTests(unittest.TestCase):
                 delivery, ["application_storage"]
             )
             selected = release["profiles"]["application_storage"]["source_files"]
-            self.assertEqual(len(selected), 12)
+            self.assertIn("app/persistence/storage_maintenance.py", selected)
             self.assertFalse(
                 any(path.startswith("app/demo_data/") for path in selected)
             )
@@ -275,6 +275,14 @@ print(json.dumps({'module': str(Path(database.__file__).resolve()), 'status': 'P
             payload = json.loads(result.stdout)
             self.assertEqual(payload["status"], "PASS")
             self.assertTrue(Path(payload["module"]).is_relative_to(purelib))
+            dry_run = subprocess.run(
+                [str(python), "-I", "-m", "app.persistence.storage_maintenance",
+                 "--knowledge", str(root / "state" / "knowledge.db"), "--agent", str(root / "state" / "agent.db"),
+                 "--destination", str(root / "migrated")],
+                cwd=root, env=environment, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(json.loads(dry_run.stdout)["status"], "planned")
+            self.assertFalse((root / "migrated").exists())
             self.assertEqual(
                 {p.name for p in (root / "state").glob("*.db")},
                 {"knowledge.db", "agent.db", "personal_knowledge.db"},

@@ -12,7 +12,7 @@ from pathlib import Path
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.instance_lock import InstanceLock, is_locked, lock_path
+from app.core.instance_lock import InstanceLock, is_locked, lock_path
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 

@@ -413,8 +413,19 @@ class ModuleBoundaryTests(unittest.TestCase):
             errors = boundary_errors(app, manifest)
         self.assertEqual(
             errors,
-            ["app.consumer:1: production module imports forbidden compatibility facade app.conversation.context_resolver"],
+            ["app.consumer:1: production module imports forbidden module app.conversation.context_resolver"],
         )
+
+    def test_application_imports_of_maintenance_scripts_fail_the_repository_policy(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            app = self.write_app(root, {"main.py": "from scripts import manage_runtime\nimport scripts.manage_databases\n"})
+            manifest = self.manifest(root, ["main"])
+            manifest["policy"]["production_forbidden_imports"] = load_manifest()["policy"]["production_forbidden_imports"]
+            self.assertEqual(boundary_errors(app, manifest), [
+                "app.main:1: production module imports forbidden module scripts",
+                "app.main:2: production module imports forbidden module scripts.manage_databases",
+            ])
 
 
 if __name__ == "__main__":

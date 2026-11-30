@@ -227,7 +227,7 @@ def boundary_errors(app_dir: Path, manifest: dict[str, object]) -> list[str]:
             and (edge.target == target or edge.target.startswith(f"{target}."))
             for target in production_forbidden
         ):
-            errors.append(f"{edge.source}:{edge.line}: production module imports forbidden compatibility facade {edge.target}")
+            errors.append(f"{edge.source}:{edge.line}: production module imports forbidden module {edge.target}")
         elif source_domain and any(
             edge.target == target or edge.target.startswith(f"{target}.")
             for target in domain_forbidden.get(source_domain, [])

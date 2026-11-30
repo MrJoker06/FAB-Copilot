@@ -72,7 +72,8 @@ def validate_layout(paths):
         and legacy_agent.resolve() != paths["agent"].resolve()
     ):
         raise RuntimeError(
-            "RUNTIME_STORAGE_MIGRATION_REQUIRED: run scripts/manage_databases.py separate-runtime before starting"
+            "RUNTIME_STORAGE_MIGRATION_REQUIRED: use python -m app.persistence.storage_maintenance "
+            "with the legacy database paths before starting"
         )
     history = paths["knowledge"]
     if history.exists():

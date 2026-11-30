@@ -7,7 +7,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from scripts.instance_lock import InstanceLock, lock_path
+from app.core.instance_lock import InstanceLock, lock_path
 from scripts.manage_runtime import (
     apply_prune_plan,
     build_prune_plan,

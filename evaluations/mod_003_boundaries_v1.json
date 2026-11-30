@@ -703,6 +703,11 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/core/instance_lock.py",
+      "primary_module": "core_contracts_configuration",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/core/local_model_config.py",
       "primary_module": "core_contracts_configuration",
       "artifact_group": "platform_core"
@@ -1081,6 +1086,11 @@
     },
     {
       "path": "app/persistence/postgres_agent_state.py",
+      "primary_module": "persistence",
+      "artifact_group": "enterprise_adapters"
+    },
+    {
+      "path": "app/persistence/storage_maintenance.py",
       "primary_module": "persistence",
       "artifact_group": "enterprise_adapters"
     },

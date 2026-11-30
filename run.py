@@ -18,12 +18,12 @@ import tempfile
 import uuid
 from pathlib import Path
 
-from scripts.instance_lock import InstanceLock
+from app.core.instance_lock import InstanceLock
 
 PROJECT = Path(__file__).resolve().parent
 ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 COPY_TOP_LEVEL = (
-    "app", "frontend", "knowledge", "cases", "evaluations", "scripts", "display_mock_data"
+    "app", "frontend", "knowledge", "cases", "evaluations", "display_mock_data"
 )
 COPY_FILES = (
     "requirements.txt",
@@ -44,7 +44,7 @@ def _overlaps_source(instance: Path, root: Path) -> bool:
         or instance in root.parents
         or any(
             directory == instance or directory in instance.parents
-            for directory in (root / name for name in COPY_TOP_LEVEL)
+            for directory in (root / name for name in (*COPY_TOP_LEVEL, "scripts"))
         )
     )
 
@@ -70,7 +70,7 @@ def _git_commit(root: Path) -> str | None:
 
 def _archive_git(root: Path, commit: str, target: Path) -> None:
     result = subprocess.run(
-        ["git", "archive", "--format=tar", commit],
+        ["git", "archive", "--format=tar", commit, "--", ".", ":(top,exclude)scripts"],
         cwd=root,
         capture_output=True,
         check=False,
@@ -377,6 +377,20 @@ def main(argv: list[str] | None = None) -> int:
             except (OSError, TypeError, ValueError, json.JSONDecodeError):
                 print("Instance manifest is invalid.", file=sys.stderr)
                 return 4
+        if args.migrate_storage:
+            # Maintenance uses the installed release even when the stopped
+            # instance retains a source snapshot from before this command existed.
+            legacy = instance / "data" / "departments"
+            command = [
+                sys.executable, "-m", "app.persistence.storage_maintenance",
+                "--knowledge", str(legacy / "process_knowledge.db"),
+                "--agent", str(legacy / "ai_operations.db"),
+                "--destination", str(instance / "state"), "--apply",
+            ]
+            if (legacy / "tool_results.db").exists():
+                command.extend(["--results", str(legacy / "tool_results.db")])
+            env = _environment(root, instance, instance_id, root, commit or "worktree", "worktree")
+            return _run_child(command, root, env)
         try:
             if args.source_mode == "snapshot":
                 source, identity = _snapshot(root, instance, commit)
@@ -398,15 +412,6 @@ def main(argv: list[str] | None = None) -> int:
         env = _environment(
             root, instance, instance_id, source, identity, args.source_mode
         )
-        if args.migrate_storage:
-            legacy = instance / "data" / "departments"
-            command = [sys.executable, "-m", "scripts.manage_databases", "separate-runtime",
-                       "--knowledge", str(legacy / "process_knowledge.db"),
-                       "--agent", str(legacy / "ai_operations.db"),
-                       "--destination", str(instance / "state"), "--apply"]
-            if (legacy / "tool_results.db").exists():
-                command.extend(["--results", str(legacy / "tool_results.db")])
-            return _run_child(command, source, env)
         manifest.write_text(
             json.dumps(
                 {

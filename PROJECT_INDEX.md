@@ -30,4 +30,4 @@
 
 - TODO 维护：当前待办见 [TODO](TODO.md)；完成任务的定义和验收统一由[完成索引](docs/todos/completed.md)链接至归档，历史施工顺序见[执行历史](docs/todos/execution-history.md)。核心清单不再展开已完成任务，产品统计仍为 228/183/45。
 
-- 存储拆分：`app/persistence` 只管理通用连接、应用状态 Schema/迁移和执行记录；历史/运行/个人与三个业务库的演示组合、样例目录及模拟 Schema 归 `app/demo_data`，默认装配显式选择。当前 12 文件 `application_storage` 仓库外安装切片；边界与验证限制见[报告](docs/reports/persistence-demo-separation.md)。
+- 存储拆分：`app/persistence` 只管理通用连接、应用状态 Schema/迁移和执行记录；历史/运行/个人与三个业务库的演示组合、样例目录及模拟 Schema 归 `app/demo_data`，默认装配显式选择。当前 13 文件 `application_storage` 仓库外安装切片；边界与验证限制见[报告](docs/reports/persistence-demo-separation.md)。

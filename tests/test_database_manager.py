@@ -20,6 +20,19 @@ class DatabaseManagerTests(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_separate_runtime_maintenance_command_still_previews_without_writes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.create_database(root / "history.db", "records")
+            self.create_database(root / "agent.db", "sessions")
+            with patch("builtins.print") as output:
+                self.assertEqual(manage_databases.main([
+                    "separate-runtime", "--knowledge", str(root / "history.db"), "--agent", str(root / "agent.db"),
+                    "--destination", str(root / "state"),
+                ]), 0)
+            self.assertEqual(json.loads(output.call_args.args[0])["status"], "planned")
+            self.assertFalse((root / "state").exists())
+
     def test_manifest_uses_read_only_connections_and_reports_governance(self):
         with tempfile.TemporaryDirectory() as temporary:
             database = Path(temporary) / "main.db"
