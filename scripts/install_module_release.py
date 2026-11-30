@@ -27,15 +27,12 @@ def safe(value: object) -> PurePosixPath:
     if not isinstance(value, str) or not value or "\\" in value or ":" in value:
         fail("unsafe path")
     p = PurePosixPath(value)
-    allowed = {".py", ".md", ".json"} | (
-        {".css", ".html", ".js"} if p.parts[:2] == ("app", "static") else set()
-    )
     if (
         p.is_absolute()
         or p.parts[:1] != ("app",)
         or str(p) != value
         or ".." in p.parts
-        or p.suffix not in allowed
+        or p.suffix not in {".py", ".md", ".json"}
         or any(
             x in {".pth", ".env", "data", "logs", "runtime", "credentials"}
             for x in p.parts

@@ -59,6 +59,8 @@ class ModuleReleaseTests(unittest.TestCase):
             "outside.py",
             "app/../outside.py",
             "app\\outside.py",
+            "app/static/index.html",
+            "frontend/static/index.html",
         ):
             with self.subTest(member=member), self.assertRaises(ValueError):
                 install_module_release.safe(member)
