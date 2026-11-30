@@ -1,5 +1,6 @@
 const path = require('node:path');
-const { DatabaseSync } = require('node:sqlite');
+// Load the native SQLite module directly so Playwright's loader does not wrap it.
+const { DatabaseSync } = process.getBuiltinModule('node:sqlite');
 const AxeBuilder = require('@axe-core/playwright').default;
 const { test, expect } = require('./support/fixture');
 

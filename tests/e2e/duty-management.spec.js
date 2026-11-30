@@ -34,8 +34,13 @@ test('platform admin registers a common skill and can restrict it to a departmen
   await row.locator('button').click();
   await form.locator('[name=scope]').selectOption('module');
   await form.locator('[name=owner]').fill('Litho');
+  const saved = page.waitForResponse(response =>
+    response.request().method() === 'PUT' &&
+    new URL(response.url()).pathname === '/api/admin/capabilities/skill/' + name
+  );
   await form.getByRole('button', {name:'保存'}).click();
-  await expect(row).toContainText('Litho');
+  expect((await saved).ok()).toBe(true);
+  await expect(row.getByRole('cell', {name:'Litho', exact:true})).toBeVisible();
   const visible = await page.request.get('/api/capabilities');
   expect(visible.ok()).toBeTruthy();
   expect((await visible.json()).items.map(item => item.name)).not.toContain(name);

@@ -16,10 +16,18 @@ class CiWorkflowTests(unittest.TestCase):
         self.workflow = yaml.load(WORKFLOW_PATH.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
         self.text = WORKFLOW_PATH.read_text(encoding="utf-8")
 
-    def test_workflow_is_safe_yaml_with_exact_events_and_permissions(self):
-        self.assertEqual(self.workflow["on"]["push"]["branches"], ["experiment/parallel-platform"])
-        self.assertEqual(self.workflow["on"]["pull_request"]["branches"], ["experiment/parallel-platform"])
-        self.assertEqual(self.workflow["on"]["workflow_dispatch"], "")
+    def test_workflow_requires_manual_stable_release_confirmation(self):
+        self.assertEqual(self.workflow["on"], {"workflow_dispatch": {"inputs": {
+            "stable_release_confirmed": {
+                "description": "Confirmed as a stable version by the repository maintainer",
+                "type": "boolean",
+                "required": "true",
+                "default": "false",
+            },
+        }}})
+        for job_name, job in self.workflow["jobs"].items():
+            with self.subTest(job=job_name):
+                self.assertEqual(job["if"], "${{ inputs.stable_release_confirmed }}")
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
         self.assertEqual(self.workflow["concurrency"]["cancel-in-progress"], "true")
         self.assertEqual(self.workflow["jobs"]["quality"]["name"], "Full quality gate")
@@ -42,8 +50,25 @@ class CiWorkflowTests(unittest.TestCase):
         font_step = next(step for step in steps if step.get("name") == "Install deterministic visual fonts")
         self.assertIn("fonts-noto-core fonts-noto-cjk", font_step["run"])
         self.assertIn("fc-cache -f", font_step["run"])
-        self.assertIn("python scripts/prepare_ci_data.py", rendered)
-        self.assertIn("python scripts/run_quality_gate.py full", rendered)
+        self.assertIn("python scripts/run_quality_gate.py full --prepare-data", rendered)
+
+    def test_cross_platform_and_postgres_jobs_are_independent(self):
+        jobs = self.workflow["jobs"]
+        windows = jobs["windows"]
+        self.assertEqual(windows["runs-on"], "windows-2022")
+        self.assertEqual(windows["name"], "Windows platform gate")
+        self.assertIn("npx playwright install chromium", repr(windows["steps"]))
+        self.assertIn("python scripts/run_quality_gate.py platform --prepare-data", repr(windows["steps"]))
+        self.assertNotIn("wsl", repr(windows["steps"]).lower())
+        postgres = jobs["postgres"]
+        self.assertEqual(postgres["name"], "PostgreSQL state integration")
+        self.assertEqual(postgres["runs-on"], "ubuntu-24.04")
+        service = postgres["services"]["postgres"]
+        self.assertEqual(service["image"], "postgres:17")
+        self.assertEqual(service["ports"], ["5432/tcp"])
+        step = next(step for step in postgres["steps"] if step.get("env"))
+        self.assertIn("@127.0.0.1:", step["env"]["FAB_POSTGRES_PILOT_TEST_DSN"])
+        self.assertEqual(step["run"], "python scripts/run_quality_gate.py postgres --prepare-data")
 
     def test_failure_diagnostics_have_retention_and_exclude_databases_logs_and_secrets(self):
         artifact = next(step for step in self.workflow["jobs"]["quality"]["steps"] if step.get("uses") == "actions/upload-artifact@v7")

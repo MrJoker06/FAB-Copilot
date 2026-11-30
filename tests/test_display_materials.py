@@ -1,11 +1,13 @@
 """Exercise actual static responses without importing app.main or opening databases."""
 import asyncio
 import json
+import os
 import tempfile
 import unittest
 from contextlib import asynccontextmanager
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest.mock import patch
 
 import httpx
 
@@ -45,13 +47,71 @@ async def no_lifespan(app):
 
 
 class DisplayMaterialsTests(unittest.TestCase):
-    def page_app(self):
-        root = Path(__file__).resolve().parents[1]
+    def page_app(self, root=None):
+        root = Path(__file__).resolve().parents[1] if root is None else root
+        static = frontend_static_directory(root)
         app = self.make_app(root)
-        runtime = {'APP_VERSION':'offline-test', '_VERSIONED_PAGE_TEMPLATES':{
-            name:root / 'frontend/static' / f'{name}.html' for name in ('index','admin')}}
+        runtime = {
+            'APP_VERSION': 'offline-test',
+            'GIT_COMMIT': 'frontend-fixture',
+            'os': os,
+            '_VERSIONED_PAGE_TEMPLATES': {
+                name: static / f'{name}.html' for name in ('index', 'admin')
+            } if static is not None else {},
+        }
         app.include_router(system_router(lambda:runtime).router)
         return app
+
+    def test_external_frontend_uses_its_own_templates_and_same_origin_assets(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            external = root / "界面 工作树"
+            static = external / "static"
+            static.mkdir(parents=True)
+            (static / "index.html").write_text(
+                '<body data-initial-view="__INITIAL_VIEW__">external __APP_VERSION__</body>',
+                encoding="utf-8",
+            )
+            (static / "admin.html").write_text("external admin __APP_VERSION__", encoding="utf-8")
+            (static / "app.js").write_bytes(b"external asset\n")
+            with patch.dict(os.environ, {"FAB_FRONTEND_DIR": str(external)}):
+                app = self.page_app(root)
+
+            async def run():
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://local") as client:
+                    front = await client.get("/?view=reports")
+                    self.assertEqual(front.status_code, 200)
+                    self.assertEqual(front.text, '<body data-initial-view="reports">external offline-test</body>')
+                    self.assertEqual((await client.get("/admin")).text, "external admin offline-test")
+                    asset = await client.get("/static/app.js")
+                    self.assertEqual(asset.content, b"external asset\n")
+                    self.assertIn("must-revalidate", asset.headers["cache-control"])
+                    self.assertEqual((await client.get("/api/version")).json()["git_commit"], "frontend-fixture")
+
+            asyncio.run(run())
+
+    def test_api_only_does_not_mount_templates_or_static_routes(self):
+        with tempfile.TemporaryDirectory() as raw, patch.dict(os.environ, {"FAB_FRONTEND_DIR": ""}):
+            app = self.page_app(Path(raw))
+
+            async def run():
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://local") as client:
+                    for path in ("/", "/admin", "/static/app.js"):
+                        self.assertEqual((await client.get(path)).status_code, 404)
+                    self.assertEqual((await client.get("/api/version")).json()["version"], "offline-test")
+
+            asyncio.run(run())
+
+    def test_unpackaged_or_relative_frontend_override_fails_at_startup(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            for override, detail in (
+                ("relative-frontend", "absolute path"),
+                (str(root / "missing"), "static/index.html and static/admin.html"),
+            ):
+                with self.subTest(override=override), patch.dict(os.environ, {"FAB_FRONTEND_DIR": override}):
+                    with self.assertRaisesRegex(ValueError, detail):
+                        self.page_app(root)
 
     def test_initial_http_html_selects_requested_view_before_javascript(self):
         async def run():

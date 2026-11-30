@@ -260,7 +260,7 @@ npm run install:chromium
 npm run test:e2e
 ```
 
-完整质量门会运行全部 Python 分支覆盖率（`app/*` 不低于 80%）及同一组前端、RAG 与 Playbook 检查：
+维护者确认稳定版本后，完整质量门会运行全部 Python 分支覆盖率（`app/*` 不低于 80%）及同一组前端、RAG 与 Playbook 检查：
 
 ```bash
 conda run -n fab-insight-agent python scripts/run_quality_gate.py full
@@ -268,9 +268,15 @@ conda run -n fab-insight-agent python scripts/run_quality_gate.py full
 
 ## CI 质量门
 
-GitHub Actions 会在 `experiment/parallel-platform` 的 push、面向该分支的 pull request 及手动触发时运行完整质量门。Hosted runner 固定为 Ubuntu 24.04、Python 3.11、Node 22 和 Noto 字体，仅生成固定到 2026-12-25 的 730 天合成部门数据库，并补齐默认模型目录；不会连接真实模型、Oracle 或任何生产数据库。仅在失败且未取消时上传 Playwright 报告、测试结果和 `runtime/quality/`，不上传数据库、日志或完整内容。
+维护者确认稳定版本后，可在 GitHub Actions 的 `Quality gate` 选择分支并勾选 `stable_release_confirmed` 运行。日常开发在本地按改动范围运行定向验证。
 
-`experiment/parallel-platform` 已启用严格分支保护：必须先与基线同步，并由 GitHub Actions App 产生名为 `Full quality gate` 的成功检查，同名的外部状态不能代替它。
+| 检查 | 执行内容 |
+| --- | --- |
+| `Full quality gate` | Ubuntu 24.04 上运行完整离线门，包括后端、Node、离线评估和 Chromium。 |
+| `Windows platform gate` | 原生 Windows 上验证 `run.bat`、前端挂载、文件与状态隔离，以及主要值班浏览器流程。 |
+| `PostgreSQL state integration` | Ubuntu 24.04 上使用本次任务专用的 PostgreSQL 17 实例，验证状态迁移、事务回滚和并发幂等。 |
+
+稳定版本验收使用 `python scripts/run_quality_gate.py full`。原生 Windows 定向验证使用 `python scripts/run_quality_gate.py platform`。在干净检出树生成数据时，设置 `CI=true` 并加 `--prepare-data`。离线模式只保留所需的系统和测试工具环境，应用读取空配置。可选 PostgreSQL 验收显式使用 `FAB_POSTGRES_PILOT_TEST_DSN`，指向一次性测试库。完整验收口径见 [测试策略](docs/testing-strategy.md#托管-ci)。
 
 直接运行 Python 测试：
 

@@ -21,6 +21,37 @@ MIN_PYTHON_TESTS = 175
 SYSTEM_TEST_PACKAGE = "tests.system"
 SYSTEM_TEST_BUDGETS_PATH = PROJECT_DIR / "evaluations" / "system_test_budgets.json"
 SYSTEM_TIMINGS_PATH = RUNTIME_DIR / "system_test_timings.json"
+OFFLINE_ENVIRONMENT_KEYS = {
+    "APPDATA", "CI", "COMSPEC", "HOME", "LANG", "LC_ALL", "LOCALAPPDATA", "PATH",
+    "PATHEXT", "PLAYWRIGHT_BROWSERS_PATH", "PLAYWRIGHT_PORT", "PYTHONUTF8",
+    "PYTHONWARNINGS", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "USERPROFILE", "WINDIR",
+    "XDG_CACHE_HOME",
+}
+POSTGRES_TEST_DSN = "FAB_POSTGRES_PILOT_TEST_DSN"
+PLATFORM_TEST_MODULES = (
+    "tests.test_startup_script",
+    "tests.test_display_materials",
+    "tests.test_duty_workspace_management",
+    "tests.test_runtime_storage_separation",
+    "tests.test_session_result_lifecycle",
+    "tests.test_skill_resources",
+)
+PLATFORM_BROWSER_SPECS = (
+    "desktop-smoke.spec.js",
+    "duty-management.spec.js",
+    "shift-workspace.spec.js",
+    "lot-commonality-chat.spec.js",
+    "lot-commonality-http.spec.js",
+    "personal-knowledge.spec.js",
+    "tool-result-access.spec.js",
+)
+
+
+def offline_environment() -> dict[str, str]:
+    """Keep OS and test tooling settings and block application config discovery."""
+    environment = {key: value for key, value in os.environ.items() if key.upper() in OFFLINE_ENVIRONMENT_KEYS}
+    environment.update(FAB_PROJECT_ENV_FILE=os.devnull, FAB_WORKSPACE_ENV_FILE=os.devnull)
+    return environment
 
 
 def count_python_tests(test_dir: Path = TEST_DIR) -> int:
@@ -151,12 +182,19 @@ def run_system_tests(environment: dict[str, str], *, runner=subprocess.run, cloc
 
 
 def quality_commands(mode: str) -> list[list[str]]:
-    if mode not in {"quick", "full", "live"}:
-        raise ValueError(f"unsupported quality gate mode: {mode}")
     if mode == "live":
         # Live is deliberately not composed from the normal gate: it is a
         # manually authorized external-provider operation.
         return [["npm", "run", "test:e2e:live"]]
+    if mode == "platform":
+        return [
+            [sys.executable, "-m", "unittest", *PLATFORM_TEST_MODULES],
+            ["npm", "run", "test:e2e", "--", *PLATFORM_BROWSER_SPECS],
+        ]
+    if mode == "postgres":
+        return [[sys.executable, "-m", "unittest", "-v", "tests.test_postgres_agent_state"]]
+    if mode not in {"quick", "full"}:
+        raise ValueError(f"unsupported quality gate mode: {mode}")
     node_tests = sorted(TEST_DIR.glob("*.test.js"))
     static_scripts = sorted((PROJECT_DIR / "frontend" / "static").rglob("*.js"))
     commands: list[list[str]] = []
@@ -200,9 +238,12 @@ def run_commands(commands: Iterable[list[str]], environment: dict[str, str] | No
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("quick", "full", "live"))
+    parser.add_argument("mode", choices=("quick", "full", "platform", "postgres", "live"))
+    parser.add_argument("--prepare-data", action="store_true", help="generate a fresh synthetic dataset (requires CI=true)")
     args = parser.parse_args(argv)
     if args.mode == "live":
+        if args.prepare_data:
+            parser.error("--prepare-data is available only for offline gates")
         (RUNTIME_DIR / "live_e2e_report.json").unlink(missing_ok=True)
         try:
             from live_e2e import require_live_authorization
@@ -211,11 +252,22 @@ def main(argv: list[str] | None = None) -> int:
         require_live_authorization()
         run_commands(quality_commands("live"), os.environ.copy())
         return 0
+    environment = offline_environment()
+    if args.mode == "postgres":
+        dsn = os.environ.get(POSTGRES_TEST_DSN, "").strip()
+        if not dsn:
+            parser.error(f"{POSTGRES_TEST_DSN} must name a disposable PostgreSQL test database")
+    if args.prepare_data:
+        run_commands([[sys.executable, "scripts/prepare_ci_data.py"]], environment)
+    if args.mode == "postgres":
+        environment = {**environment, POSTGRES_TEST_DSN: dsn}
+    if args.mode in {"platform", "postgres"}:
+        run_commands(quality_commands(args.mode), environment)
+        return 0
     test_count = count_python_tests()
     if test_count < MIN_PYTHON_TESTS:
         raise SystemExit(f"quality gate rejected {test_count} Python tests; expected at least {MIN_PYTHON_TESTS}")
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    environment = os.environ.copy()
     environment["COVERAGE_FILE"] = str(RUNTIME_DIR / ".coverage")
     print(f"discovered {test_count} Python tests", flush=True)
     commands = quality_commands(args.mode)

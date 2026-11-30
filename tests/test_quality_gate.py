@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from contextlib import redirect_stderr
+from io import StringIO
 import os
 import subprocess
 import sys
@@ -77,6 +79,52 @@ class QualityGateTests(unittest.TestCase):
         self.assertEqual(run_quality_gate.quality_commands("live"), [["npm", "run", "test:e2e:live"]])
         self.assertNotIn(["npm", "run", "test:e2e:live"], run_quality_gate.quality_commands("quick"))
         self.assertNotIn(["npm", "run", "test:e2e:live"], run_quality_gate.quality_commands("full"))
+
+    def test_platform_data_seed_and_regression_share_an_isolated_environment(self):
+        source = {
+            "PATH": os.defpath, "CI": "true", "PLAYWRIGHT_PORT": "28000",
+            "FAB_MODEL_API_KEY": "host-model", "DEEPSEEK_API_KEY": "host-provider",
+            "FAB_AGENT_STATE_POSTGRESQL_DSN": "host-database",
+            "FAB_POSTGRES_PILOT_TEST_DSN": "host-pilot",
+            "FAB_FRONTEND_DIR": "external-ui", "FAB_DATABASE_DIR": "host-data",
+            "FAB_PROJECT_ENV_FILE": "project.env", "FAB_WORKSPACE_ENV_FILE": "workspace.env",
+            "HTTP_PROXY": "host-proxy",
+        }
+        with patch.dict(os.environ, source, clear=True), patch.object(run_quality_gate, "run_commands") as commands:
+            self.assertEqual(run_quality_gate.main(["platform", "--prepare-data"]), 0)
+        seed, regression = [call.args for call in commands.call_args_list]
+        self.assertEqual(seed[0], [[sys.executable, "scripts/prepare_ci_data.py"]])
+        self.assertIn("tests.test_startup_script", regression[0][0])
+        self.assertIn("tests.test_display_materials", regression[0][0])
+        self.assertEqual(regression[0][1][:4], ["npm", "run", "test:e2e", "--"])
+        self.assertEqual(seed[1], regression[1])
+        self.assertEqual(regression[1], {
+            "PATH": os.defpath, "CI": "true", "PLAYWRIGHT_PORT": "28000",
+            "FAB_PROJECT_ENV_FILE": os.devnull, "FAB_WORKSPACE_ENV_FILE": os.devnull,
+        })
+
+    def test_postgres_requires_explicit_disposable_dsn_and_only_passes_it_to_tests(self):
+        with (
+            patch.dict(os.environ, {"FAB_AGENT_STATE_POSTGRESQL_DSN": "host"}, clear=True),
+            patch.object(run_quality_gate, "run_commands") as commands,
+            redirect_stderr(StringIO()),
+            self.assertRaises(SystemExit),
+        ):
+            run_quality_gate.main(["postgres", "--prepare-data"])
+        commands.assert_not_called()
+        dsn = "postgresql://test@127.0.0.1/fab_ci"
+        with (
+            patch.dict(os.environ, {
+                "CI": "true", "FAB_POSTGRES_PILOT_TEST_DSN": dsn, "FAB_AGENT_STATE_POSTGRESQL_DSN": "host",
+            }, clear=True),
+            patch.object(run_quality_gate, "run_commands") as commands,
+        ):
+            self.assertEqual(run_quality_gate.main(["postgres", "--prepare-data"]), 0)
+        seed, regression = [call.args for call in commands.call_args_list]
+        self.assertNotIn(run_quality_gate.POSTGRES_TEST_DSN, seed[1])
+        self.assertEqual(regression[1][run_quality_gate.POSTGRES_TEST_DSN], dsn)
+        self.assertNotIn("FAB_AGENT_STATE_POSTGRESQL_DSN", regression[1])
+        self.assertEqual(regression[0], [[sys.executable, "-m", "unittest", "-v", "tests.test_postgres_agent_state"]])
 
     def test_live_gate_removes_stale_report_before_authorization(self):
         with tempfile.TemporaryDirectory() as temporary:

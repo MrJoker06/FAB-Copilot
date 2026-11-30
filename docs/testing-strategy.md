@@ -133,9 +133,26 @@ python scripts/run_quality_gate.py full
 
 ## 托管 CI
 
-`.github/workflows/quality.yml` 在 `experiment/parallel-platform` 的 push、PR 和手动触发时，在固定 Ubuntu 24.04 上使用 Python 3.11、Node 22 执行完整门。视觉回归显式安装 `fonts-noto-core` 和 `fonts-noto-cjk`，避免 Hosted Runner 镜像字体变化被误判为页面回归。CI 只允许在 `CI=true` 时运行 `scripts/prepare_ci_data.py`：它拒绝已存在的部门库，生成固定 730 天、截至 2026-12-25 的合成数据，补齐默认模型目录后再执行治理检查。因此不会读取本地开发数据，不会调用真实模型、Oracle 或生产端点。
+原生 Windows 和 Linux 都是正式支持平台。维护者确认稳定版本后，可在 GitHub Actions 的 `Quality gate` 选择分支并勾选 `stable_release_confirmed` 运行。日常开发在本地按改动范围运行定向验证。稳定版本工作流提供以下三个独立检查。
 
-失败且未被取消时，只允许通过 `actions/upload-artifact@v7` 上传 `playwright-report/`、`test-results/` 和 `runtime/quality/` 诊断；数据库、日志及完整内容均不在 artifact 范围。workflow 使用最小 `contents: read` 权限与同一分支并发取消。远程分支保护已要求与基线严格同步，并要求由 GitHub Actions App 产生的 `Full quality gate`；CI 失败会阻止受保护的合并。
+| 检查 | 运行环境与验收 |
+| --- | --- |
+| `Full quality gate` | Ubuntu 24.04、Python 3.11 和 Node 22。完整 Python/Node、评估和 Chromium 回归。视觉回归安装 Noto 字体，保留既有检查名和性能预算。 |
+| `Windows platform gate` | Windows Server 2022、Python 3.11 和 Node 22。实际通过 `run.bat` 启动合成 SQLite 实例，检查首页、后台、静态资源和健康端点。验证外部前端、API-only、文件资源边界、权限、上传、会话及值班浏览器流程。相同的启动和前端契约也由 Linux 完整门执行。 |
+| `PostgreSQL state integration` | Ubuntu 24.04 使用独立 PostgreSQL 17 服务和映射的环回端口，验证一致性迁移、失败回滚及 HTTP 并发重放。运行原生 Windows 交付验收时可复用同一测试命令和本机一次性 PostgreSQL 实例。 |
+
+Linux 使用 `python scripts/run_quality_gate.py full`，Windows 定向验收使用 `python scripts/run_quality_gate.py platform`。全新检出时，给其中任一命令加 `--prepare-data` 并设置 `CI=true`，即可在隔离环境生成固定 730 天、截至 2026-12-25 的合成数据。已有数据的目录保留 `prepare_ci_data.py` 的拒绝规则。普通入口只传递系统和测试工具所需环境，并禁用应用 `.env` 发现。PostgreSQL 用 `python scripts/run_quality_gate.py postgres`，要求显式传入 `FAB_POSTGRES_PILOT_TEST_DSN`。该 DSN 仅传给这一个测试阶段，准备阶段继续使用 SQLite。
+
+
+在同一台机器并行跑 WSL 和 Windows 的浏览器回归时，为其中一端显式设置不同的 `PLAYWRIGHT_PORT`，避免环回端口转发造成冲突。托管任务各有独立运行器。
+
+离线 CI 以 `contents: read` 运行，失败诊断按平台分别归档并保留 14 天。`experiment/parallel-platform` 现有远程分支保护要求 `Full quality gate`。发布手动工作流时需同步移除此项常规 PR 必需检查，避免日常合并等待稳定版本验收。保留其他分支保护规则。CI 与公司内部模型、身份和真实数据验收各自保留证据。
+
+### PE／EE 双平台本地验证
+
+以提交 `98c5615` 的工作区变更为基础，重新生成合成数据库。WSL Python 3.11.15、Node 22.22.2 执行 1,651 项 Python（5 项条件跳过），Node 85 项和离线评估通过，综合覆盖率 88%。完整命令首次在浏览器阶段遇到 Windows 环回端口冲突。分配独立端口后，发现技能改为部门可见的用例存在保存竞态。修正为等待 PUT 成功并匹配部门列的精确值后，Chromium 全部 48 项通过。
+
+原生 Windows Python 3.13.5、Node 22.17.1 执行平台门，59 项 Python 中 1 项纯 POSIX 用例按条件跳过。首次启动 Chromium 测试发现两个 Lot 共性规格通过 Playwright 加载 Node 内置 SQLite 模块时的兼容问题。改为直接加载后，再次执行最终版的 27 项 Chromium 均通过。独立的一次性 Windows PostgreSQL 17 实例通过状态门的 4 项。托管工作流及分支保护由发布后验证。
 
 `QA-010` 的本地工作流实现新增 `.github/workflows/live-quality.yml`，它只接受管理员 `workflow_dispatch`，并通过 `live-e2e` Environment Secret `FAB_MODEL_API_KEY` 和必填 `model_id` 执行完整七轮 Live 门。它不在 push 或 PR 触发，标准 `Full quality gate` 名称和离线路径也不变。`evaluations/live_e2e_budgets.json` 为 `full` 与仅诊断用途的 `provider-matrix` 分别版本化 runs、调用数、input/output/total token、启动、单测和总时长硬上限；环境变量只能收紧，不能放宽。Live artifact 始终仅为精确的 metadata-only `runtime/quality/live_e2e_report.json`，不上传 Playwright 报告、截图、数据库、日志、正文、请求体或密钥。2026-09-04 本地完整 7-run 已通过，但 2026-09-05 用户暂缓远程 Environment、Secret 和 full workflow 验收；私有仓库的 required reviewer API 返回 422，未将其替代为自审。发布或打标签前仍必须对目标 commit 手动运行远程完整 `full` Live 门，`provider-matrix` 不可替代它；本地故障协议夹具、标准确定性门和真实 Provider 门需分别统计。
 
