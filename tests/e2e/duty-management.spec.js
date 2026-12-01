@@ -94,7 +94,7 @@ test('admin report folders persist and manage flat user report links without cha
     await page.locator('#reportFolderName').fill('SPC');
     await page.locator('#reportFolderForm button[type="submit"]').click();
     await expect(page.locator('#reportFolderTree ul ul').first()).toContainText('SPC');
-    await page.getByRole('button', {name:'＋ 新增报表'}).click();
+    await page.getByRole('button', {name:'新增报表'}).click();
     await page.locator('#reportTitle').fill('当班 SPC 扩展链接');
     await page.locator('#reportUrl').fill('/display_mock_data/reports/spc.html');
     await page.locator('#reportEditorForm button[type="submit"]').click();

@@ -167,7 +167,7 @@
     const sources = extra.sources || [];
     const renderedContent = renderMarkdown(sourcePresenter.stripSourceAppendix(content), sourceReferenceMap(sources));
     const sourcePanel = renderSourcePanel(sources);
-    const copyButton = '<button type="button" class="copy-answer" title="复制回答" aria-label="复制回答"><span aria-hidden="true">⧉</span><span>复制</span></button>';
+    const copyButton = '<button type="button" class="copy-answer" title="复制回答" aria-label="复制回答"><span aria-hidden="true"><svg class="icon"><use href="#i-copy"/></svg></span><span>复制</span></button>';
     el.className = 'message assistant';
     const notices = Array.isArray(extra.tool_result_access) ? extra.tool_result_access : [];
     const resultPanel = notices.length ? `<section class="source-list" aria-label="工具结果内容状态">${notices.map(item => `<p data-result-state="${escapeHtml(item.status)}">${escapeHtml(item.message)}${item.queried_at ? ` · 查询时间 ${escapeHtml(item.queried_at)}` : ''}${item.result_ref && item.status === 'saved' ? ` <button type="button" class="source-link" data-read-result="${escapeHtml(item.result_ref)}">查看已保存结果</button>` : ''}</p>`).join('')}</section>` : '';
@@ -184,8 +184,8 @@
     copyAnswer.addEventListener('click', async () => {
       try {
         await copyText(sourcePresenter.replaceReferenceIds(content, sources));
-        copyAnswer.innerHTML = '<span aria-hidden="true">✓</span><span>已复制</span>'; copyAnswer.classList.add('copied'); copyAnswer.title = '已复制';
-        window.setTimeout(() => { copyAnswer.innerHTML = '<span aria-hidden="true">⧉</span><span>复制</span>'; copyAnswer.classList.remove('copied'); copyAnswer.title = '复制回答'; }, 1600);
+        copyAnswer.innerHTML = '<span aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span><span>已复制</span>'; copyAnswer.classList.add('copied'); copyAnswer.title = '已复制';
+        window.setTimeout(() => { copyAnswer.innerHTML = '<span aria-hidden="true"><svg class="icon"><use href="#i-copy"/></svg></span><span>复制</span>'; copyAnswer.classList.remove('copied'); copyAnswer.title = '复制回答'; }, 1600);
       } catch (error) {
         copyAnswer.title = error.message; copyAnswer.classList.add('copy-error');
         window.setTimeout(() => copyAnswer.classList.remove('copy-error'), 1600);
@@ -200,7 +200,7 @@
     } else {
       el.className = 'message user';
       const attached = typeof extra.analysis_ref === 'string' ? `<div class="message-attachment"><span>附带共性分析 <code>${escapeHtml(extra.analysis_ref)}</code></span>${openAnalysisButton(extra.analysis_ref)}</div>` : '';
-      el.innerHTML = `<div class="message-meta"><div class="message-label">YOU</div></div><div class="message-content">${escapeHtml(content).replace(/\n/g,'<br>')}</div>${attached}`;
+      el.innerHTML = `<div class="message-meta"><div class="message-label">我</div></div><div class="message-content">${escapeHtml(content).replace(/\n/g,'<br>')}</div>${attached}`;
       bindOpenAnalysis(el);
     }
     $('#chatMessages').appendChild(el);

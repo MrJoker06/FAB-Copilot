@@ -13,7 +13,7 @@
       dismissToast();
       const toast = documentImpl.createElement('div');
       toast.className = `toast${tone === 'error' ? ' error' : ''}`;
-      toast.innerHTML = `<span class="toast-message">${escapeHtml(message)}</span>${actionLabel ? `<button type="button" class="toast-action">${escapeHtml(actionLabel)}</button>` : ''}<button type="button" class="toast-close" aria-label="关闭提示">×</button>`;
+      toast.innerHTML = `<span class="toast-message">${escapeHtml(message)}</span>${actionLabel ? `<button type="button" class="toast-action">${escapeHtml(actionLabel)}</button>` : ''}<button type="button" class="toast-close" aria-label="关闭提示"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>`;
       $('#toastRegion').appendChild(toast);
       toast.querySelector('.toast-close').addEventListener('click', dismissToast);
       toast.querySelector('.toast-action')?.addEventListener('click', async () => {

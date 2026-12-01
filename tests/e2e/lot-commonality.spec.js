@@ -37,7 +37,7 @@ async function loadSample(page) {
 
 test('commonality entry sits under basic reports and survives refresh and browser history', async ({page}) => {
   await ready(page, 'reports');
-  await expect(page.locator('.sidebar > .nav-item').nth(1)).toHaveText('◫相关性分析');
+  await expect(page.locator('.sidebar > .nav-item').nth(1)).toHaveText('相关性分析');
   await page.locator('[data-view="commonality"]').click();
   await expect(page.locator('#commonalityView')).toBeVisible();
   await expect(page.locator('#reportsView')).toBeHidden();

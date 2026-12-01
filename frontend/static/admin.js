@@ -366,7 +366,7 @@ function renderReportDirectory() {
   $('#reportAccessResult').textContent = '';
   const data = adminState.reportDirectory;
   if (!data) return;
-  const tree = parent => `<ul>${data.folders.filter(folder => folder.parent_id === parent).map(folder => `<li><button type="button" class="report-folder-button${folder.id === selectedReportFolder ? ' active' : ''}" data-report-folder="${escapeHtml(folder.id)}" aria-pressed="${folder.id === selectedReportFolder}">▱ ${escapeHtml(folder.name)}</button>${tree(folder.id)}</li>`).join('')}</ul>`;
+  const tree = parent => `<ul>${data.folders.filter(folder => folder.parent_id === parent).map(folder => `<li><button type="button" class="report-folder-button${folder.id === selectedReportFolder ? ' active' : ''}" data-report-folder="${escapeHtml(folder.id)}" aria-pressed="${folder.id === selectedReportFolder}"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span>${escapeHtml(folder.name)}</span></button>${tree(folder.id)}</li>`).join('')}</ul>`;
   $('#reportFolderTree').innerHTML = tree(null);
   $('#allReportFolders').classList.toggle('active', selectedReportFolder === null);
   $('#allReportFolders').setAttribute('aria-pressed', String(selectedReportFolder === null));

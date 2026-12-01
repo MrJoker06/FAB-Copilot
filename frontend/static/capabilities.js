@@ -5,7 +5,7 @@ function renderAbilities() {
   const entries = abilityItems.filter(x => x.kind === abilityKind && x.registered &&
     (!scope || (x.access ? 'module' : 'common') === scope) &&
     [x.name, x.title, x.access?.owner, ...(x.access?.readers || []), ...x.groups].join(' ').toLowerCase().includes(search));
-  $('[data-register-ability]').textContent = '＋ 注册' + abilityLabel();
+  document.querySelector('[data-register-label]').textContent = '注册' + abilityLabel();
   document.querySelectorAll('[data-ability-kind]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.abilityKind === abilityKind)));
   $('[data-ability-rows]').innerHTML = entries.map(x => {
     const visibility = x.access ? [x.access.owner, ...x.access.readers].join('、') : '通用';

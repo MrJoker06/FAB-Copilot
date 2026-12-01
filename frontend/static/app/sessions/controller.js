@@ -124,7 +124,7 @@
         const actions = archived
           ? '<button type="button" data-library-action="restore">恢复会话</button><button type="button" class="danger-action" data-library-action="delete">删除</button>'
           : '<button type="button" data-library-action="rename">重命名</button><button type="button" data-library-action="archive">归档</button><button type="button" class="danger-action" data-library-action="delete">删除</button>';
-        return `<article class="session-library-item${active}${selected}" data-library-session-id="${escapeHtml(session.session_id)}"><input class="session-select-checkbox" type="checkbox" aria-label="选择 ${escapeHtml(session.title)}" ${selected ? 'checked' : ''}><button class="session-library-open" type="button"><strong>${escapeHtml(session.title)}</strong><span>${timestamp} · ${session.message_count} 条消息${session.model ? ` · ${escapeHtml(session.model)}` : ''}</span><small>${escapeHtml(session.last_message_preview || '空会话')}</small></button><span class="session-state${archived ? ' archived' : ''}">${archived ? '已归档' : '活跃'}</span><details class="session-item-menu"><summary title="会话操作" aria-label="会话操作">⋯</summary><div>${actions}</div></details></article>`;
+        return `<article class="session-library-item${active}${selected}" data-library-session-id="${escapeHtml(session.session_id)}"><input class="session-select-checkbox" type="checkbox" aria-label="选择 ${escapeHtml(session.title)}" ${selected ? 'checked' : ''}><button class="session-library-open" type="button"><strong>${escapeHtml(session.title)}</strong><span>${timestamp} · ${session.message_count} 条消息${session.model ? ` · ${escapeHtml(session.model)}` : ''}</span><small>${escapeHtml(session.last_message_preview || '空会话')}</small></button><span class="session-state${archived ? ' archived' : ''}">${archived ? '已归档' : '活跃'}</span><details class="session-item-menu"><summary title="会话操作" aria-label="会话操作"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary><div>${actions}</div></details></article>`;
       }).join('')}</section>`).join('') || '<p class="empty session-empty">没有匹配的历史会话</p>';
     updateSessionBatchToolbar();
   }
@@ -132,7 +132,7 @@
   function renderSessionLibraryPreview(session) {
     state.selectedLibrarySessionId = session.session_id;
     renderSessionLibrary();
-    $('#sessionLibraryReference').textContent = `CONVERSATION · ${session.session_id.slice(0, 8)}`;
+    $('#sessionLibraryReference').textContent = `会话 · ${session.session_id.slice(0, 8)}`;
     $('#sessionLibraryTitle').textContent = session.title;
     const created = new Date(session.created_at).toLocaleString('zh-CN', {hour12:false});
     const updated = new Date(session.updated_at).toLocaleString('zh-CN', {hour12:false});
@@ -173,7 +173,7 @@
     else {
       state.selectedLibrarySessionId = null;
       renderSessionLibrary();
-      $('#sessionLibraryReference').textContent = 'CONVERSATION';
+      $('#sessionLibraryReference').textContent = '会话';
       $('#sessionLibraryTitle').textContent = '选择一个历史会话';
       $('#sessionLibraryMeta').innerHTML = '';
       $('#sessionLibraryActions').hidden = true;

@@ -191,3 +191,183 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .doc-area-controls button { justify-self: start; }
 [data-doc-preview-result] ul { max-height: 280px; overflow-y: auto; }
 [data-doc-preview-result] li { padding: 5px 0; border-top: 1px solid var(--line); }
+/* === 浅色工作台重设计：与用户端同一变量与组件语言。上方被测试锁定的旧规则原样保留，此处统一覆盖视觉呈现。 === */
+:root {
+  --page: #f5f6f8;
+  --surface: #ffffff;
+  --surface-muted: #f9fafb;
+  --surface-hover: #f1f3f6;
+  --ink: #161b26;
+  --ink-2: #384152;
+  --muted: #5c6678;
+  --line: #e4e7ec;
+  --line-strong: #d0d5dd;
+  --accent: #2251cc;
+  --accent-dark: #1b44b0;
+  --accent-soft: #eef3fe;
+  --accent-line: #bccdf6;
+  --accent-ink: #1c43ab;
+  --ring: rgba(34, 81, 204, .2);
+  --success: #1c7c4a;
+  --warning: #9a5b00;
+  --danger: #c4372b;
+  --info: #1c43ab;
+  --topbar-height: 56px;
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235c6678' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+}
+
+body { font-size: 14px; }
+.icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.icon { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+
+/* 顶栏 */
+.admin-topbar { height: var(--topbar-height); position: sticky; top: 0; z-index: 20; }
+.admin-mark { border-radius: 8px; font-size: 12px; }
+.admin-brand small { font-size: 12px; }
+.connection-state { height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-2); background: var(--surface-muted); font-size: 13px; }
+.connection-state i { width: 8px; height: 8px; background: #98a2b3; }
+.connection-state.connected i { background: #22a06b; box-shadow: 0 0 0 3px rgba(34, 160, 107, .16); }
+
+/* 侧栏 */
+.admin-shell { grid-template-columns: 208px minmax(0, 1fr); min-height: calc(100vh - var(--topbar-height)); }
+.admin-sidebar { background: var(--surface); color: var(--ink-2); padding: 14px 10px 12px; }
+.admin-nav { min-height: 38px; border-radius: 8px; color: var(--ink-2); font-size: 14px; font-weight: 500; }
+.admin-nav:hover { color: var(--ink); background: var(--surface-hover); }
+.admin-nav.active { color: var(--accent-ink); background: var(--accent-soft); box-shadow: none; }
+.admin-nav > span:first-child { width: auto; display: inline-flex; color: var(--muted); }
+.admin-nav:hover > span:first-child { color: var(--ink-2); }
+.admin-nav.active > span:first-child { color: var(--accent); }
+.admin-sidebar-meta { border-top: 1px solid var(--line); padding: 12px 10px 2px; }
+.admin-sidebar-meta span { color: var(--ink-2); font-size: 12px; font-weight: 600; }
+.admin-sidebar-meta small { color: var(--muted); font-size: 12px; }
+
+/* 主区与标题 */
+.admin-main { padding: 24px 28px 40px; }
+.admin-page-heading h1 { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.admin-page-heading p { font-size: 14px; line-height: 1.6; }
+#reportsView .admin-page-heading h1 { font-size: 20px; }
+
+/* 表单控件 */
+select, input { height: 38px; border-color: var(--line-strong); border-radius: 8px; }
+select:not([multiple]) { appearance: none; padding-right: 32px; background-image: var(--select-arrow); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px 14px; }
+input[type="checkbox"] { accent-color: var(--accent); }
+input:focus-visible, select:focus-visible, input:not([type="checkbox"]):not([type="radio"]):focus, select:focus { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -1px; box-shadow: 0 0 0 4px var(--ring); }
+button:focus-visible, a:focus-visible, summary:focus-visible, [tabindex]:not([tabindex="-1"]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; box-shadow: 0 0 0 2px var(--surface); }
+.admin-dialog input:focus, .admin-dialog select:focus, .runtime-controls select:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--ring); }
+
+/* 按钮 */
+.primary-button, .quiet-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; font-weight: 500; }
+.primary-button { border-color: var(--accent); }
+.quiet-button:hover { background: var(--surface-hover); }
+.primary-button .icon, .quiet-button .icon { width: 16px; height: 16px; }
+.icon-button { display: inline-grid; place-items: center; width: 32px; height: 32px; min-height: 32px; border-radius: 8px; font-size: 14px; }
+.icon-button:hover { color: var(--ink); background: var(--surface-hover); }
+.icon-button .icon { width: 16px; height: 16px; }
+
+/* KPI 与面板 */
+.admin-kpi { min-height: 92px; padding: 14px 16px; border-radius: 10px; }
+.admin-kpi span { font-size: 13px; }
+.admin-kpi strong { font-size: 24px; font-weight: 600; letter-spacing: -.01em; }
+.admin-kpi small { font-size: 12px; }
+.admin-panel { border-radius: 10px; }
+.panel-heading h2 { font-size: 15px; font-weight: 600; }
+.panel-heading p, .panel-meta { font-size: 13px; }
+.report-workbench .panel-heading p { font-size: 13px; }
+
+/* 表格 */
+table { font-size: 13px; }
+th { height: 38px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; }
+td { height: 44px; border-bottom: 1px solid var(--line); }
+tbody tr:hover td { background: var(--surface-muted); }
+.model-catalog-table th { color: var(--muted); background: var(--surface-muted); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 500; }
+.identity-cell strong { font-size: 13px; }
+.identity-cell span, .secondary-text { font-size: 12px; }
+.run-context-cell strong { font-size: 13px; }
+.run-context-cell span { font-size: 12px; }
+.run-context-cell code { color: var(--muted); font-size: 11px; }
+.model-identity code { color: var(--muted); font-size: 11px; }
+.provider-identity strong { font-size: 13px; }
+
+/* 状态与芯片 */
+.status-chip { min-height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.status-running { color: #176a3e; background: #edf8f1; }
+.status-running::before { background: var(--success); }
+.status-idle, .status-published, .status-success { color: var(--accent-ink); background: var(--accent-soft); }
+.status-idle::before, .status-published::before, .status-success::before { background: var(--accent); }
+.status-error, .status-retired { color: #a12a20; background: #fdf2f0; }
+.status-error::before, .status-retired::before { background: var(--danger); }
+.status-offline { color: var(--muted); background: var(--surface-hover); }
+.capability-chip, .credential-chip { font-size: 11px; }
+.credential-local_file { color: #176a3e; border-color: #bfe3cd; background: #edf8f1; }
+.credential-environment { color: var(--accent-ink); border-color: var(--accent-line); background: var(--accent-soft); }
+.model-credential button { min-height: 26px; font-size: 12px; }
+.model-health small { font-size: 12px; }
+.health-chip { font-size: 11px; }
+.catalog-actions button { min-height: 30px; font-size: 12px; }
+.catalog-actions [data-action="delete"] { color: #a12a20; border-color: #f2c4be; }
+.catalog-actions [data-action="delete"]:hover { background: #fdf2f0; }
+.compatibility-details ul { font-size: 12px; }
+
+/* 通知与日志策略 */
+.admin-notice { border-radius: 8px; font-size: 13px; }
+.log-policy-panel { border-color: var(--line); border-radius: 10px; background: var(--surface); }
+.log-policy-panel p { font-size: 13px; }
+.log-policy-panel-active { border-color: var(--accent-line); color: var(--accent-ink); background: var(--accent-soft); }
+.log-policy-mode { background: var(--surface-hover); }
+.log-policy-mode-full { color: var(--accent-ink); background: var(--accent-soft); }
+
+/* 对话框 */
+.admin-dialog { border-color: var(--line); border-radius: 12px; box-shadow: 0 20px 48px rgba(16, 24, 40, .18), 0 4px 12px rgba(16, 24, 40, .06); }
+.admin-dialog::backdrop { background: rgba(15, 23, 42, .45); }
+.dialog-heading { min-height: 60px; padding: 12px 14px 12px 20px; }
+.dialog-heading h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.auth-heading { justify-content: flex-start; gap: 12px; }
+.auth-heading p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.dialog-body { padding: 18px 20px; }
+.dialog-body > label { color: var(--ink-2); font-size: 13px; font-weight: 500; }
+.dialog-actions { min-height: 60px; padding: 12px 20px; border-radius: 0 0 12px 12px; background: var(--surface-muted); }
+.auth-dialog .dialog-body input, #modelCredentialDialog .dialog-body > input { width: 100%; }
+.model-form-grid { gap: 14px; }
+.model-form-grid label { color: var(--ink-2); font-size: 13px; font-weight: 500; }
+.capability-options label { font-size: 13px; }
+.thinking-config { border-radius: 10px; background: var(--surface-muted); }
+.thinking-config-row label { font-size: 13px; }
+.thinking-visible, .thinking-visible label { font-size: 13px; }
+.field-hint { font-size: 12px; }
+.form-message { font-size: 13px; }
+
+/* 提示浮层：位置由上方锁定规则控制，这里只替换主题色 */
+.admin-toast { border-color: #2b3445; border-radius: 10px; color: #f5f7fa; background: #1d2433; box-shadow: 0 20px 48px rgba(16, 24, 40, .18), 0 4px 12px rgba(16, 24, 40, .06); }
+
+/* 报表目录 */
+.report-folder-sidebar { border-bottom-color: var(--line); }
+.folder-sidebar-actions .quiet-button { font-size: 12px; }
+.report-folder-button { display: flex; align-items: center; gap: 6px; border-radius: 6px; color: var(--ink-2); font-size: 13px; }
+.report-folder-button .icon { width: 15px; height: 15px; color: var(--muted); }
+.report-folder-button:hover { color: var(--ink); background: var(--surface-hover); }
+.report-folder-button.active { color: var(--accent-ink); background: var(--accent-soft); }
+.report-folder-button.active .icon { color: var(--accent); }
+.report-directory-url { color: var(--muted); font-size: 12px; }
+.report-state { border-radius: 999px; color: var(--muted); background: var(--surface-hover); font-size: 12px; }
+.report-state[data-enabled="true"] { color: #176a3e; background: #edf8f1; }
+.report-list-panel th { font-size: 12px; }
+.report-preview-body label { font-size: 13px; }
+#reportAccessResult strong { font-size: 13px; }
+
+/* 工具与技能 */
+.ability-kind-toggle { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-hover); }
+.ability-kind-toggle .quiet-button { min-height: 30px; border-color: transparent; border-radius: 6px; background: transparent; }
+.ability-kind-toggle .quiet-button[aria-pressed="true"] { color: #fff; background: var(--accent); }
+p[data-ability-notice] { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+
+/* 共享资料 */
+.shared-document-preview { border-top-color: var(--line); }
+.shared-document-preview section { padding: 12px 16px; border-top: 1px solid var(--line); }
+.shared-document-preview section:first-child { border-top: 0; }
+.shared-document-preview h3 { margin: 0 0 6px; font-size: 14px; }
+.shared-document-preview p { margin: 0; font-size: 13px; }
+.shared-document-error { color: var(--danger); }
+
+@media (max-width: 760px) {
+  .admin-shell { grid-template-columns: 58px minmax(0, 1fr); }
+}

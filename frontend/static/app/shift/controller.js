@@ -20,7 +20,7 @@
     let reports = [], documents = [], kind = 'case', selected = null, renderVersion = 0, refreshTimer = null;
     const recent = [];
     const statuses = {processing:'正在处理', ready:'可阅读', failed:'处理失败'};
-    const reportAction = item => safeLink(item.url) ? `<a class="shift-report-link" href="${esc(safeLink(item.url))}" target="_blank" rel="noopener noreferrer" data-open-report="${esc(item.id)}" aria-label="打开${esc(item.title)}">打开报表 ↗</a>` : '<span class="shift-unavailable">链接未配置</span>';
+    const reportAction = item => safeLink(item.url) ? `<a class="shift-report-link" href="${esc(safeLink(item.url))}" target="_blank" rel="noopener noreferrer" data-open-report="${esc(item.id)}" aria-label="打开${esc(item.title)}">打开报表<svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>` : '<span class="shift-unavailable">链接未配置</span>';
 
     function renderReports() {
       const items = filterItems(reports, $('#shiftReportSearch').value);
@@ -69,7 +69,7 @@
         } catch (error) { if (version === renderVersion) $('#shiftDocumentReader').textContent = error.message; return; }
       }
       const related = documents.find(value => value.id === item.related_sop && value.source === item.source);
-      $('#shiftDocumentReader').innerHTML = `<header><h2>${esc(item.title)}</h2><p class="shift-document-meta">${esc(item.id)} · ${esc(item.version || item.updated_at)}</p></header>${(item.sections || []).map(section => `<section><h3>${esc(section.title)}</h3>${section.steps ? `<ol>${section.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>` : `<p class="shift-section-text">${esc(section.text)}</p>`}</section>`).join('')}${related ? `<section><h3>关联 SOP</h3><button type="button" class="shift-related" data-related-sop="${esc(related.key)}">${esc(related.title)} · ${esc(related.version)} ↗</button></section>` : ''}<div class="shift-reader-actions"><button type="button" class="secondary-btn" id="askShiftAssistant">向值班智能助手提问</button>${item.shared ? '<button type="button" class="secondary-btn" id="downloadSharedDocument">下载原文</button>' : ''}</div>`;
+      $('#shiftDocumentReader').innerHTML = `<header><h2>${esc(item.title)}</h2><p class="shift-document-meta">${esc(item.id)} · ${esc(item.version || item.updated_at)}</p></header>${(item.sections || []).map(section => `<section><h3>${esc(section.title)}</h3>${section.steps ? `<ol>${section.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>` : `<p class="shift-section-text">${esc(section.text)}</p>`}</section>`).join('')}${related ? `<section><h3>关联 SOP</h3><button type="button" class="shift-related" data-related-sop="${esc(related.key)}"><span>${esc(related.title)} · ${esc(related.version)}</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg></button></section>` : ''}<div class="shift-reader-actions"><button type="button" class="secondary-btn" id="askShiftAssistant">向值班智能助手提问</button>${item.shared ? '<button type="button" class="secondary-btn" id="downloadSharedDocument">下载原文</button>' : ''}</div>`;
     }
 
     let checkLoadVersion = 0;
