@@ -1,0 +1,160 @@
+# FAB-Agent 内网手动更新手册
+
+公司电脑可以用本地文件更新，全程无需访问 GitHub 或安装 Git。开发端负责给出**从哪个版本更新到哪个版本、要带什么文件、怎样确认生效**。现场人员在确认实际运行版本后选择对应条目。交付时将本手册的副本与更新文件一起带入内网。
+
+根目录 [DIFF](../DIFF) 记录依赖变化及内网基线到本地目标的累计逐行差异，交付时与本手册一并提供。
+
+## 内网同步基线
+
+| 基线编号 | 固定 Git 提交 | 登记日期 | 现场记录 |
+| --- | --- | --- | --- |
+| B001 | `e1650f7d8b93a2ab518272cf8681b0910fc6bc13` | 2026-12-05 | 首次核对前的参考版本，已由 B002 接替 |
+| **B002** | `2148281fc7134cfbab5a5cabd39ccfa42fcf2a2f` | 2026-12-05 | **当前内网已安装版本**，由维护者确认。实际安装日期和现场测试结果未提供 |
+
+维护者确认内网安装的是创建根目录 `DIFF` 前的最新版本。按香港时间，该文件创建于 2026-12-03 19:48:42。工作树 HEAD 于 2026-12-01 10:05:34 更新到 `2148281`，创建文件时仍指向该提交。此前的前端改版已包含在 B002 中。当前累计差异从 **B002** 比较到 Tool 卸载源码提交 `09beaa6`。后续推送只更新开发端记录，现场确认另一个已装版本后再推进基线。
+
+| 发生的事 | 如何更新 |
+| --- | --- |
+| 开发端形成新的可交付版本 | 从当前固定基线提交直接比较到新目标，重新生成依赖说明、文件清单和补丁。同一文件多次修改只保留净变化。 |
+| 当前候选首次进入提交并同步远程 | 核对候选树与该提交在交付路径上的文件内容、模式和增删一致，随后登记完整目标提交号。仅提交手册或 `DIFF` 时沿用对应的源码目标。 |
+| 现场补充当前版本的验收记录 | 在当前基线行补记实际日期和范围，继续使用同一编号。 |
+| 现场验收了另一个完整版本 | 追加下一基线编号，登记实际提交、日期和范围并保留历史行。从新基线重算到最新目标。若两端交付内容相同，保留版本和依赖栏并注明“无待同步运行文件”。 |
+| 现场只更新了前端或部分模块 | 在对应交付条目记录已装模块及版本。项目整体基线继续沿用，直至完整交付范围得到确认。 |
+
+## 更新记录
+
+| 来源分支 | 适用旧版本 → 目标版本 | 更新范围 | 现场状态 |
+| --- | --- | --- | --- |
+| `feat/pe-ee-duty-workspace` | `e1650f7` → `2148281` | 用户端与管理端前端，12 个运行文件 | 已包含在内网现装版本 B002 中 |
+| `feat/pe-ee-duty-workspace` | B002 `2148281` → 源码提交 `09beaa6` | 累计 11 个运行文件，含 10 个 Python 文件和 1 个聊天展示文件 | 开发端定向验收完成，待内网安装与验收 |
+
+第一次使用时，在公司侧留一份记录：已装源码版本、已装前端版本、操作系统、原启动方式和实例 ID。前后端可以分开更新，要分别记版本。若现有部署未记录提交号，先用原交付单或与旧版导出文件的比较确认基线；界面相似不能证明版本相同。使用更老版本、其他分支或现场改过的文件时，应先从对应旧版本重新核对差异。
+
+## 2026-12-01 · 值班工作区与管理端改版
+
+**适用条件**　后端和现有前端以 `e1650f7` 为基线，目标前端为 `2148281`。本批改为浅色布局，重做导航、图标和反馈控件。两个提交间共变更 19 个文件，其中 12 个前端运行文件、3 个浏览器测试和 4 张测试截图。运行文件全部为修改，本批无新增、重命名或删除项。沿用现有 Python 环境、后端 API、数据库和本地 Qwen 设置，无需安装依赖、执行数据库迁移或构建前端。
+
+### 需要带哪些文件
+
+下面所有路径均相对于 `frontend/static/`。手工合并现场定制时，逐项对照目标文件；HTML 内定义了 SVG 图标，JavaScript 使用这些图标及页面元素，须配套更新。
+
+| 文件 | 改动位置或可见效果 |
+| --- | --- |
+| `index.html` | 用户端页面结构、侧栏导航和图标定义 |
+| `styles.css` | 用户端颜色、间距、布局和控件样式 |
+| `admin.html` | 后台页面结构、图标和注册按钮的文字节点 |
+| `admin.css` | 后台布局、表格和表单样式 |
+| `admin.js` | 报表目录树的文件夹按钮 |
+| `capabilities.js` | 后台 Tool / Skill 注册按钮的文字更新 |
+| `app/chat/presenter.js` | 消息标签、复制回答与复制成功反馈 |
+| `app/core/toast.js` | 通知的关闭按钮 |
+| `app/dashboard/controller.js` | 总览页良率图的配色、字体和绘制间距 |
+| `app/knowledge/controller.js` | 知识资料页的交互控件 |
+| `app/sessions/controller.js` | 历史会话列表的操作控件 |
+| `app/shift/controller.js` | 打开基础报表、跳转关联 SOP 的控件 |
+
+### 开发端准备文件
+
+在开发机的仓库根目录执行。第一条列出精确差异；第二条从目标提交导出**完整的前端目录**，方便公司侧直接切换。压缩包保留 `frontend/static/…` 层级，只包含该提交跟踪的前端文件。
+
+```bash
+git diff --name-status --find-renames e1650f7 2148281 -- frontend/
+git archive --format=zip --output=../fab-frontend-2148281.zip 2148281 -- frontend/
+```
+
+如果现场有自行维护的页面，可另带逐行差异，在旧版目录的副本中对照合并，保留现场定制。源码差异可用普通文本编辑器查看。
+
+```bash
+git diff --output=../fab-frontend-e1650f7-to-2148281.patch e1650f7 2148281 -- frontend/
+```
+
+### 公司 Windows 电脑更新
+
+1. 在原服务运行时记下启动命令、端口、`FAB_FRONTEND_DIR` 原值（包括未设置的情况）和 Python 环境。打开 `/api/health`，在现场保存 `instance.id`、`instance.root` 和 `instance.source_root`。记录一个已有会话或熟悉的报表，供更新后核对。
+2. 将 ZIP 解压到一个新的版本目录，保留原前端。以下用 `D:\FAB\releases\2148281` 举例。先确认两个页面都存在。
+
+   ```powershell
+   Expand-Archive -LiteralPath .\fab-frontend-2148281.zip -DestinationPath 'D:\FAB\releases\2148281'
+   Test-Path 'D:\FAB\releases\2148281\frontend\static\index.html'
+   Test-Path 'D:\FAB\releases\2148281\frontend\static\admin.html'
+   ```
+
+3. 两项检查均返回 `True` 后停止原服务。在**原后端目录、原启动环境**中，将 `FAB_FRONTEND_DIR` 指向新解压的 `frontend` 目录，随后按原命令重启。路径指向包含 `static` 的上一级。手动运行时可在同一个 PowerShell 窗口设置；由 Windows 服务或计划任务运行时，将变量写入实际启动进程使用的配置。
+
+   ```powershell
+   $env:FAB_FRONTEND_DIR = 'D:\FAB\releases\2148281\frontend'
+   ```
+
+   **沿用原实例。** 通过 `run.bat` 或 `run.py` 启动时，复用第 1 步的实例 ID 和实例目录（`FAB_INSTANCE_ID`、`FAB_INSTANCE_ROOT`）。尤其在无 Git 的部署中，缺省启动可能生成新实例，表现为历史会话或模型目录突然为空。仅更新前端时，原有源码快照可以继续作为后端运行，前端从显式指定的目录加载。直接运行 Uvicorn 的现场沿用原数据路径和启动参数。
+4. 用原地址打开用户端和 `/admin`，按 `Ctrl+F5` 刷新。完成下表检查后，在公司侧记录目标前端版本、日期、操作人和结果。Linux / WSL 使用相同的目录结构，通过 `export FAB_FRONTEND_DIR='/实际路径/frontend'` 配置原启动进程。
+
+| 验收项 | 通过条件 |
+| --- | --- |
+| 实例连续性 | `/api/health` 的实例 ID 和实例根目录与更新前一致，原有会话或报表仍可见 |
+| 工程师工作区 | 用户端显示浅色工作区；切换基础报表、相关性分析和 SOP&历史case，再后退，页面与导航一致 |
+| 助手与资料 | 打开一条已有回答，复制后出现“已复制”；打开已有资料，检查原有链接或关联 SOP |
+| 管理端 | `/admin` 可打开，报表目录可浏览，能看到“新增报表”；工具与技能注册按钮的文字、图标正常；原本地 Qwen 模型条目仍可见 |
+
+**回退。** 停止该服务，把 `FAB_FRONTEND_DIR` 恢复为原值。若原来未设置，在设置它的同一位置移除；手动 PowerShell 可用 `Remove-Item Env:FAB_FRONTEND_DIR -ErrorAction SilentlyContinue`。用原实例重启并刷新，复核原页面和历史会话。本批回退只切换前端目录，无需恢复数据库。
+
+## 2026-12-05 · Tool 和 Skill 的结果预览与回读
+
+**工程师会看到的变化。** 大结果优先展示完整记录或段落。对象中包含多个明细集合时，预览分别给出各集合的已展示数和本次返回数。多份结果合计超限时也会缩减明细，保留各来源、错误与保存状态。聊天中可区分卸载成功、管理员关闭、保存失败及来源还有下一页。查看已保存结果读取当时的快照；需要当前值时重新执行业务查询。
+
+**目标源码提交**为 `09beaa64c6cd62218ddbab86d67d5d5947831691`。根目录 [DIFF](../DIFF) 记录从已安装基线 B002 到该提交的运行文件差异。已在载入 B002 的临时 Git 索引中应用补丁，并与目标提交逐项核对全部 11 个运行文件的路径、内容与模式。现场有单独定制的文件时，按该差异合并。
+
+### 开发端导出
+
+在含有基线和目标提交的开发机仓库中用 WSL Bash 执行。以下命令从实际源码提交导出本批 11 个运行文件。交付时保存 ZIP、DIFF 和手册的同批副本。
+
+```bash
+base=2148281fc7134cfbab5a5cabd39ccfa42fcf2a2f
+target=09beaa64c6cd62218ddbab86d67d5d5947831691
+git cat-file -e "$target^{commit}" || exit 1
+mapfile -t files < <(git diff --name-only "$base" "$target" -- app frontend)
+(( ${#files[@]} > 0 )) || exit 1
+git archive --format=zip --output="../fab-runtime-${base}-to-${target:0:12}.zip" "$target" -- "${files[@]}"
+```
+
+### 现场安装与回退
+
+1. 记录当前服务的启动命令、Python 环境、端口、实例 ID、实例根目录、实际源码及前端目录。记下一个已有会话，并核对后台当前的卸载开关。沿用现场原有的模型配置、报表目录、资料目录和数据库位置。
+2. 在原版完整应用的副本上按 ZIP 的相对路径覆盖本批文件。仅有增量 ZIP 无法独立启动。现场定制过的文件先用 DIFF 合并。已有数据库、凭据与上传资料由原实例提供。本批无依赖安装、环境变量新增或数据库迁移。
+3. 停止原进程，使用同一实例及已有 Python 环境启动候选目录。原来用 `run.py` 的部署，在原命令中指向候选目录的 `run.py`，使用 `--source-mode worktree`，显式沿用原 `FAB_INSTANCE_ID` 和 `FAB_INSTANCE_ROOT`。若已设置 `FAB_FRONTEND_DIR`，指向配套更新后的前端。原来直接用 Uvicorn 的部署，从候选目录沿用原命令和状态路径启动。刷新浏览器，确认 `/api/health` 的实例及源码路径。
+4. 选择获准使用的报警查询或 Skill。核对预览覆盖数、来源和查询范围，打开「查看已保存结果」并翻页，用原查询结果核对一条明细。恢复同一会话后再看旧结果。测试关闭或删除时使用测试实例和专用测试会话，记录原开关，结束后恢复。关闭时应出现明确的截断提醒；删除测试会话后原快照应无法读取。
+5. 回退时停止候选进程，恢复原源码目录、前端目录、实例参数与启动方式，重启后核对已有会话、报表和本地模型目录。库结构与快照分页格式沿用原版，回退无需覆盖运行库。现场验证通过后登记版本和日期，再推进 DIFF 的内网基线。
+
+### 开发端验证记录
+
+| 验证范围 | Windows 原生 / WSL 结果 |
+| --- | --- |
+| 最终定向 Python 集合，含未登记工具、Ready、Loop、Typed/Skill、会话删除、越权、容量和失败处理 | Python 3.13.5 运行 150 项，149 通过、1 跳过（无建符号链接权限）；Python 3.11.15 运行 150 项，全部通过 |
+| Lot 共性分析聊天，真实 HTTP 路径与本地模型协议夹具 | 各 4 项通过。Windows 首轮本机模型夹具未收到请求，1 失败、3 错误；为测试进程设置回环地址 `NO_PROXY` 后通过 |
+| 光刻 Skill 独立切片、仓库外安装 Tool 与 Skill | 两端各 2 项通过 |
+| Chromium 后台开关、覆盖数、历史快照和分页 | 两端各 2 项通过。WSL 首次测试端口被占用，改用空闲端口后通过 |
+| 扩展依赖契约检查 `tests.test_runtime_dependency_types` | 两端各 16 项中均有 2 失败、1 错误。原提交 `2148281` 导出树用相同解释器复现相同三项，涉及旧字段数 58 与现有 55、旧字段 `validate_evidence`。另有一个与本批直接相关的 Loop 测试曾误入 Ready，已修正测试夹具并在两端验证真实回读 |
+
+Windows 使用 `.venv-win/Scripts/python.exe`，WSL 使用 `.venv-linux/bin/python`。复核核心集合的命令如下，系统模块单独启进程以隔离数据库和本地协议夹具。
+
+```text
+python -m unittest tests.test_result_access_runtime tests.test_result_read_tool tests.test_session_result_lifecycle tests.test_tool_result_store tests.test_evidence_truncation tests.test_lot_commonality_view tests.test_litho_cpk_skill tests.test_knowledge_decision tests.test_tool_result_bridge tests.test_agent_synthesis_boundaries tests.test_ready_dispatcher tests.test_loop_dispatcher tests.test_skill_agent_assembly
+python -m unittest tests.system.test_lot_commonality_chat
+python -m unittest tests.test_litho_cpk_portable tests.test_module_release_install.ModuleReleaseInstallTests.test_delivery_copy_installs_real_tools_and_skill_in_isolated_venv
+node node_modules/@playwright/test/cli.js test tests/e2e/tool-result-access.spec.js
+```
+
+本次未运行稳定版本完整质量门。公司 Qwen 的实际 token 用量、MES 的查询覆盖及现场并发性能待内网验证。
+
+## 后续批次如何维护
+
+开发者交付新的运行代码、配置、资源或依赖时，在更新记录中追加一行，并写一条可独立执行的记录。按上方基线登记和现场验收情况刷新根目录 `DIFF`，历史交付条目保留当时的版本。仅开发文档或测试变动可注明“现场无需操作”。
+
+| 每批填写 | 必须能回答的问题 |
+| --- | --- |
+| 版本与来源 | 哪个分支、哪个旧版本、哪个目标版本？哪些前后端版本需要一起升级？ |
+| 变更清单 | 引用根目录 `DIFF` 的起止版本和运行文件变更。写明交付包的目录层级，以及需要现场保留或合并的定制文件。 |
+| 配置、依赖、数据 | 是否改变环境变量、离线依赖、存储结构或用户数据？若涉及迁移，给出停服、备份、执行、成功判据和恢复顺序。依赖有变动时，标清 Windows/Linux、Python 版本及配套的离线安装材料。 |
+| 生效与回退 | 哪个服务要重启，应该加载哪个目录？无 Git 环境复用旧实例的默认快照可能继续运行旧源码；后端更新须写明如何选中新源码并沿用旧状态。若采用 `--source-mode worktree`，目录应是本批交付的固定版本。 |
+| 验收证据 | 分开记开发端已验证的命令与结果、公司侧需人工确认的页面或数据、现场实际结果。失败时写清回退到哪个版本及是否需要恢复数据。 |
+
+内网的 `.env`、模型凭据、Qwen 配置、数据库、共享上传与报表目录配置由现场保管。整应用换目录时应逐项核对原路径；例如报表目录和共享资料默认跟随后端项目根目录，单独指定实例目录不足以覆盖这两项。[启动与路径说明](../README.md) · [独立模块交付说明](module-portability.md)

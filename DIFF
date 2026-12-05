@@ -1,0 +1,633 @@
+依赖变更
+========
+比较范围 B002（2148281） → Tool 大结果卸载源码提交 09beaa6
+
+- Python 包、运行环境与启动器无变化。Windows 与 Linux/WSL 沿用原 Python 环境。
+- Node / npm 包及锁文件无变化，前端静态文件随源码交付。
+- 离线安装组件及交付模块的依赖锁无变化，无需下载包。沿用现有结果数据库和后台开关，本批没有数据库迁移。
+
+版本与范围
+==========
+累计比较基线编号：B002（维护者于 2026-12-05 确认为内网实际安装版本）
+内网基线提交：2148281fc7134cfbab5a5cabd39ccfa42fcf2a2f
+开发分支：feat/pe-ee-duty-workspace
+目标源码提交：09beaa64c6cd62218ddbab86d67d5d5947831691
+累计差异为 Tool 结果卸载相关的 11 个运行文件，均为修改。此前的前端改版已包含在内网现装版本中。
+在现场确认新基线之前，后续交付目标均从 B002 的固定提交直接比较。仅更新交接文档时沿用对应的目标源码提交号。
+历史基线、安装、验证与回退见 docs/manual-update-guide.md。
+
+文件清单
+========
+M  app/agent_runtime/execution/loop_dispatch.py
+M  app/agent_runtime/execution/loop_model_call.py
+M  app/agent_runtime/execution/loop_request.py
+M  app/agent_runtime/execution/loop_tool_round.py
+M  app/agent_runtime/execution/tool_result_bridge.py
+M  app/agent_runtime/result_access_run.py
+M  app/agent_runtime/stages/ready.py
+M  app/agent_runtime/synthesis/ready.py
+M  app/agent_runtime/tools/definition.py
+M  app/core/tool_result_units.py
+M  frontend/static/app/chat/presenter.js
+
+累计逐行差异
+============
+以下是 Git 对两端运行文件的直接比较，采用零行上下文。
+
+diff --git a/app/agent_runtime/execution/loop_dispatch.py b/app/agent_runtime/execution/loop_dispatch.py
+index 81c1c1770453020eda3da5d65be53a3fcaa19ebd..97d57492acc55e1856cea1679139d45058b3f78b 100644
+--- a/app/agent_runtime/execution/loop_dispatch.py
++++ b/app/agent_runtime/execution/loop_dispatch.py
+@@ -281 +281 @@ async def execute_dispatched_loop_round(
+-                scope=safe_arguments,
++                scope=projection.observation["arguments"],
+@@ -292,0 +293 @@ async def execute_dispatched_loop_round(
++                    **({"_fab_view_id": call_id} if access is not None and result.status is ToolStatus.SUCCEEDED else {}),
+diff --git a/app/agent_runtime/execution/loop_model_call.py b/app/agent_runtime/execution/loop_model_call.py
+index 35a9cd991357f69c62f40ba626b7ff22b52de182..5821834a46968d3f63ba475ed3a8b6f8e947f74b 100644
+--- a/app/agent_runtime/execution/loop_model_call.py
++++ b/app/agent_runtime/execution/loop_model_call.py
+@@ -12,0 +13 @@ from .failure import decide_model_failure
++from .loop_request import request_with_result_reader
+@@ -88 +89 @@ async def call_model(
+-                request_payload,
++                request_with_result_reader(request_payload, session),
+diff --git a/app/agent_runtime/execution/loop_request.py b/app/agent_runtime/execution/loop_request.py
+index 6e1b6a77da93faf8cf5f09a51a5978b2b7adb04c..b59671e373c8b508b107a3e86c88d59dd1182686 100644
+--- a/app/agent_runtime/execution/loop_request.py
++++ b/app/agent_runtime/execution/loop_request.py
+@@ -87,4 +86,0 @@ async def prepare_round_request(
+-        if access is not None and access.can_read() and any(item.get("status") == "saved" for item in access.notices):
+-            request_payload["tools"] = [*request_payload["tools"], access.tool_view()]
+-            if messages and not any(item.get("_fab_read_instruction") for item in messages):
+-                messages.append({"role":"system","content":"业务工具已停止。允许在剩余额度内单独调用 read_tool_result 读取已保存快照，或单独最终提交；不得重新查询业务来源。","_fab_read_instruction":True})
+@@ -99,0 +96,11 @@ async def prepare_round_request(
++
++
++def request_with_result_reader(payload, session):
++    access = current_result_access()
++    if access is None or "tools" not in payload or not access.can_read():
++        return payload
++    messages = access.fit_messages(payload, session)
++    if not any(item["status"] == "saved" for item in access.notices):
++        return payload
++    messages.append({"role": "system", "content": "允许单独调用 read_tool_result 按页复核已有快照，或最终提交。"})
++    return {**payload, "messages": messages, "tools": [*payload["tools"], access.tool_view()]}
+diff --git a/app/agent_runtime/execution/loop_tool_round.py b/app/agent_runtime/execution/loop_tool_round.py
+index eaee9af10dc15f83a20a858352c7387a3cfdff5e..4f3ba28b65d110589d5c5388f2c0b5200283be49 100644
+--- a/app/agent_runtime/execution/loop_tool_round.py
++++ b/app/agent_runtime/execution/loop_tool_round.py
+@@ -163,0 +164 @@ async def _execute_legacy_call(context: AgentLoopContext, call: dict) -> None:
++    view_id = None
+@@ -247,0 +249 @@ async def _execute_legacy_call(context: AgentLoopContext, call: dict) -> None:
++            view_id = f"legacy-{len(trace)}"
+@@ -296,0 +299 @@ async def _execute_legacy_call(context: AgentLoopContext, call: dict) -> None:
++            **({"_fab_view_id": view_id} if view_id is not None else {}),
+diff --git a/app/agent_runtime/execution/tool_result_bridge.py b/app/agent_runtime/execution/tool_result_bridge.py
+index 6827472bf302d81d82a50ac4b888333c22c9f346..e88effe856657644a6935db011e6043f2fe5a179 100644
+--- a/app/agent_runtime/execution/tool_result_bridge.py
++++ b/app/agent_runtime/execution/tool_result_bridge.py
+@@ -58 +58 @@ def _source_payload(result: ToolResult[object]) -> tuple[dict[str, Any], ...]:
+-def _trusted_arguments(
++def result_scope_arguments(
+@@ -123 +123 @@ def project_tool_result(
+-        "arguments": _trusted_arguments(submitted, result) if succeeded else {},
++        "arguments": result_scope_arguments(submitted, result) if succeeded else {},
+diff --git a/app/agent_runtime/result_access_run.py b/app/agent_runtime/result_access_run.py
+index adfac68377ec478d46ef297b843a85ef3f572632..38f6ad02670def4bac78b51b5a93cc27c2b13d5e 100644
+--- a/app/agent_runtime/result_access_run.py
++++ b/app/agent_runtime/result_access_run.py
+@@ -10,0 +11 @@ from contextvars import ContextVar
++from dataclasses import dataclass
+@@ -14 +15 @@ from ..core.tool_result_projection import project_result, truncation_prompt_note
+-from ..core.tool_result_units import canonical_json
++from ..core.tool_result_units import canonical_json, result_preview
+@@ -40,0 +42,52 @@ class ResultRequestLimit(RuntimeError):
++@dataclass
++class _ResultPresentation:
++    tool: str
++    call_id: str
++    source_ref: str
++    queried_at: str
++    scope: dict
++    original: object
++    projected: object
++    envelope: dict
++    truncation: dict | None
++    valid: bool
++    notice: dict | None = None
++
++
++def _size(value):
++    return len(canonical_json(value).encode("utf-8"))
++
++
++def _wire_messages(messages):
++    return [{k: v for k, v in m.items() if not k.startswith("_fab_")} for m in messages]
++
++
++def _wire_usage(payload, session):
++    """Measure the same messages the endpoint will send, after template adaptation."""
++    messages = payload.get("messages", [])
++    base_parts = {m["content"] for m in messages if m.get("_fab_tool_result")}
++    read_parts = {m["content"] for m in messages if m.get("_fab_result_read")}
++    read_ids = {m["tool_call_id"] for m in messages if m.get("_fab_result_read") and m.get("tool_call_id")}
++    clean = {**payload, "messages": _wire_messages(messages)}
++    prepare = getattr(getattr(session, "endpoint", None), "prepare_payload", None)
++    prepared = prepare(clean) if callable(prepare) else clean
++    base = reads = largest = 0
++    for item in prepared.get("messages", []):
++        content = item.get("content", "")
++        if content is None and item.get("role") == "assistant":
++            continue
++        if not isinstance(content, str):
++            raise ResultRequestLimit("结果消息格式不可用")
++        size = len(content.encode("utf-8"))
++        if item.get("role") == "tool" and (item.get("tool_call_id") in read_ids or content in read_parts):
++            reads += size
++        elif item.get("role") == "tool":
++            largest = max(size, largest)
++            base += size
++        elif any(part and part in content for part in base_parts):
++            base += size
++        elif any(part and part in content for part in read_parts):
++            reads += size
++    return base, reads, largest
++
++
+@@ -58,0 +112 @@ class ResultAccessRun:
++        self.registry = None
+@@ -63,0 +118 @@ class ResultAccessRun:
++        self._presentations: dict[int, _ResultPresentation] = {}
+@@ -111,0 +167 @@ class ResultAccessRun:
++        self.registry = registry
+@@ -158 +214 @@ class ResultAccessRun:
+-    def render(self, tool, data, *, call_id, source_ref, scope=None, envelope=None):
++    def render(self, tool, data, *, call_id, source_ref, scope=None, envelope=None, reuse_source=False):
+@@ -161 +217 @@ class ResultAccessRun:
+-        if source_ref in self._source_views:
++        if reuse_source and source_ref in self._source_views:
+@@ -163,0 +220,8 @@ class ResultAccessRun:
++        envelope = dict(envelope or {})
++        if isinstance(data, dict):
++            pages = (data, data.get("page"), data.get("pagination"))
++            if any(isinstance(page, dict) and page.get("has_more") is True for page in pages):
++                message = "来源还有下一页，本次调用只覆盖已返回的数据。"
++                envelope["source_limit"] = message
++                self.notices.append({"status": "source_limited", "tool": tool, "call_id": call_id,
++                                     "source_ref": source_ref, "message": message})
+@@ -166 +230 @@ class ResultAccessRun:
+-            payload = {"ok": True, "data": projected, **(envelope or {})}
++            payload = {"ok": True, "data": projected, **envelope}
+@@ -172,4 +236,2 @@ class ResultAccessRun:
+-            large = (
+-                truncation is not None
+-                or len(canonical_json(payload).encode("utf-8")) > 8192
+-            )
++            large = truncation is not None or _size(payload) > 8192
++            valid = True
+@@ -177 +239 @@ class ResultAccessRun:
+-            payload, large = {**(envelope or {}), "ok": True, "data": None}, True
++            payload, large = {**envelope, "ok": True, "data": None}, True
+@@ -179,4 +241,21 @@ class ResultAccessRun:
+-        if not large:
+-            self.views[call_id] = payload
+-            self._source_views[source_ref] = payload
+-            return payload
++            truncation = None
++            valid = False
++        entry = _ResultPresentation(
++            tool, call_id, source_ref, datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
++            scope or {}, data, projected, envelope, truncation, valid,
++        )
++        self._presentations[id(payload)] = entry
++        if large:
++            self._compact(payload, 8192)
++        self.views[call_id] = self._source_views[source_ref] = payload
++        return payload
++
++    def _save_notice(self, entry):
++        metadata = {
++            "tool": entry.tool, "source_ref": entry.source_ref,
++            "queried_at": entry.queried_at, "scope": entry.scope,
++        }
++        try:
++            scope_fits = _size(metadata) <= 2560
++        except (TypeError, ValueError, RecursionError, UnicodeError):
++            scope_fits = False
+@@ -184,2 +263,5 @@ class ResultAccessRun:
+-            "call_id": call_id,
+-            "tool": tool,
++            "call_id": entry.call_id,
++            "tool": entry.tool,
++            "source_ref": entry.source_ref,
++            "queried_at": entry.queried_at,
++            **({"scope": entry.scope} if scope_fits else {"scope_omitted": True}),
+@@ -203,9 +285 @@ class ResultAccessRun:
+-                metadata = {
+-                    "tool": tool,
+-                    "source_ref": source_ref,
+-                    "queried_at": datetime.now(timezone.utc).isoformat(
+-                        timespec="milliseconds"
+-                    ),
+-                    "scope": scope or {},
+-                }
+-                if len(canonical_json(metadata).encode("utf-8")) > 2560:
++                if not scope_fits:
+@@ -218 +292 @@ class ResultAccessRun:
+-                    call_id=call_id,
++                    call_id=entry.call_id,
+@@ -220 +294 @@ class ResultAccessRun:
+-                    content=data,
++                    content=entry.original,
+@@ -227,2 +300,0 @@ class ResultAccessRun:
+-                    queried_at=metadata["queried_at"],
+-                    scope=metadata["scope"],
+@@ -237,24 +309,5 @@ class ResultAccessRun:
+-        payload["result_access"] = notice
+-        # Keep a valid envelope: never slice the serialized JSON protocol itself.
+-        if len(canonical_json(payload).encode("utf-8")) > 8192:
+-            try:
+-                text = canonical_json(projected)
+-            except (TypeError, ValueError, RecursionError, UnicodeError):
+-                text = ""
+-            payload = {
+-                **(envelope or {}),
+-                "ok": True,
+-                "data": None,
+-                "preview_format": "json_fragment",
+-                "preview": "",
+-                "result_access": notice,
+-            }
+-            low, high, best = 0, len(text), ""
+-            while low <= high:
+-                length = (low + high) // 2
+-                payload["preview"] = text[:length]
+-                if len(canonical_json(payload).encode("utf-8")) <= 8192:
+-                    best, low = text[:length], length + 1
+-                else:
+-                    high = length - 1
+-            payload["preview"] = best
++        if notice["status"] == "unavailable":
++            notice["message"] = {
++                "NO_SESSION": "当前入口没有会话，本次省略内容未保存。",
++                "PATH_READ_UNSUPPORTED": "当前回答路径只提供预览，省略内容不可回读。",
++            }.get(notice["reason"], notice["message"])
+@@ -262,3 +315,52 @@ class ResultAccessRun:
+-        self.views[call_id] = payload
+-        self._source_views[source_ref] = payload
+-        return payload
++        return notice
++
++    def _compact(self, view, limit):
++        entry = self._presentations[id(view)]
++        if entry.notice is None:
++            entry.notice = self._save_notice(entry)
++        notice = entry.notice
++        base = {"ok": True, **entry.envelope, "result_access": notice}
++        if not entry.valid:
++            notice["coverage"] = "结果格式不支持结构化预览，展示了 0 项。"
++            view.clear()
++            view.update(base, data=None, preview_format="unavailable")
++            return
++        rule = entry.truncation or {}
++        definition = None
++        if self.registry is not None:
++            try:
++                definition = self.registry.native_definition(entry.tool)
++            except ValueError:
++                pass  # Legacy handlers use the same shape-based defaults.
++        labels = {"records": "条记录", "paragraphs": "个完整段落", "entries": "个顶层字段", "scalar": "项"}
++
++        def build(data, info):
++            shown, total = info["shown_units"], info["returned_units"]
++            coverage = f"模型预览含 {shown}/{total} {labels[info['unit_kind']]}。"
++            if info.get("partial_paragraph"):
++                coverage += "另展示首段片段。"
++            if info.get("partial_record", {}).get("fields") or "fragment" in info.get("partial_record", {}):
++                coverage += "另展示首条记录的部分字段。"
++            if any(c["shown"] < c["returned"] for c in info.get("collections", {}).values()):
++                coverage += "字段下的明细仅部分展示。"
++            payload = {**base, "result_access": {**notice, "coverage": coverage},
++                       "data": data, "preview_format": "structured", "preview": info}
++            if rule:
++                meta = {**rule, "shown_rows": shown}
++                payload["truncation"] = {**meta, "note": truncation_prompt_note(entry.tool, meta)}
++            return payload
++
++        def fits(data, info, reserve=0):
++            return _size(build(data, info)) + reserve <= limit
++
++        data, info = result_preview(
++            entry.projected, fits, total_rows=rule.get("total_rows"),
++            order=rule.get("sort", getattr(definition, "preview_order", "来源顺序")),
++            priority_fields=getattr(definition, "preview_fields", ()),
++        )
++        compact = build(data, info)
++        if _size(compact) > 8192:
++            raise ResultRequestLimit("工具预览的来源、状态和回读信息超出预算")
++        notice["coverage"] = compact["result_access"]["coverage"]
++        view.clear()
++        view.update(compact)
+@@ -310 +412,2 @@ class ResultAccessRun:
+-    def prepare_request(self, payload, session):
++    def fit_messages(self, payload, session=None):
++        """Budget successful tool views together, retaining failures and source identities."""
+@@ -315,42 +418,48 @@ class ResultAccessRun:
+-        messages = payload.get("messages", [])
+-        base_parts = [
+-            item.get("content", "") for item in messages if item.get("_fab_tool_result")
+-        ]
+-        read_parts = [
+-            item.get("content", "") for item in messages if item.get("_fab_result_read")
+-        ]
+-        clean = {
+-            **payload,
+-            "messages": [
+-                {
+-                    key: value
+-                    for key, value in item.items()
+-                    if not key.startswith("_fab_")
+-                }
+-                for item in messages
+-            ],
+-        }
+-        endpoint = getattr(session, "endpoint", None)
+-        prepared = (
+-            endpoint.prepare_payload(clean)
+-            if callable(getattr(endpoint, "prepare_payload", None))
+-            else clean
+-        )
+-        base_bytes = read_bytes = 0
+-        for item in prepared.get("messages", []):
+-            content = item.get("content", "")
+-            if content is None and item.get("role") == "assistant":
+-                content = ""
+-            if not isinstance(content, str):
+-                raise ResultRequestLimit("结果消息格式不可用")
+-            if any(part and part in content for part in read_parts):
+-                read_bytes += len(content.encode("utf-8"))
+-            elif item.get("role") == "tool" or any(
+-                part and part in content for part in base_parts
+-            ):
+-                size = len(content.encode("utf-8"))
+-                if item.get("role") == "tool" and size > 8192:
+-                    raise ResultRequestLimit("单工具结果视图超限")
+-                base_bytes += size
+-        if base_bytes > 24576 or read_bytes > 16384 or base_bytes + read_bytes > 40960:
+-            raise ResultRequestLimit("工具派生上下文超限，未发送模型请求")
++        messages = [dict(item) for item in payload.get("messages", [])]
++        payload = {**payload, "messages": messages}
++        adjustable = {}
++        previous_size = None
++        minimum_only = False
++        while True:
++            for message in messages:
++                if refs := message.get("_fab_evidence_refs"):
++                    task = json.loads(message["content"])
++                    for ref, entry in zip(refs, task["evidence"], strict=True):
++                        view = self._source_views.get(ref)
++                        if view is not None:
++                            adjustable[id(view)] = view
++                            entry.update(result=view["data"])
++                            entry.update({k: view[k] for k in ("result_access", "truncation", "preview", "preview_format") if k in view})
++                    message["content"] = canonical_json(task)
++                elif (view := self.views.get(message.get("_fab_view_id"))) is not None:
++                    adjustable[id(view)] = view
++                    message["content"] = canonical_json(view)
++
++            base, reads, largest = _wire_usage(payload, session)
++            if reads > 16384 or largest > 8192:
++                raise ResultRequestLimit("单工具结果或回读视图超限，未发送模型请求")
++            if base <= 24576:
++                return messages
++            if not adjustable or minimum_only:
++                raise ResultRequestLimit("工具来源、状态和回读信息已超出上下文预算，未发送模型请求")
++            if previous_size is not None and base >= previous_size:
++                # A newly issued reference and its scope can exceed its fair share.
++                # Try minimum views before concluding that fixed information cannot fit.
++                for view in adjustable.values():
++                    self._compact(view, 0)
++                minimum_only = True
++                continue
++            previous_size = base
++            sizes = sorted(((_size(v), key) for key, v in adjustable.items()), key=lambda item: item[0])
++            remaining = sum(size for size, _ in sizes) - (base - 24576)
++            for index, (size, key) in enumerate(sizes):
++                share = max(0, remaining // (len(sizes) - index))
++                if size > share:
++                    self._compact(adjustable[key], share)
++                remaining -= _size(adjustable[key])
++
++    def prepare_request(self, payload, session):
++        messages = self.fit_messages(payload, session)
++        if self.closed or (self.session_id and self.store is not None and not self.authorized()):
++            raise ResultRequestLimit("会话已删除、撤销或执行已结束")
++        clean = {**payload, "messages": _wire_messages(messages)}
+@@ -447,0 +557,2 @@ def typed_result_view(agent_run, call, call_id, result):
++        from .execution.tool_result_bridge import result_scope_arguments
++
+@@ -453 +564 @@ def typed_result_view(agent_run, call, call_id, result):
+-            scope=json.loads(call.arguments),
++            scope=result_scope_arguments(json.loads(call.arguments), result),
+@@ -473,0 +585 @@ def present_observations(observations):
++                    reuse_source=True,
+@@ -487 +599 @@ async def typed_model_stage(agent_run, request, *, model_stage):
+-    messages, payload_messages = [], []
++    payload_messages = []
+@@ -495 +606,0 @@ async def typed_model_stage(agent_run, request, *, model_stage):
+-        messages.append(replace(message, content=content))
+@@ -497,2 +608,6 @@ async def typed_model_stage(agent_run, request, *, model_stage):
+-        if message.role == "tool" and view.get("format") in {"units", "unit_fragment"}:
+-            item["_fab_result_read"] = True
++        if message.role == "tool":
++            item["tool_call_id"] = message.tool_call_id
++            if view.get("format") in {"units", "unit_fragment"}:
++                item["_fab_result_read"] = True
++            elif id(view) in access._presentations:
++                item["_fab_view_id"] = message.tool_call_id
+@@ -499,0 +615,3 @@ async def typed_model_stage(agent_run, request, *, model_stage):
++    clean, reserved = access.prepare_request(
++        {"messages": payload_messages, "max_tokens": 8192}, None
++    )
+@@ -505,3 +622,0 @@ async def typed_model_stage(agent_run, request, *, model_stage):
+-    _clean, reserved = access.prepare_request(
+-        {"messages": payload_messages, "max_tokens": 8192}, None
+-    )
+@@ -510 +625 @@ async def typed_model_stage(agent_run, request, *, model_stage):
+-        messages=tuple(messages),
++        messages=tuple(replace(m, content=c["content"]) for m, c in zip(request.messages, clean["messages"], strict=True)),
+diff --git a/app/agent_runtime/stages/ready.py b/app/agent_runtime/stages/ready.py
+index d943d359e8149b5fe3df08040569dff14644ee90..7594dfd7ba4e3b65b111d10a8c3a5c5159a098a9 100644
+--- a/app/agent_runtime/stages/ready.py
++++ b/app/agent_runtime/stages/ready.py
+@@ -52 +52 @@ async def execute_ready_synthesis(
+-                    source_ref=item.source_ref or f"TOOL:{index}",scope=item.arguments)
++                    source_ref=item.source_ref or f"TOOL:{index}",scope=item.arguments,reuse_source=True)
+diff --git a/app/agent_runtime/synthesis/ready.py b/app/agent_runtime/synthesis/ready.py
+index 1c183b0c9327ecb5e32e55d82372c7a3f2d06496..65ff9a097b2db7e36f66fa45112a6dde1d8d8026 100644
+--- a/app/agent_runtime/synthesis/ready.py
++++ b/app/agent_runtime/synthesis/ready.py
+@@ -15 +15 @@ from ...evidence.answer_synthesizer import AnswerSynthesisReport, SynthesizedAns
+-from ..result_access_run import current_result_access, result_prompt_payload, stream_result_model, ResultRequestLimit
++from ..result_access_run import current_result_access, ResultAccessRun, stream_result_model, ResultRequestLimit
+@@ -215,0 +216,2 @@ def ready_synthesis_messages(
++    access = current_result_access() or ResultAccessRun()
++    refs = []
+@@ -218,0 +221,2 @@ def ready_synthesis_messages(
++        ref = item.source_ref or f"TOOL:{index}"
++        refs.append(ref if item.status == "success" else None)
+@@ -220,2 +224,2 @@ def ready_synthesis_messages(
+-            view = result_prompt_payload(item.tool, result, call_id=item.source_ref or f"ready-{index}",
+-                source_ref=item.source_ref or f"TOOL:{index}", scope=getattr(item, "arguments", {}))
++            view = access.render(item.tool, result, call_id=item.source_ref or f"ready-{index}",
++                source_ref=ref, scope=getattr(item, "arguments", {}), reuse_source=True)
+@@ -235 +239 @@ def ready_synthesis_messages(
+-            for field in ("result_access", "preview", "preview_format"):
++            for field in ("result_access", "preview", "preview_format", "source_limit"):
+@@ -261 +265 @@ def ready_synthesis_messages(
+-    return deps.stage_memory_messages("ready_synthesis", None) + [
++    messages = deps.stage_memory_messages("ready_synthesis", None) + [
+@@ -270,0 +275 @@ def ready_synthesis_messages(
++            "_fab_evidence_refs": refs,
+@@ -275,0 +281 @@ def ready_synthesis_messages(
++    return messages if current_result_access() is not None else access.fit_messages({"messages": messages})
+@@ -461,0 +468,2 @@ async def request_ready_synthesis(
++    if access is not None:
++        messages = access.fit_messages({"messages": messages}, session)
+diff --git a/app/agent_runtime/tools/definition.py b/app/agent_runtime/tools/definition.py
+index 3facbb5b86379fca6af2d84b58a3bfd8dc18daab..af33da22e4c505bdc1932a02c26313a53510e892 100644
+--- a/app/agent_runtime/tools/definition.py
++++ b/app/agent_runtime/tools/definition.py
+@@ -56,0 +57,3 @@ class ToolDefinition(Generic[InputT]):
++    # Presentation hints only. The handler owns source ordering and detail references.
++    preview_fields: tuple[str, ...] = ()
++    preview_order: str = "来源顺序"
+@@ -67,0 +71,4 @@ class ToolDefinition(Generic[InputT]):
++        if not isinstance(self.preview_fields, tuple) or not all(
++            isinstance(key, str) and key.strip() for key in self.preview_fields
++        ) or not isinstance(self.preview_order, str) or not self.preview_order.strip():
++            raise TypeError("preview fields and source order must be non-empty names")
+diff --git a/app/core/tool_result_units.py b/app/core/tool_result_units.py
+index 1c298ca410fbcbb777ef343ffab41f26619bee1b..a82d46e315a33d7bcf230b2cc0c83c7ebe800fb5 100644
+--- a/app/core/tool_result_units.py
++++ b/app/core/tool_result_units.py
+@@ -7,0 +8 @@ import re
++from itertools import chain, islice
+@@ -42,0 +44,109 @@ def result_units(value: object) -> tuple[str, list]:
++def _prefix_length(count, fits):
++    """Largest fitting prefix. Avoid serializing half a large result on each probe."""
++    low, high = 0, 1
++    while high <= count and fits(high):
++        low, high = high, high * 2
++    high = min(count, high - 1)
++    while low < high:
++        middle = (low + high + 1) // 2
++        if fits(middle):
++            low = middle
++        else:
++            high = middle - 1
++    return low
++
++
++def result_preview(value, fits, *, total_rows=None, order="来源顺序", priority_fields=()):
++    """Fit a structured preview into its caller's actual serialized envelope."""
++    kind, units = ("entries", value) if isinstance(value, dict) else result_units(value)
++    total = len(units) if total_rows is None else total_rows
++
++    def meta(shown):
++        return {"unit_kind": kind, "returned_units": total, "shown_units": shown}
++
++    def field_keys(mapping):
++        # Bound preview work on very wide objects. The snapshot retains every key.
++        return dict.fromkeys(chain(priority_fields, ("source", "scope", "page", "pagination", "has_more"),
++                                   islice(mapping, 128)))
++
++    if kind in {"records", "paragraphs"}:
++        def candidate(n):
++            data = units[:n] if kind == "records" else "".join(units[:n])
++            return data, {**meta(n), "order": order}
++
++        count = _prefix_length(len(units), lambda n: fits(*candidate(n)))
++        data, info = candidate(count)
++        if kind == "paragraphs" and not count and units:
++            info["partial_paragraph"] = True
++            length = _prefix_length(len(units[0]), lambda n: fits(units[0][:n], info))
++            return units[0][:length], info
++        if kind == "records" and not count and units and isinstance(units[0], dict):
++            row = units[0]
++            sample = {}
++            info["partial_record"] = {"index": 0, "fields": sample}
++            long_text_key = None
++            for key in field_keys(row):
++                if key in row:
++                    sample[key] = row[key]
++                    if not fits(data, info):
++                        del sample[key]
++                        if long_text_key is None and isinstance(row[key], str):
++                            long_text_key = key
++            if long_text_key is not None:
++                text = row[long_text_key]
++                fragment = {"field": long_text_key, "total_chars": len(text), "text": ""}
++                info["partial_record"]["fragment"] = fragment
++
++                def fragment_fits(n):
++                    fragment["text"] = text[:n]
++                    return fits(data, info)
++
++                n = _prefix_length(len(text), fragment_fits)
++                if n:
++                    fragment["text"] = text[:n]
++                else:
++                    del info["partial_record"]["fragment"]
++        return data, info
++
++    if kind != "entries":
++        return (value, meta(1)) if fits(value, meta(1)) else (None, meta(0))
++
++    # Declare the shape of detail collections before spending space on samples.
++    # Full scalar fields retain e.g. source pagination flags and business references.
++    data, collections = {}, {}
++    info = {**meta(0), "collections": collections}
++    for key in field_keys(value):
++        if key not in value:
++            continue
++        item = value[key]
++        if isinstance(item, (dict, list)):
++            collections[key] = {"returned": len(item), "shown": 0}
++            data[key] = {} if isinstance(item, dict) else []
++        else:
++            data[key] = item
++        info["shown_units"] = len(data)
++        if not fits(data, info):
++            del data[key]
++            collections.pop(key, None)
++            info["shown_units"] = len(data)
++
++    # Divide the free space among represented collections, then fill in source order.
++    # Count complete entries only, including for a mapping nested inside the result.
++    for index, (key, counts) in enumerate(collections.items()):
++        item = value[key]
++        entries = list(item.items()) if isinstance(item, dict) else item
++        count_left = len(collections) - index
++
++        def sample(n):
++            return dict(entries[:n]) if isinstance(item, dict) else entries[:n]
++
++        def sample_fits(n):
++            data[key], counts["shown"] = sample(n), n
++            reserve = (count_left - 1) * len(canonical_json(data[key]).encode("utf-8"))
++            return fits(data, info, reserve)
++
++        length = _prefix_length(len(entries), sample_fits)
++        data[key], counts["shown"] = sample(length), length
++    return data, info
++
++
+diff --git a/frontend/static/app/chat/presenter.js b/frontend/static/app/chat/presenter.js
+index d39f8939eecd87230e3c97e9af7557eaa8ad6e3b..d9367ba1c87dab55b0aeb747225e4e605d457e8a 100644
+--- a/frontend/static/app/chat/presenter.js
++++ b/frontend/static/app/chat/presenter.js
+@@ -173 +173 @@
+-    const resultPanel = notices.length ? `<section class="source-list" aria-label="工具结果内容状态">${notices.map(item => `<p data-result-state="${escapeHtml(item.status)}">${escapeHtml(item.message)}${item.queried_at ? ` · 查询时间 ${escapeHtml(item.queried_at)}` : ''}${item.result_ref && item.status === 'saved' ? ` <button type="button" class="source-link" data-read-result="${escapeHtml(item.result_ref)}">查看已保存结果</button>` : ''}</p>`).join('')}</section>` : '';
++    const resultPanel = notices.length ? `<section class="source-list" aria-label="工具结果内容状态">${notices.map(item => `<p data-result-state="${escapeHtml(item.status)}">${escapeHtml(item.message)}${item.coverage ? ` ${escapeHtml(item.coverage)}` : ''}${item.queried_at ? ` · 查询时间 ${escapeHtml(item.queried_at)}` : ''}${item.result_ref && item.status === 'saved' ? ` <button type="button" class="source-link" data-read-result="${escapeHtml(item.result_ref)}">查看已保存结果</button>` : ''}</p>`).join('')}</section>` : '';

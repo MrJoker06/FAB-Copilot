@@ -1,5 +1,7 @@
 # Fab Insight Agent
 
+- 内网手动更新从根目录 [DIFF](DIFF) 核对依赖和累计文件差异，安装、验收与回退步骤见[内网手动更新手册](docs/manual-update-guide.md)。
+
 - 分类：agents
 - 简述：面向 PE / EE 值班工程师的助手；提供基础报表、SOP&历史case、Autosystem 入口，保留多制程分析、历史会话、RAG 与流式工具调用。
 - 持续优先级（2026-11-18）：后续优化首先服务 PE / EE 值班助手。GitHub #1 错误码收尾见[错误码参考](docs/error-code-reference.md)和[验收报告](docs/reports/issue-1-error-standardization.md)；Guardrail 仍由 #3 跟踪。
