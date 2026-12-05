@@ -1,23 +1,26 @@
 依赖变更
 ========
-比较范围 B002（2148281） → Tool 大结果卸载源码提交 09beaa6
+比较范围 B002（2148281） → P1 工号登录源码提交 ea5e043，包含此前的 Tool 大结果卸载。
 
-- Python 包、运行环境与启动器无变化。Windows 与 Linux/WSL 沿用原 Python 环境。
-- Node / npm 包及锁文件无变化，前端静态文件随源码交付。
-- 离线安装组件及交付模块的依赖锁无变化，无需下载包。沿用现有结果数据库和后台开关，本批没有数据库迁移。
+- Python、Node/npm、包清单与锁文件均无变更。原生 Windows 和 Linux/WSL 沿用原环境，离线安装无需新增组件。
+- 本次使用 Python 自带的 SQLite 验证人员查询。正式 Oracle 驱动和公司认证接口待 P5 确认。
+- 配置模板新增 FAB_EMPLOYEE_LOGIN_MODE，默认 off。local_mock 仅在本机试用，模拟密码由启动进程提供。
+- 应用启动时在运行库增加 employee_login_sessions 表及过期时间索引。手工更新时保留现场数据库和模型配置。
 
 版本与范围
 ==========
 累计比较基线编号：B002（维护者于 2026-12-05 确认为内网实际安装版本）
 内网基线提交：2148281fc7134cfbab5a5cabd39ccfa42fcf2a2f
 开发分支：feat/pe-ee-duty-workspace
-目标源码提交：09beaa64c6cd62218ddbab86d67d5d5947831691
-累计差异为 Tool 结果卸载相关的 11 个运行文件，均为修改。此前的前端改版已包含在内网现装版本中。
-在现场确认新基线之前，后续交付目标均从 B002 的固定提交直接比较。仅更新交接文档时沿用对应的目标源码提交号。
-历史基线、安装、验证与回退见 docs/manual-update-guide.md。
+目标源码提交：ea5e043be4d7c22ef830ba58483eea0a69cd3326
+累计交付 31 个文件，新增 7 个、修改 24 个，删除和重命名均为零。包含运行源码、前端、配置模板和 README。
+手动更新手册及本地 P1 验收说明随交接提供，测试、评估台账及开发计划在开发分支维护。
+内网基线继续使用 B002。现场安装状态、安装步骤和回退见 docs/manual-update-guide.md。
 
 文件清单
 ========
+M  .env.example
+M  README.md
 M  app/agent_runtime/execution/loop_dispatch.py
 M  app/agent_runtime/execution/loop_model_call.py
 M  app/agent_runtime/execution/loop_request.py
@@ -27,13 +30,46 @@ M  app/agent_runtime/result_access_run.py
 M  app/agent_runtime/stages/ready.py
 M  app/agent_runtime/synthesis/ready.py
 M  app/agent_runtime/tools/definition.py
+M  app/api/dependencies.py
+A  app/api/employee_login.py
+M  app/api/errors.py
+M  app/api/routers/system.py
+A  app/core/employee_directory.py
+M  app/core/identity.py
+M  app/core/settings.py
 M  app/core/tool_result_units.py
+A  app/demo_data/employee_directory.py
+M  app/main.py
+M  app/persistence/department_schemas.py
+A  app/persistence/employee_sessions.py
+A  app/persistence/personnel_directory.py
+M  app/telemetry/http.py
 M  frontend/static/app/chat/presenter.js
+M  frontend/static/app/core/api.js
+A  frontend/static/employee-login.js
+M  frontend/static/index.html
+A  frontend/static/login.html
+M  frontend/static/styles.css
 
 累计逐行差异
 ============
-以下是 Git 对两端运行文件的直接比较，采用零行上下文。
+以下是 Git 对 B002 和目标源码提交的直接比较，采用零行上下文。
 
+diff --git a/.env.example b/.env.example
+index 9c63f39e616ec8046487f7462ee59ba558d93a18..b0db9a17ea4adcb733b265354c099444aa8219b3 100644
+--- a/.env.example
++++ b/.env.example
+@@ -35,0 +36,3 @@ FAB_REQUIRE_VERIFIED_IDENTITY=false
++# Explicit local employee login. Set FAB_MOCK_EMPLOYEE_PASSWORD in the process
++# environment for local_mock; use only a disposable test value on loopback.
++FAB_EMPLOYEE_LOGIN_MODE=off
+diff --git a/README.md b/README.md
+index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..b774802dfbead8f810d6d079ad3e2bea03b6313b 100644
+--- a/README.md
++++ b/README.md
+@@ -82,0 +83,2 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据
++在独立本机实例验证员工登录时，设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时测试密码 `FAB_MOCK_EMPLOYEE_PASSWORD`，启动后访问 `/login`。例如用 `MOCK006` 登录应显示主部门 ET。默认模式为 `off`。双平台命令、样例和适用范围见[P1 登录验证](docs/reports/duty-employee-login-p1.md)。
++
 diff --git a/app/agent_runtime/execution/loop_dispatch.py b/app/agent_runtime/execution/loop_dispatch.py
 index 81c1c1770453020eda3da5d65be53a3fcaa19ebd..97d57492acc55e1856cea1679139d45058b3f78b 100644
 --- a/app/agent_runtime/execution/loop_dispatch.py
@@ -508,6 +544,373 @@ index 3facbb5b86379fca6af2d84b58a3bfd8dc18daab..af33da22e4c505bdc1932a02c26313a5
 +            isinstance(key, str) and key.strip() for key in self.preview_fields
 +        ) or not isinstance(self.preview_order, str) or not self.preview_order.strip():
 +            raise TypeError("preview fields and source order must be non-empty names")
+diff --git a/app/api/dependencies.py b/app/api/dependencies.py
+index bc661bf90924b3ec80515c1e1a37b5d2452d93e0..f8119bc61dfd0328f4e2ca88acee20717e4b8fe3 100644
+--- a/app/api/dependencies.py
++++ b/app/api/dependencies.py
+@@ -28 +28,4 @@ def current_admin(authorization: Annotated[str | None, Header()] = None, *, deps
+-    configured_token = deps.get_settings().admin_api_token
++    settings = deps.get_settings()
++    if getattr(settings, "employee_login_mode", "off") != "off":
++        raise deps.http_problem(403, "ADMIN_ACCESS_DENIED", "当前工号没有平台管理权限")
++    configured_token = settings.admin_api_token
+diff --git a/app/api/employee_login.py b/app/api/employee_login.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..244029863e0ab7f308cfaa2357bfe4719247a359
+--- /dev/null
++++ b/app/api/employee_login.py
+@@ -0,0 +1,204 @@
++"""Employee sign-in and the HTTP boundary for the explicitly local P1 mode."""
++
++from __future__ import annotations
++
++from pathlib import Path
++
++from fastapi import APIRouter, HTTPException, Request
++from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
++from pydantic import BaseModel, ConfigDict, Field, SecretStr
++from starlette.concurrency import run_in_threadpool
++
++from ..core.employee_directory import LoginProblem
++from ..core.identity import Principal, current_principal, reset_principal, set_principal
++from ..core.identity_contracts import IdentityClaims
++from ..persistence.employee_sessions import SESSION_SECONDS, EmployeeSessions
++from ..telemetry.audit import current_request_id
++
++
++COOKIE = "fab_employee_session"
++_LOOPBACK = {"127.0.0.1", "::1", "localhost"}
++_IDENTITY_HEADERS = {
++    "x-user-id",
++    "x-id-no",
++    "x-tenant-id",
++    "x-role",
++    "x-roles",
++    "x-department",
++    "x-departments",
++    "x-module",
++    "x-modules",
++}
++_PUBLIC = {"/login", "/api/auth/login", "/api/auth/logout"}
++
++
++def _problem(error: LoginProblem) -> JSONResponse:
++    return JSONResponse(
++        {
++            "error_code": error.code,
++            "detail": error.detail,
++            "retryable": error.status == 503,
++            "request_id": current_request_id() or "",
++        },
++        status_code=error.status,
++        headers={"Cache-Control": "no-store"},
++    )
++
++
++def _check_request(request: Request, settings) -> None:
++    if (
++        settings.employee_login_mode != "local_mock"
++        or settings.require_verified_identity
++    ):
++        raise LoginProblem(
++            503, "EMPLOYEE_LOGIN_CONFIGURATION", "工号登录配置不可用，请联系管理员"
++        )
++    if (
++        not request.client
++        or request.client.host not in _LOOPBACK
++        or request.url.hostname not in _LOOPBACK
++    ):
++        raise LoginProblem(403, "EMPLOYEE_MOCK_LOCAL_ONLY", "模拟登录仅供本机访问")
++    if _IDENTITY_HEADERS.intersection(request.headers):
++        raise LoginProblem(
++            403, "CLIENT_IDENTITY_REJECTED", "不能通过请求头声明工号、角色或部门"
++        )
++    if request.method not in {"GET", "HEAD", "OPTIONS"}:
++        origin = f"{request.url.scheme}://{request.url.netloc}"
++        if request.headers.getlist("origin") != [origin]:
++            raise LoginProblem(403, "REQUEST_ORIGIN_REJECTED", "请求来源校验失败")
++
++
++async def employee_access(app, scope, receive, send, settings, *, sources_factory):
++    request = Request(scope)
++    path = scope["path"]
++    try:
++        _check_request(request, settings)
++    except LoginProblem as error:
++        await _problem(error)(scope, receive, send)
++        return
++    if path in {"/static/index.html", "/static/admin.html"}:
++        await RedirectResponse("/" if path.endswith("/index.html") else "/admin", 303)(
++            scope, receive, send
++        )
++        return
++    if path.startswith("/static/") or path == "/favicon.ico":
++        await app(scope, receive, send)
++        return
++    request.state.employee_sources = sources_factory()
++    sessions = EmployeeSessions(
++        settings.agent_database_path, settings.enterprise_default_tenant_id
++    )
++    request.state.employee_sessions = sessions
++    if path in _PUBLIC:
++        await app(scope, receive, send)
++        return
++    try:
++        employee_id, department = await run_in_threadpool(
++            sessions.resolve,
++            request.cookies.get(COOKIE, ""),
++            request.state.employee_sources.department,
++        )
++        if path == "/admin" or path.startswith("/api/admin/"):
++            raise LoginProblem(403, "ADMIN_ACCESS_DENIED", "当前工号没有平台管理权限")
++    except LoginProblem as error:
++        if error.code == "EMPLOYEE_LOGIN_REQUIRED" and path in {"/", "/admin"}:
++            response = RedirectResponse(
++                "/login", 303, headers={"Cache-Control": "no-store"}
++            )
++        else:
++            response = _problem(error)
++        await response(scope, receive, send)
++        return
++    claims = IdentityClaims(
++        sessions.tenant,
++        employee_id,
++        authentication_scheme="verified",
++        modules=(department,),
++    )
++    request.state.employee_id = employee_id
++    token = set_principal(Principal.from_claims(claims))
++    try:
++        await app(scope, receive, send)
++    finally:
++        reset_principal(token)
++
++
++class Credentials(BaseModel):
++    model_config = ConfigDict(extra="forbid")
++    id_no: str = Field(max_length=64)
++    password: SecretStr = Field(max_length=1024)
++
++
++def create_router(frontend: Path | None) -> APIRouter:
++    router = APIRouter()
++
++    def require_mode(request: Request) -> None:
++        if not hasattr(request.state, "employee_sessions"):
++            raise HTTPException(404)
++
++    @router.get("/login", include_in_schema=False)
++    def login_page(request: Request):
++        require_mode(request)
++        if frontend is None or not (frontend / "login.html").is_file():
++            raise HTTPException(404, "Frontend is not installed")
++        return FileResponse(
++            frontend / "login.html", headers={"Cache-Control": "no-store"}
++        )
++
++    @router.post("/api/auth/login")
++    def login(credentials: Credentials, request: Request):
++        require_mode(request)
++        sources = request.state.employee_sources
++        sessions = request.state.employee_sessions
++        try:
++            employee_id = sources.authenticate(
++                credentials.id_no, credentials.password.get_secret_value()
++            )
++            checked_at = sessions.clock()
++            department = sources.department(employee_id)
++            cookie = sessions.issue(
++                employee_id, department, checked_at, request.cookies.get(COOKIE, "")
++            )
++        except LoginProblem as error:
++            return _problem(error)
++        request.state.employee_id = employee_id
++        response = JSONResponse(
++            {"id_no": employee_id, "main_department": department},
++            headers={"Cache-Control": "no-store"},
++        )
++        response.set_cookie(
++            COOKIE,
++            cookie,
++            max_age=SESSION_SECONDS,
++            httponly=True,
++            secure=request.url.scheme == "https",
++            samesite="strict",
++            path="/",
++        )
++        return response
++
++    @router.get("/api/auth/me")
++    def me(request: Request):
++        require_mode(request)
++        principal = current_principal()
++        return JSONResponse(
++            {"id_no": principal.user_id, "main_department": principal.modules[0]},
++            headers={"Cache-Control": "no-store"},
++        )
++
++    @router.post("/api/auth/logout", status_code=204)
++    def logout(request: Request):
++        require_mode(request)
++        request.state.employee_sessions.revoke(request.cookies.get(COOKIE, ""))
++        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
++        response.delete_cookie(
++            COOKIE,
++            path="/",
++            httponly=True,
++            secure=request.url.scheme == "https",
++            samesite="strict",
++        )
++        return response
++
++    return router
+diff --git a/app/api/errors.py b/app/api/errors.py
+index 61477f8f9802a8902850efd15412a7fcdfe98225..f2879ee3d9bfd49bd14fad9db3b6559b445abd55 100644
+--- a/app/api/errors.py
++++ b/app/api/errors.py
+@@ -46 +46,3 @@ def handlers(deps: ErrorDependencies):
+-    async def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
++    async def handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
++        if request.url.path.startswith("/api/auth/"):
++            return JSONResponse(status_code=422, content=error_payload("VALIDATION_ERROR", "请检查工号和密码字段", False, deps=deps))
+@@ -50 +52 @@ def handlers(deps: ErrorDependencies):
+-    async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
++    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+@@ -52 +54,2 @@ def handlers(deps: ErrorDependencies):
+-        deps.emit("api_exception", request_id, status="error", error_type=type(exc).__name__, full_content={"error_message": str(exc), "traceback": traceback.format_exc()})
++        content = None if request.url.path.startswith("/api/auth/") else {"error_message": str(exc), "traceback": traceback.format_exc()}
++        deps.emit("api_exception", request_id, status="error", error_type=type(exc).__name__, full_content=content)
+diff --git a/app/api/routers/system.py b/app/api/routers/system.py
+index 23e118a9a16a61bf83fc5112bb52de25e08caec7..90d699a115cebb2198bfec6b2b7adab4d30c715f 100644
+--- a/app/api/routers/system.py
++++ b/app/api/routers/system.py
+@@ -2,0 +3 @@ from __future__ import annotations
++from html import escape
+@@ -5 +6 @@ from typing import Literal
+-from fastapi import APIRouter, HTTPException
++from fastapi import APIRouter, HTTPException, Request
+@@ -14 +15 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
+-    def render_versioned_page(page: Literal["index", "admin"], view: str | None = None) -> HTMLResponse:
++    def render_versioned_page(page: Literal["index", "admin"], view: str | None = None, employee=None) -> HTMLResponse:
+@@ -22,0 +24,6 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
++            account = ""
++            if employee:
++                account = f"{escape(employee.user_id)} · 主部门 {escape(employee.modules[0])}"
++            html = html.replace("__EMPLOYEE_MODE__", "on" if employee else "off")
++            html = html.replace("__EMPLOYEE_ACCOUNT__", account)
++            html = html.replace("__EMPLOYEE_HIDDEN__", "" if employee else "hidden")
+@@ -33,2 +40,3 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
+-    async def index(view: str | None = None):
+-        return render_versioned_page("index", view)
++    async def index(request: Request, view: str | None = None):
++        employee = deps()["current_principal"]() if getattr(request.state, "employee_id", None) else None
++        return render_versioned_page("index", view, employee)
+diff --git a/app/core/employee_directory.py b/app/core/employee_directory.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..494fc93a070bcbaa33fcc02e08a9c4fd0e12d818
+--- /dev/null
++++ b/app/core/employee_directory.py
+@@ -0,0 +1,70 @@
++"""Server-side employee admission. The personnel table supplies no credentials."""
++
++from __future__ import annotations
++
++from collections.abc import Callable
++from dataclasses import dataclass
++
++from .identity_contracts import valid_identifier
++
++
++OPEN_DEPARTMENTS = frozenset({"EPI", "PH", "ET", "TF", "DF", "WET", "CP"})
++
++
++class LoginProblem(Exception):
++    def __init__(self, status: int, code: str, detail: str):
++        super().__init__(code)
++        self.status = status
++        self.code = code
++        self.detail = detail
++
++
++def login_required() -> LoginProblem:
++    return LoginProblem(401, "EMPLOYEE_LOGIN_REQUIRED", "请重新登录值班工作台")
++
++
++def admitted_department(rows) -> str:
++    if not rows:
++        raise LoginProblem(
++            403, "EMPLOYEE_NOT_LISTED", "人员表未匹配到该工号，请联系管理员核对"
++        )
++    if len(rows) != 1:
++        raise LoginProblem(
++            403, "EMPLOYEE_DIRECTORY_CONFLICT", "工号对应多条人员记录，请联系管理员核对"
++        )
++    value = rows[0][0]
++    department = value.strip().upper() if isinstance(value, str) else ""
++    if not department:
++        raise LoginProblem(
++            403, "EMPLOYEE_DEPARTMENT_MISSING", "人员表缺少主部门，请联系管理员核对"
++        )
++    if department not in OPEN_DEPARTMENTS:
++        raise LoginProblem(
++            403, "EMPLOYEE_DEPARTMENT_CLOSED", "该主部门尚未开放值班工作台"
++        )
++    return department
++
++
++@dataclass(frozen=True)
++class EmployeeSources:
++    # Password verifier returns its authenticated ID_NO, or None on mismatch.
++    verify: Callable[[str, str], str | None]
++    department: Callable[[str], str]
++
++    def authenticate(self, submitted_id: str, password: str) -> str:
++        mismatch = LoginProblem(401, "EMPLOYEE_CREDENTIALS_INVALID", "工号或密码不正确")
++        if not valid_identifier(submitted_id) or not password:
++            raise mismatch
++        try:
++            verified_id = self.verify(submitted_id, password)
++        except Exception:
++            raise LoginProblem(
++                503, "EMPLOYEE_AUTH_UNAVAILABLE", "账号认证暂不可用，请稍后重试"
++            ) from None
++        if verified_id is None:
++            raise mismatch
++        if not valid_identifier(verified_id):
++            raise LoginProblem(
++                503, "EMPLOYEE_AUTH_UNAVAILABLE", "认证服务返回的工号无效，请联系管理员"
++            )
++        return verified_id
+diff --git a/app/core/identity.py b/app/core/identity.py
+index 609177ea5905224239b4984152ab47da1c32c2ee..04bb328198d039e778f94f8a4c14a8e4ce8fff1a 100644
+--- a/app/core/identity.py
++++ b/app/core/identity.py
+@@ -94 +94 @@ class PrincipalContextMiddleware:
+-    def __init__(self, app):
++    def __init__(self, app, employee_access=None):
+@@ -95,0 +96 @@ class PrincipalContextMiddleware:
++        self.employee_access = employee_access
+@@ -98 +99 @@ class PrincipalContextMiddleware:
+-        if scope.get("type") != "http" or not scope.get("path", "").startswith("/api/"):
++        if scope.get("type") != "http":
+@@ -102,0 +104,9 @@ class PrincipalContextMiddleware:
++        if getattr(settings, "employee_login_mode", "off") != "off":
++            if self.employee_access is None:
++                await JSONResponse({"detail": "工号登录未配置"}, status_code=503)(scope, receive, send)
++                return
++            await self.employee_access(self.app, scope, receive, send, settings)
++            return
++        if not scope.get("path", "").startswith("/api/"):
++            await self.app(scope, receive, send)
++            return
+diff --git a/app/core/settings.py b/app/core/settings.py
+index 3898a13e6fa9e5aee7da3e92143b9f72cb9033a8..2471fa82da182c5d331431468f8f723e57d38998 100644
+--- a/app/core/settings.py
++++ b/app/core/settings.py
+@@ -110,0 +111 @@ class Settings:
++    employee_login_mode: str = "off"
+@@ -195,0 +197 @@ def get_settings() -> Settings:
++        employee_login_mode=os.getenv("FAB_EMPLOYEE_LOGIN_MODE", "off").strip().lower(),
 diff --git a/app/core/tool_result_units.py b/app/core/tool_result_units.py
 index 1c298ca410fbcbb777ef343ffab41f26619bee1b..a82d46e315a33d7bcf230b2cc0c83c7ebe800fb5 100644
 --- a/app/core/tool_result_units.py
@@ -624,6 +1027,309 @@ index 1c298ca410fbcbb777ef343ffab41f26619bee1b..a82d46e315a33d7bcf230b2cc0c83c7e
 +    return data, info
 +
 +
+diff --git a/app/demo_data/employee_directory.py b/app/demo_data/employee_directory.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..1908af1056a117d112897888cdbdb70c8f5082ad
+--- /dev/null
++++ b/app/demo_data/employee_directory.py
+@@ -0,0 +1,63 @@
++"""Offline credentials and a separate, synthetic personnel table for P1."""
++
++from __future__ import annotations
++
++import os
++import secrets
++import sqlite3
++from contextlib import closing, contextmanager
++
++from ..core.employee_directory import EmployeeSources
++from ..persistence.personnel_directory import PersonnelQuery
++
++
++# PE, EE in each row. MFG has no approved access to the workbench.
++EMPLOYEES = (
++    ("EPI", "MOCK001", "MOCK002"),
++    ("PH", "MOCK003", "MOCK004"),
++    ("ET", "MOCK005", "MOCK006"),
++    ("TF", "MOCK007", "MOCK008"),
++    ("DF", "MOCK009", "MOCK010"),
++    ("WET", "MOCK011", "MOCK012"),
++    ("CP", "MOCK015", "MOCK016"),
++)
++_CREDENTIAL_IDS = frozenset(f"MOCK{number:03}" for number in range(1, 17)) | {
++    "000042",
++    "MOCK-CONFLICT",
++    "MOCK-BLANK",
++}
++
++
++def verify_mock_credentials(employee_id: str, password: str) -> str | None:
++    configured = os.environ.get("FAB_MOCK_EMPLOYEE_PASSWORD")
++    if not configured:
++        raise RuntimeError("Mock credential verifier is not configured")
++    matches = secrets.compare_digest(password.encode(), configured.encode())
++    return employee_id if matches and employee_id in _CREDENTIAL_IDS else None
++
++
++@contextmanager
++def mock_personnel_table():
++    with closing(sqlite3.connect(":memory:")) as connection:
++        connection.execute("CREATE TABLE employees (ID_NO TEXT, department TEXT)")
++        rows = [(employee, dept) for dept, pe, ee in EMPLOYEES for employee in (pe, ee)]
++        # MOCK013 authenticates but has no personnel row. This is not a termination record.
++        rows.extend(
++            [
++                ("000042", "PH"),
++                ("MOCK014", "MFG"),
++                ("MOCK-BLANK", None),
++                ("MOCK-CONFLICT", "ET"),
++                ("MOCK-CONFLICT", "WET"),
++            ]
++        )
++        connection.executemany("INSERT INTO employees VALUES (?, ?)", rows)
++        connection.execute("PRAGMA query_only=ON")
++        yield connection
++
++
++def mock_employee_sources() -> EmployeeSources:
++    return EmployeeSources(
++        verify_mock_credentials,
++        PersonnelQuery(mock_personnel_table, "employees", "department"),
++    )
+diff --git a/app/main.py b/app/main.py
+index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..510a7ec2dc5bac1eaae5290b8b58b0f7734f66f0 100644
+--- a/app/main.py
++++ b/app/main.py
+@@ -5,0 +6 @@ from contextlib import asynccontextmanager
++from functools import partial
+@@ -40,0 +42 @@ from .api.capability_directory import create_router as create_capability_directo
++from .api.employee_login import create_router as create_employee_login_router, employee_access
+@@ -76,0 +79 @@ from .demo_data.database import initialize as initialize_demo_storage
++from .demo_data.employee_directory import mock_employee_sources
+@@ -114 +117,3 @@ app = create_application(
+-    principal_context_middleware=PrincipalContextMiddleware,
++    principal_context_middleware=partial(
++        PrincipalContextMiddleware, employee_access=partial(employee_access, sources_factory=mock_employee_sources)
++    ),
+@@ -132 +137 @@ def error_payload(
+-async def handle_http_error(_: Request, exc: HTTPException) -> JSONResponse:
++async def handle_http_error(request: Request, exc: HTTPException) -> JSONResponse:
+@@ -136 +141 @@ async def handle_http_error(_: Request, exc: HTTPException) -> JSONResponse:
+-    return await handler(_, exc)
++    return await handler(request, exc)
+@@ -141 +146 @@ async def handle_validation_error(
+-    _: Request, exc: RequestValidationError
++    request: Request, exc: RequestValidationError
+@@ -146 +151 @@ async def handle_validation_error(
+-    return await handler(_, exc)
++    return await handler(request, exc)
+@@ -150 +155 @@ async def handle_validation_error(
+-async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
++async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+@@ -154 +159 @@ async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
+-    return await handler(_, exc)
++    return await handler(request, exc)
+@@ -224,0 +230 @@ _lot_commonality_routes = lot_commonality_router.create_router(_router_namespace
++_include_domain_router(create_employee_login_router(_FRONTEND_STATIC_DIR))
+diff --git a/app/persistence/department_schemas.py b/app/persistence/department_schemas.py
+index 14392cb95c9b593974637e3bf43ff8e376db774d..cd67291c7c95e6637f12ec95b7f5d831638aa383 100644
+--- a/app/persistence/department_schemas.py
++++ b/app/persistence/department_schemas.py
+@@ -291,0 +292,10 @@ AGENT_SCHEMA = (
++CREATE TABLE IF NOT EXISTS employee_login_sessions (
++    token_key TEXT PRIMARY KEY,
++    tenant TEXT NOT NULL,
++    id_no TEXT NOT NULL,
++    department TEXT NOT NULL,
++    checked_at REAL NOT NULL,
++    expires_at REAL NOT NULL
++);
++CREATE INDEX IF NOT EXISTS idx_employee_login_expiry ON employee_login_sessions(expires_at);
++
+diff --git a/app/persistence/employee_sessions.py b/app/persistence/employee_sessions.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7d4d314f43caa77941ca5a7c6eaa1dbfd5fdf5e
+--- /dev/null
++++ b/app/persistence/employee_sessions.py
+@@ -0,0 +1,109 @@
++"""Revocable local employee logins in the instance's application state database."""
++
++from __future__ import annotations
++
++import hashlib
++import re
++import secrets
++import time
++from collections.abc import Callable
++from dataclasses import dataclass
++from pathlib import Path
++
++from ..core.employee_directory import LoginProblem, login_required
++from .database import db_session
++
++
++SESSION_SECONDS = 8 * 60 * 60
++DIRECTORY_FRESH_SECONDS = 5 * 60
++_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
++
++
++def _token_key(token: str) -> str:
++    if not _TOKEN.fullmatch(token):
++        raise login_required()
++    return hashlib.blake2s(token.encode("ascii")).hexdigest()
++
++
++@dataclass(frozen=True)
++class EmployeeSessions:
++    path: Path
++    tenant: str
++    clock: Callable[[], float] = time.time
++
++    def issue(
++        self, employee_id: str, department: str, checked_at: float, previous: str
++    ) -> str:
++        token = secrets.token_urlsafe(32)
++        now = self.clock()
++        with db_session(self.path) as db:
++            db.execute(
++                "DELETE FROM employee_login_sessions WHERE expires_at <= ?", (now,)
++            )
++            if _TOKEN.fullmatch(previous):
++                db.execute(
++                    "DELETE FROM employee_login_sessions WHERE token_key=? AND tenant=?",
++                    (_token_key(previous), self.tenant),
++                )
++            db.execute(
++                "INSERT INTO employee_login_sessions (token_key, tenant, id_no, department, checked_at, expires_at) "
++                "VALUES (?, ?, ?, ?, ?, ?)",
++                (
++                    _token_key(token),
++                    self.tenant,
++                    employee_id,
++                    department,
++                    checked_at,
++                    now + SESSION_SECONDS,
++                ),
++            )
++            db.commit()
++        return token
++
++    def resolve(
++        self, token: str, department_for: Callable[[str], str]
++    ) -> tuple[str, str]:
++        key = _token_key(token)
++        now = self.clock()
++        with db_session(self.path) as db:
++            row = db.execute(
++                "SELECT id_no, department, checked_at FROM employee_login_sessions "
++                "WHERE token_key=? AND tenant=? AND expires_at>?",
++                (key, self.tenant, now),
++            ).fetchone()
++            if row is None:
++                raise login_required()
++            if 0 <= now - row["checked_at"] < DIRECTORY_FRESH_SECONDS:
++                return row["id_no"], row["department"]
++            # No write lock while waiting on the directory. An outage leaves the
++            # stale record suspended; concurrent logout must win over a refresh.
++            try:
++                department = department_for(row["id_no"])
++            except LoginProblem as problem:
++                if problem.status == 403:
++                    self.revoke(token)
++                raise
++            db.execute(
++                "UPDATE employee_login_sessions SET department=?, checked_at=? "
++                "WHERE token_key=? AND tenant=? AND checked_at=?",
++                (department, now, key, self.tenant, row["checked_at"]),
++            )
++            finished_at = self.clock()
++            current = db.execute(
++                "SELECT id_no, department FROM employee_login_sessions "
++                "WHERE token_key=? AND tenant=? AND expires_at>? AND checked_at>?",
++                (key, self.tenant, finished_at, finished_at - DIRECTORY_FRESH_SECONDS),
++            ).fetchone()
++            db.commit()
++            if current is None:
++                raise login_required()
++            return current["id_no"], current["department"]
++
++    def revoke(self, token: str) -> None:
++        if _TOKEN.fullmatch(token):
++            with db_session(self.path) as db:
++                db.execute(
++                    "DELETE FROM employee_login_sessions WHERE token_key=? AND tenant=?",
++                    (_token_key(token), self.tenant),
++                )
++                db.commit()
+diff --git a/app/persistence/personnel_directory.py b/app/persistence/personnel_directory.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..02b7c1f7c9038c8e62f0e0ad7230ae8843f64088
+--- /dev/null
++++ b/app/persistence/personnel_directory.py
+@@ -0,0 +1,34 @@
++"""Read the one department column via an Oracle-compatible, named-bind query."""
++
++from __future__ import annotations
++
++import re
++from contextlib import closing
++
++from ..core.employee_directory import LoginProblem, admitted_department
++
++
++class PersonnelQuery:
++    def __init__(self, connection_factory, table: str, department_column: str):
++        names = table.split(".")
++        if len(names) > 2 or not all(
++            re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name)
++            for name in [*names, department_column]
++        ):
++            raise ValueError("Invalid personnel table or department column")
++        self.connection_factory = connection_factory
++        self.statement = f"SELECT {department_column} FROM {table} WHERE ID_NO = :id_no"
++
++    def __call__(self, employee_id: str) -> str:
++        try:
++            with (
++                self.connection_factory() as connection,
++                closing(connection.cursor()) as cursor,
++            ):
++                cursor.execute(self.statement, {"id_no": employee_id})
++                rows = cursor.fetchmany(2)
++        except Exception:
++            raise LoginProblem(
++                503, "PERSONNEL_UNAVAILABLE", "人员查询暂不可用，请稍后重试"
++            ) from None
++        return admitted_department(rows)
+diff --git a/app/telemetry/http.py b/app/telemetry/http.py
+index 155813a151644e401cd8c21d8f6a75912e74765c..bb669b77b3bc9e35d29cd8cb3f01c0efdff717ba 100644
+--- a/app/telemetry/http.py
++++ b/app/telemetry/http.py
+@@ -49,2 +49,3 @@ class RequestAuditMiddleware:
+-        tenant_id = headers.get("x-tenant-id") or settings.enterprise_default_tenant_id
+-        user_id = headers.get("x-user-id") or settings.enterprise_default_user_id
++        employee_mode = getattr(settings, "employee_login_mode", "off") != "off"
++        tenant_id = settings.enterprise_default_tenant_id if employee_mode else headers.get("x-tenant-id") or settings.enterprise_default_tenant_id
++        user_id = None if employee_mode else headers.get("x-user-id") or settings.enterprise_default_user_id
+@@ -55,2 +56,4 @@ class RequestAuditMiddleware:
+-        query = unquote(scope.get("query_string", b"").decode("latin-1"))
+-        capture_body = log_content_policy()["effective_mode"] == "full" and "multipart/form-data" not in headers.get("content-type", "")
++        auth_request = path.startswith("/api/auth/")
++        query = "" if auth_request else unquote(scope.get("query_string", b"").decode("latin-1"))
++        capture_body = not auth_request and log_content_policy()["effective_mode"] == "full" and "multipart/form-data" not in headers.get("content-type", "")
++        audit_headers = {k: v for k, v in headers.items() if k not in {"cookie", "authorization", "proxy-authorization"}}
+@@ -72 +75 @@ class RequestAuditMiddleware:
+-            full_content={"headers": headers},
++            full_content=None if auth_request else {"headers": audit_headers},
+@@ -101 +104 @@ class RequestAuditMiddleware:
+-                    user_id=user_id,
++                    user_id=scope.get("state", {}).get("employee_id", user_id),
+@@ -120 +123 @@ class RequestAuditMiddleware:
+-                    full_content={"error_message": str(exc), "traceback": traceback.format_exc()},
++                    full_content=None if auth_request else {"error_message": str(exc), "traceback": traceback.format_exc()},
+@@ -133 +136 @@ class RequestAuditMiddleware:
+-                    full_content={"error_message": str(exc), "traceback": traceback.format_exc()},
++                    full_content=None if auth_request else {"error_message": str(exc), "traceback": traceback.format_exc()},
 diff --git a/frontend/static/app/chat/presenter.js b/frontend/static/app/chat/presenter.js
 index d39f8939eecd87230e3c97e9af7557eaa8ad6e3b..d9367ba1c87dab55b0aeb747225e4e605d457e8a 100644
 --- a/frontend/static/app/chat/presenter.js
@@ -631,3 +1337,161 @@ index d39f8939eecd87230e3c97e9af7557eaa8ad6e3b..d9367ba1c87dab55b0aeb747225e4e60
 @@ -173 +173 @@
 -    const resultPanel = notices.length ? `<section class="source-list" aria-label="工具结果内容状态">${notices.map(item => `<p data-result-state="${escapeHtml(item.status)}">${escapeHtml(item.message)}${item.queried_at ? ` · 查询时间 ${escapeHtml(item.queried_at)}` : ''}${item.result_ref && item.status === 'saved' ? ` <button type="button" class="source-link" data-read-result="${escapeHtml(item.result_ref)}">查看已保存结果</button>` : ''}</p>`).join('')}</section>` : '';
 +    const resultPanel = notices.length ? `<section class="source-list" aria-label="工具结果内容状态">${notices.map(item => `<p data-result-state="${escapeHtml(item.status)}">${escapeHtml(item.message)}${item.coverage ? ` ${escapeHtml(item.coverage)}` : ''}${item.queried_at ? ` · 查询时间 ${escapeHtml(item.queried_at)}` : ''}${item.result_ref && item.status === 'saved' ? ` <button type="button" class="source-link" data-read-result="${escapeHtml(item.result_ref)}">查看已保存结果</button>` : ''}</p>`).join('')}</section>` : '';
+diff --git a/frontend/static/app/core/api.js b/frontend/static/app/core/api.js
+index 9e4a6a2569a6418157b77ddd901bec517eb27845..5948024ec468125df380d7604b7107bc699f8d80 100644
+--- a/frontend/static/app/core/api.js
++++ b/frontend/static/app/core/api.js
+@@ -17,0 +18 @@
++    if (root.document?.body?.dataset.employeeLogin === 'on') return headers;
+@@ -32 +33,6 @@
+-    if (!response.ok) throw apiError(payload, response);
++    if (!response.ok) {
++      if (payload.error_code === 'EMPLOYEE_LOGIN_REQUIRED' && root.document?.body?.dataset.employeeLogin === 'on') {
++        root.location.replace('/login');
++      }
++      throw apiError(payload, response);
++    }
+diff --git a/frontend/static/employee-login.js b/frontend/static/employee-login.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..8bbd25d21d0db096997155b2ed85d992b82d5721
+--- /dev/null
++++ b/frontend/static/employee-login.js
+@@ -0,0 +1,70 @@
++(() => {
++  const form = document.getElementById('employeeLoginForm');
++  const logout = document.getElementById('employeeLogout');
++  const employeePage = document.body.dataset.employeeLogin === 'on';
++  if (!form && !employeePage) return;
++
++  function clearPreviousAccount() {
++    for (const key of ['fabInsightChatDraft', 'fabInsightSessionId', 'fabInsightTenantId', 'fabInsightUserId']) {
++      localStorage.removeItem(key);
++    }
++    sessionStorage.removeItem('fabInsightAdminToken');
++    localStorage.setItem('fabEmployeeLoginChanged', String(Date.now()));
++  }
++  window.addEventListener('pageshow', event => {
++    if (event.persisted) window.location.reload();
++  });
++  window.addEventListener('storage', event => {
++    if (event.key === 'fabEmployeeLoginChanged' && employeePage) window.location.reload();
++  });
++
++  if (form) {
++    const password = document.getElementById('employeePassword');
++    const error = document.getElementById('loginError');
++    const toggle = document.getElementById('togglePassword');
++    toggle.addEventListener('click', () => {
++      const show = password.type === 'password';
++      password.type = show ? 'text' : 'password';
++      toggle.textContent = show ? '隐藏密码' : '显示密码';
++      toggle.setAttribute('aria-pressed', String(show));
++    });
++    form.addEventListener('submit', async event => {
++      event.preventDefault();
++      const submit = form.querySelector('[type=submit]');
++      submit.disabled = true;
++      error.hidden = true;
++      try {
++        const response = await fetch('/api/auth/login', {
++          method: 'POST', headers: {'Content-Type': 'application/json'},
++          body: JSON.stringify({id_no: document.getElementById('employeeNumber').value.trim(), password: password.value}),
++        });
++        if (!response.ok) {
++          const problem = await response.json();
++          error.textContent = problem.detail || '登录失败，请重试';
++          error.hidden = false;
++          password.select();
++          return;
++        }
++        password.value = '';
++        clearPreviousAccount();
++        window.location.replace('/');
++      } catch {
++        error.textContent = '无法连接登录服务，请重试';
++        error.hidden = false;
++      } finally { submit.disabled = false; }
++    });
++  } else if (logout) {
++    logout.addEventListener('click', async () => {
++      logout.disabled = true;
++      try {
++        const response = await fetch('/api/auth/logout', {method: 'POST'});
++        if (!response.ok) throw new Error();
++        clearPreviousAccount();
++        window.location.replace('/login');
++      } catch {
++        logout.textContent = '退出失败，重试';
++        logout.disabled = false;
++      }
++    });
++  }
++})();
+diff --git a/frontend/static/index.html b/frontend/static/index.html
+index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..8cabc776434701237a75eae89ca273dbd240a3c6 100644
+--- a/frontend/static/index.html
++++ b/frontend/static/index.html
+@@ -11 +11 @@
+-<body data-initial-view="__INITIAL_VIEW__">
++<body data-initial-view="__INITIAL_VIEW__" data-employee-login="__EMPLOYEE_MODE__">
+@@ -41,0 +42 @@
++      <div class="employee-account" __EMPLOYEE_HIDDEN__><span id="employeeIdentity">__EMPLOYEE_ACCOUNT__</span><button type="button" id="employeeLogout">退出登录</button></div>
+@@ -412,0 +414 @@
++  <script src="/static/employee-login.js?v=__APP_VERSION__"></script>
+diff --git a/frontend/static/login.html b/frontend/static/login.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..c6c3280b102ef82a971dce5350c94a92f602ae35
+--- /dev/null
++++ b/frontend/static/login.html
+@@ -0,0 +1,25 @@
++<!doctype html>
++<html lang="zh-CN">
++<head>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width,initial-scale=1">
++  <title>工号登录 · Fab Insight</title>
++  <link rel="stylesheet" href="/static/styles.css">
++  <script src="/static/employee-login.js" defer></script>
++</head>
++<body class="employee-login-page">
++  <main class="employee-login-panel">
++    <div class="brand"><span class="brand-mark" aria-hidden="true">FI</span><strong>Fab Insight</strong></div>
++    <h1>登录值班工作台</h1>
++    <p>本机模拟环境，请使用模拟工号和测试密码。</p>
++    <form id="employeeLoginForm" method="post" action="/api/auth/login">
++      <label for="employeeNumber">工号</label>
++      <input id="employeeNumber" type="text" autocomplete="username" maxlength="64" required>
++      <label for="employeePassword">密码</label>
++      <div class="employee-password"><input id="employeePassword" type="password" autocomplete="current-password" maxlength="1024" required><button type="button" id="togglePassword" aria-pressed="false" aria-controls="employeePassword">显示密码</button></div>
++      <p id="loginError" role="alert" hidden></p>
++      <button class="primary-btn" type="submit">登录</button>
++    </form>
++  </main>
++</body>
++</html>
+diff --git a/frontend/static/styles.css b/frontend/static/styles.css
+index 4b589862f983b0aca53aeb2a8d643e4aa28a761f..db37e6ff3be27cf3f334cd9d839143846253011b 100644
+--- a/frontend/static/styles.css
++++ b/frontend/static/styles.css
+@@ -51,0 +52,21 @@
++.employee-login-page { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
++.employee-login-panel { width: min(100%, 384px); padding: 32px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
++.employee-login-panel h1 { margin: 28px 0 4px; font-size: 24px; }
++.employee-login-panel p { margin: 0 0 22px; color: var(--muted); }
++.employee-login-panel form { display: grid; gap: 8px; }
++.employee-login-panel label { font-weight: 600; }
++.employee-login-panel input { width: 100%; height: 42px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 0 10px; }
++.employee-login-panel input:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
++.employee-login-panel input + label { margin-top: 8px; }
++.employee-password { display: flex; align-items: center; position: relative; }
++.employee-password input { padding-right: 80px; }
++.employee-password button, .employee-account button { background: transparent; color: var(--primary-ink); border: 0; padding: 6px; }
++.employee-password button { position: absolute; right: 4px; }
++.employee-login-panel .primary-btn { margin-top: 12px; min-height: 42px; justify-content: center; }
++.employee-login-panel #loginError { color: var(--danger-ink); margin: 4px 0 0; }
++.employee-account { display: flex; align-items: center; gap: 6px; font-size: 13px; }
++@media (max-width: 640px) {
++  body[data-employee-login="on"] .topbar { height: auto; flex-wrap: wrap; }
++  body[data-employee-login="on"] .topbar-actions { flex-wrap: wrap; }
++  .employee-login-panel { padding: 24px; }
++}
