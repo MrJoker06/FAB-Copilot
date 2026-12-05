@@ -289,6 +289,16 @@ CREATE INDEX IF NOT EXISTS idx_message_sources_message ON message_sources(messag
 AGENT_SCHEMA = (
     SCHEMA_METADATA
     + """
+CREATE TABLE IF NOT EXISTS employee_login_sessions (
+    token_key TEXT PRIMARY KEY,
+    tenant TEXT NOT NULL,
+    id_no TEXT NOT NULL,
+    department TEXT NOT NULL,
+    checked_at REAL NOT NULL,
+    expires_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_employee_login_expiry ON employee_login_sessions(expires_at);
+
 CREATE TABLE IF NOT EXISTS model_catalog (
     model_id TEXT PRIMARY KEY,
     display_name TEXT NOT NULL,

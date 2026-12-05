@@ -373,6 +373,11 @@
       "artifact_group": "application_bundle"
     },
     {
+      "path": "app/api/employee_login.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
       "path": "app/api/errors.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
@@ -693,6 +698,11 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/core/employee_directory.py",
+      "primary_module": "core_contracts_configuration",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/core/identity.py",
       "primary_module": "integrations",
       "artifact_group": "enterprise_adapters"
@@ -776,6 +786,11 @@
     },
     {
       "path": "app/demo_data/database.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/employee_directory.py",
       "primary_module": "simulation",
       "artifact_group": "simulation_fixtures"
     },
@@ -1075,12 +1090,22 @@
       "artifact_group": "enterprise_adapters"
     },
     {
+      "path": "app/persistence/employee_sessions.py",
+      "primary_module": "persistence",
+      "artifact_group": "enterprise_adapters"
+    },
+    {
       "path": "app/persistence/execution_store.py",
       "primary_module": "persistence",
       "artifact_group": "enterprise_adapters"
     },
     {
       "path": "app/persistence/migrations.py",
+      "primary_module": "persistence",
+      "artifact_group": "enterprise_adapters"
+    },
+    {
+      "path": "app/persistence/personnel_directory.py",
       "primary_module": "persistence",
       "artifact_group": "enterprise_adapters"
     },
@@ -2509,6 +2534,21 @@
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
+      "source_file": "app/demo_data/employee_directory.py",
+      "imports": [
+        "sqlite3"
+      ],
+      "calls": [
+        "connection.execute",
+        "connection.executemany",
+        "sqlite3.connect"
+      ],
+      "table_hints": [
+        "employees"
+      ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
       "source_file": "app/demo_data/seed.py",
       "imports": [
         "app.demo_data.database.db_session"
@@ -2610,6 +2650,20 @@
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
+      "source_file": "app/persistence/employee_sessions.py",
+      "imports": [
+        "database.db_session"
+      ],
+      "calls": [
+        "db.execute",
+        "db_session"
+      ],
+      "table_hints": [
+        "employee_login_sessions"
+      ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
       "source_file": "app/persistence/execution_store.py",
       "imports": [
         "database.db_session"
@@ -2648,6 +2702,15 @@
         "schema_migrations",
         "sqlite_master"
       ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
+      "source_file": "app/persistence/personnel_directory.py",
+      "imports": [],
+      "calls": [
+        "cursor.execute"
+      ],
+      "table_hints": [],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
@@ -2998,6 +3061,14 @@
         "init_effects": "explicit non-production schema/catalog initialization and migration"
       },
       {
+        "source_file": "app/demo_data/employee_directory.py",
+        "owner": "simulation",
+        "classification": "demo-init",
+        "stores": "in-memory synthetic employee directory",
+        "init_effects": "Each explicit mock lookup builds an isolated fixture table and switches the connection to query-only.",
+        "exit_task": "P5"
+      },
+      {
         "source_file": "app/demo_data/seed.py",
         "owner": "simulation",
         "classification": "demo-init",
@@ -3054,6 +3125,14 @@
         "exit_task": "MOD-027"
       },
       {
+        "source_file": "app/persistence/employee_sessions.py",
+        "owner": "persistence",
+        "classification": "internal-store",
+        "stores": "instance SQLite employee login sessions",
+        "init_effects": "An admitted login rotates an opaque session. Protected requests refresh membership on expiry and logout deletes the session.",
+        "exit_task": "P5"
+      },
+      {
         "source_file": "app/persistence/execution_store.py",
         "owner": "persistence",
         "classification": "internal-store",
@@ -3068,6 +3147,14 @@
         "stores": "application SQLite state",
         "exit_task": "MOD-027",
         "init_effects": "explicit application schema/migrations or SQLite connection setup; no simulation data"
+      },
+      {
+        "source_file": "app/persistence/personnel_directory.py",
+        "owner": "persistence",
+        "classification": "business-read",
+        "stores": "read-only employee main department by ID_NO",
+        "init_effects": "One bound SELECT through the configured connection. No personnel writes; P1 uses an offline fixture.",
+        "exit_task": "P5"
       },
       {
         "source_file": "app/persistence/postgres_agent_state.py",

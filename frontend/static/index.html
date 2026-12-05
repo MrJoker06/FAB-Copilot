@@ -8,7 +8,7 @@
   <title>Fab Insight</title>
   <link rel="stylesheet" href="/static/styles.css?v=__APP_VERSION__">
 </head>
-<body data-initial-view="__INITIAL_VIEW__">
+<body data-initial-view="__INITIAL_VIEW__" data-employee-login="__EMPLOYEE_MODE__">
   <svg class="icon-sprite" aria-hidden="true">
     <symbol id="i-reports" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M8 16.5v-4M12 16.5v-9M16 16.5v-6"/></symbol>
     <symbol id="i-commonality" viewBox="0 0 24 24"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></symbol>
@@ -39,6 +39,7 @@
       <div><strong>Fab Insight</strong><small>PE / EE 值班工作台</small></div>
     </div>
     <div class="topbar-actions">
+      <div class="employee-account" __EMPLOYEE_HIDDEN__><span id="employeeIdentity">__EMPLOYEE_ACCOUNT__</span><button type="button" id="employeeLogout">退出登录</button></div>
       <div class="system-status"><span class="status-dot"></span><span id="systemStatus">正在连接数据源</span></div>
       <button id="mobileAgentToggle" class="mobile-agent-toggle" title="显示或隐藏值班智能助手" aria-label="显示或隐藏值班智能助手" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-assistant"/></svg></button>
       <button id="modelSettingsButton" class="model-settings-button" title="模型设置"><span aria-hidden="true"><svg class="icon"><use href="#i-model"/></svg></span><span id="activeModelLabel">模型设置</span></button>
@@ -410,5 +411,6 @@
   <script src="/static/app/layout/controller.js?v=__APP_VERSION__" defer></script>
   <script src="/static/app/bootstrap.js?v=__APP_VERSION__" defer></script>
   <script src="/static/app.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/employee-login.js?v=__APP_VERSION__"></script>
 </body>
 </html>

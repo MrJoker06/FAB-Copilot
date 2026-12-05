@@ -108,6 +108,7 @@ class Settings:
     personal_database_path: Path | None = None
     require_verified_identity: bool = False
     agent_state_postgresql_dsn: str = ""
+    employee_login_mode: str = "off"
 
 
 def get_settings() -> Settings:
@@ -193,6 +194,7 @@ def get_settings() -> Settings:
         ).strip() or "local-user",
         enterprise_require_identity=os.getenv("FAB_REQUIRE_IDENTITY", "false").strip().lower() in {"1", "true", "yes", "on"},
         require_verified_identity=os.getenv("FAB_REQUIRE_VERIFIED_IDENTITY", "false").strip().lower() in {"1", "true", "yes", "on"},
+        employee_login_mode=os.getenv("FAB_EMPLOYEE_LOGIN_MODE", "off").strip().lower(),
         agent_state_postgresql_dsn=os.getenv("FAB_AGENT_STATE_POSTGRESQL_DSN", "").strip(),
         enterprise_mock_seed=int(os.getenv("FAB_MOCK_SEED", "20260717")),
         enterprise_mock_virtual_lots=max(100_000, int(os.getenv("FAB_MOCK_VIRTUAL_LOTS", "25000000"))),

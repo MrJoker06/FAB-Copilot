@@ -15,6 +15,7 @@
 
   const identityHeaders = (initial = {}, { HeadersImpl = root.Headers, storage = root.localStorage } = {}) => {
     const headers = new HeadersImpl(initial);
+    if (root.document?.body?.dataset.employeeLogin === 'on') return headers;
     const tenantId = storage.getItem(TENANT_ID_KEY), userId = storage.getItem(USER_ID_KEY);
     if (tenantId) headers.set('X-Tenant-ID', tenantId);
     if (userId) headers.set('X-User-ID', userId);
@@ -29,7 +30,12 @@
     try { response = await fetchImpl(url, { ...(options || {}), headers }); }
     catch (error) { throw new FabApiError('无法连接 Fab Insight 服务', { code: 'NETWORK_ERROR', retryable: true }); }
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw apiError(payload, response);
+    if (!response.ok) {
+      if (payload.error_code === 'EMPLOYEE_LOGIN_REQUIRED' && root.document?.body?.dataset.employeeLogin === 'on') {
+        root.location.replace('/login');
+      }
+      throw apiError(payload, response);
+    }
     return payload;
   }
 

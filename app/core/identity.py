@@ -91,15 +91,25 @@ def _valid_identifier(value: str) -> bool:
 class PrincipalContextMiddleware:
     """Resolve demo claims or consume verified claims from a server-side ASGI adapter."""
 
-    def __init__(self, app):
+    def __init__(self, app, employee_access=None):
         self.app = app
+        self.employee_access = employee_access
 
     async def __call__(self, scope, receive, send):
-        if scope.get("type") != "http" or not scope.get("path", "").startswith("/api/"):
+        if scope.get("type") != "http":
             await self.app(scope, receive, send)
             return
 
         settings = get_settings()
+        if getattr(settings, "employee_login_mode", "off") != "off":
+            if self.employee_access is None:
+                await JSONResponse({"detail": "工号登录未配置"}, status_code=503)(scope, receive, send)
+                return
+            await self.employee_access(self.app, scope, receive, send, settings)
+            return
+        if not scope.get("path", "").startswith("/api/"):
+            await self.app(scope, receive, send)
+            return
         try:
             if getattr(settings, "require_verified_identity", False):
                 claims = scope.get(VERIFIED_IDENTITY_SCOPE_KEY)

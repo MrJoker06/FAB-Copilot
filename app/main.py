@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import secrets
 from contextlib import asynccontextmanager
+from functools import partial
 from typing import Annotated
 
 from fastapi import FastAPI, Header, HTTPException, Request
@@ -38,6 +39,7 @@ from .api.errors import (
     personal_problem as _personal_problem,
 )
 from .api.capability_directory import create_router as create_capability_directory_router
+from .api.employee_login import create_router as create_employee_login_router, employee_access
 from .api.report_directory import create_router as create_report_directory_router
 from .api.routers.shared_documents import (
     create_router as create_shared_documents_router,
@@ -74,6 +76,7 @@ from .api.runtime_dependencies import (
 )
 from .api.services.history import LiveHistoryReader
 from .demo_data.database import initialize as initialize_demo_storage
+from .demo_data.employee_directory import mock_employee_sources
 from .persistence.database import initialize as initialize_application_storage
 
 # Route and service factories obtain this module namespace on every call. Publish
@@ -111,7 +114,9 @@ app = create_application(
     lifespan=lifespan,
     project_dir=PROJECT_DIR,
     frontend_static_dir=_FRONTEND_STATIC_DIR,
-    principal_context_middleware=PrincipalContextMiddleware,
+    principal_context_middleware=partial(
+        PrincipalContextMiddleware, employee_access=partial(employee_access, sources_factory=mock_employee_sources)
+    ),
     request_audit_middleware=RequestAuditMiddleware,
 )
 
@@ -129,29 +134,29 @@ def error_payload(
 
 
 @app.exception_handler(HTTPException)
-async def handle_http_error(_: Request, exc: HTTPException) -> JSONResponse:
+async def handle_http_error(request: Request, exc: HTTPException) -> JSONResponse:
     handler, _, _ = _error_handlers(
         ErrorDependencies(current_request_id=current_request_id, emit=emit)
     )
-    return await handler(_, exc)
+    return await handler(request, exc)
 
 
 @app.exception_handler(RequestValidationError)
 async def handle_validation_error(
-    _: Request, exc: RequestValidationError
+    request: Request, exc: RequestValidationError
 ) -> JSONResponse:
     _, handler, _ = _error_handlers(
         ErrorDependencies(current_request_id=current_request_id, emit=emit)
     )
-    return await handler(_, exc)
+    return await handler(request, exc)
 
 
 @app.exception_handler(Exception)
-async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
+async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
     _, _, handler = _error_handlers(
         ErrorDependencies(current_request_id=current_request_id, emit=emit)
     )
-    return await handler(_, exc)
+    return await handler(request, exc)
 
 
 def current_personal_user(
@@ -222,6 +227,7 @@ _knowledge_routes = knowledge_router.create_router(
 )
 _lot_commonality_routes = lot_commonality_router.create_router(_router_namespace)
 
+_include_domain_router(create_employee_login_router(_FRONTEND_STATIC_DIR))
 _register_bundles(
     _system_routes,
     _enterprise_routes,

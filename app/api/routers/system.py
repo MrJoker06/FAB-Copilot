@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from html import escape
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from .runtime import NamespaceProvider, RouterBundle
@@ -11,7 +12,7 @@ _PAGE_VIEWS = ("dashboard", "reports", "commonality", "procedures", "autosystem"
 
 
 def create_router(deps: NamespaceProvider) -> RouterBundle:
-    def render_versioned_page(page: Literal["index", "admin"], view: str | None = None) -> HTMLResponse:
+    def render_versioned_page(page: Literal["index", "admin"], view: str | None = None, employee=None) -> HTMLResponse:
         runtime = deps()
         template = runtime["_VERSIONED_PAGE_TEMPLATES"].get(page)
         if template is None:
@@ -20,6 +21,12 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
             "__APP_VERSION__", runtime["APP_VERSION"]
         )
         if page == "index":
+            account = ""
+            if employee:
+                account = f"{escape(employee.user_id)} · 主部门 {escape(employee.modules[0])}"
+            html = html.replace("__EMPLOYEE_MODE__", "on" if employee else "off")
+            html = html.replace("__EMPLOYEE_ACCOUNT__", account)
+            html = html.replace("__EMPLOYEE_HIDDEN__", "" if employee else "hidden")
             selected = "procedures" if view == "cases" else view
             selected = selected if selected in _PAGE_VIEWS else "dashboard"
             html = html.replace("__INITIAL_VIEW__", selected)
@@ -30,8 +37,9 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
             html, headers={"Cache-Control": "no-cache, no-store, must-revalidate"}
         )
 
-    async def index(view: str | None = None):
-        return render_versioned_page("index", view)
+    async def index(request: Request, view: str | None = None):
+        employee = deps()["current_principal"]() if getattr(request.state, "employee_id", None) else None
+        return render_versioned_page("index", view, employee)
 
     async def admin_index():
         return render_versioned_page("admin")
