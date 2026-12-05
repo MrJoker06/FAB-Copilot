@@ -170,7 +170,7 @@
     const copyButton = '<button type="button" class="copy-answer" title="复制回答" aria-label="复制回答"><span aria-hidden="true"><svg class="icon"><use href="#i-copy"/></svg></span><span>复制</span></button>';
     el.className = 'message assistant';
     const notices = Array.isArray(extra.tool_result_access) ? extra.tool_result_access : [];
-    const resultPanel = notices.length ? `<section class="source-list" aria-label="工具结果内容状态">${notices.map(item => `<p data-result-state="${escapeHtml(item.status)}">${escapeHtml(item.message)}${item.queried_at ? ` · 查询时间 ${escapeHtml(item.queried_at)}` : ''}${item.result_ref && item.status === 'saved' ? ` <button type="button" class="source-link" data-read-result="${escapeHtml(item.result_ref)}">查看已保存结果</button>` : ''}</p>`).join('')}</section>` : '';
+    const resultPanel = notices.length ? `<section class="source-list" aria-label="工具结果内容状态">${notices.map(item => `<p data-result-state="${escapeHtml(item.status)}">${escapeHtml(item.message)}${item.coverage ? ` ${escapeHtml(item.coverage)}` : ''}${item.queried_at ? ` · 查询时间 ${escapeHtml(item.queried_at)}` : ''}${item.result_ref && item.status === 'saved' ? ` <button type="button" class="source-link" data-read-result="${escapeHtml(item.result_ref)}">查看已保存结果</button>` : ''}</p>`).join('')}</section>` : '';
     const page = extra.tool_result_page;
     const nextPage = page?.has_more && page.next_cursor ? `<button type="button" class="source-link" data-read-result="${escapeHtml(page.result_ref)}" data-result-cursor="${escapeHtml(page.next_cursor)}">下一页已保存结果</button>` : '';
     const skill = extra.skill_execution;

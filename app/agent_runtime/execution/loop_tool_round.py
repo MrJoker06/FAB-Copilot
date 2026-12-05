@@ -161,6 +161,7 @@ async def _execute_legacy_call(context: AgentLoopContext, call: dict) -> None:
         )
         return
 
+    view_id = None
     try:
         if parse_error is not None:
             raise ValueError(f"工具参数不是有效 JSON 对象: {parse_error}")
@@ -245,6 +246,7 @@ async def _execute_legacy_call(context: AgentLoopContext, call: dict) -> None:
             separators=(",",":") if current_result_access() is not None else None)
         access = current_result_access()
         if access is not None:
+            view_id = f"legacy-{len(trace)}"
             await access.flush(progress)
     except Exception as exc:
         failure = exception_tool_failure(exc, invalid_arguments=parse_error is not None)
@@ -294,5 +296,6 @@ async def _execute_legacy_call(context: AgentLoopContext, call: dict) -> None:
             "role": "tool",
             "tool_call_id": call.get("id") or decision.signature_hash,
             "content": content,
+            **({"_fab_view_id": view_id} if view_id is not None else {}),
         }
     )

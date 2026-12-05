@@ -101,14 +101,202 @@ class ResultAccessRuntimeTests(unittest.TestCase):
             ("truncated", "OFFLOADING_DISABLED"),
         )
         self.assertNotIn("result_ref", disabled)
+        self.assertEqual(disabled["scope"], {"equipment_id": "CVD-01"})
+        self.assertIn("queried_at", disabled)
         self.access = self.run_access()
         with patch.object(
             self.store, "save", side_effect=OSError("private connection")
         ):
             failed = self.render()["result_access"]
         self.assertEqual(failed["status"], "unavailable")
+        self.assertEqual(failed["scope"], disabled["scope"])
         self.assertNotIn("private", json.dumps(failed))
         self.assertNotIn("result_ref", failed)
+
+    def test_unregistered_shapes_keep_complete_units_and_source_pagination(self):
+        rows = [{"id": i, "note": "中" * 110} for i in range(32)]
+        paragraphs = ["工艺" * 100 + "\n\n" for _ in range(18)]
+        for tool, data in (
+            ("events_new", rows), ("sop_new", "".join(paragraphs)),
+            ("nested_new", {"has_more": True, "reported_total": 150,
+                            "alerts": rows, "passes": rows[::-1]}),
+        ):
+            with self.subTest(tool=tool):
+                view = self.access.render(tool, data, call_id=tool, source_ref=tool)
+                notice, info = view["result_access"], view["preview"]
+                self.assertEqual(notice["status"], "saved")
+                self.assertLessEqual(len(json.dumps(view, ensure_ascii=False, separators=(",", ":")).encode()), 8192)
+                if isinstance(data, dict):
+                    self.assertTrue(view["data"]["has_more"])
+                    self.assertIn("还有下一页", view["source_limit"])
+                    self.assertEqual(view["data"]["reported_total"], 150)
+                    for key in ("alerts", "passes"):
+                        n = info["collections"][key]["shown"]
+                        self.assertGreater(n, 0)
+                        self.assertLess(n, 32)
+                        self.assertEqual(view["data"][key], data[key][:n])
+                else:
+                    n = info["shown_units"]
+                    self.assertGreater(n, 0)
+                    self.assertEqual(view["data"], rows[:n] if isinstance(data, list) else "".join(paragraphs[:n]))
+                units = []
+                fragment = ""
+                cursor = None
+                while True:
+                    page = self.store.read(**self.scope, result_ref=notice["result_ref"], cursor=cursor,
+                                           limit=20, max_bytes=4096, permit=lambda: True)
+                    if page["format"] == "units":
+                        self.assertFalse(fragment)
+                        units.extend(page["units"])
+                    else:
+                        self.assertEqual(page["start_char"], len(fragment))
+                        fragment += page["text"]
+                        if page["end_char"] == page["total_chars"]:
+                            units.append(json.loads(fragment))
+                            fragment = ""
+                    cursor = page["next_cursor"]
+                    if not cursor:
+                        break
+                restored = ({e["key"]: e["value"] for e in units} if isinstance(data, dict)
+                            else "".join(units) if isinstance(data, str) else units)
+                self.assertFalse(fragment)
+                self.assertEqual(restored, data)
+
+    def test_small_source_page_only_emits_its_source_limit(self):
+        view = self.render(data={"rows": [], "page": {"has_more": True}})
+        self.assertNotIn("result_access", view)
+        self.assertIn("还有下一页", view["source_limit"])
+        self.assertEqual([notice["status"] for notice in self.access.notices], ["source_limited"])
+
+    def test_unsupported_result_cannot_claim_a_complete_scalar_or_readable_reference(self):
+        view = self.render(data={"bad": float("nan")})
+        self.assertEqual(view["preview_format"], "unavailable")
+        self.assertIsNone(view["data"])
+        self.assertNotIn("result_ref", view["result_access"])
+
+    def test_long_single_paragraph_labels_fragment_and_omitted_rows_are_not_split(self):
+        text = "测量记录" * 2000
+        first = self.render(data=text)
+        self.assertTrue(first["preview"]["partial_paragraph"])
+        self.assertEqual(first["preview"]["shown_units"], 0)
+        self.assertTrue(first["data"] and text.startswith(first["data"]))
+        view = self.access.render("rows", [{"body": text}], call_id="other", source_ref="other")
+        self.assertEqual(view["data"], [])
+        self.assertEqual(view["preview"]["returned_units"], 1)
+        fragment = view["preview"]["partial_record"]["fragment"]
+        self.assertEqual(fragment["field"], "body")
+        self.assertTrue(fragment["text"] and text.startswith(fragment["text"]))
+
+    def test_optional_tool_hints_preserve_source_order_and_detail_reference(self):
+        from app.agent_runtime.tools.tool_registry import ToolRegistry
+        from tests.test_agent_assembly import AgentAssemblyTests
+
+        binding = AgentAssemblyTests().binding()
+        registry = ToolRegistry()
+        definition = replace(binding.definition, name="new_tool", preview_fields=("detail_ref",),
+                             preview_order="来源按发生时间排序")
+        registry.register_native(replace(binding, definition=definition))
+        access = ResultAccessRun()
+        access.bind(guard(), registry)
+        row = {f"field_{n}": "a" * 110 for n in range(160)}
+        row["detail_ref"] = "fixed-version-5"
+        view = access.render("new_tool", [row], call_id="fields", source_ref="T")
+        self.assertEqual(view["preview"]["partial_record"]["fields"]["detail_ref"], "fixed-version-5")
+        self.assertEqual(view["preview"]["order"], "来源按发生时间排序")
+        self.assertNotIn("result_ref", view["result_access"])
+
+    def test_ready_budgets_five_individually_small_sources_before_offering_reader(self):
+        from app.agent_runtime import service
+        from app.agent_runtime.synthesis.ready import ready_synthesis_messages
+
+        sources = {
+            f"S{i}": [{"source": i, "row": n, "text": "测量" * 20} for n in range(40)]
+            for i in range(5)
+        }
+        observations = [
+            SimpleNamespace(source_ref=ref, tool="events_" + ref, result=rows,
+                            status="success", error=None, arguments={"equipment": ref})
+            for ref, rows in sources.items()
+        ]
+        observations.append(SimpleNamespace(source_ref="denied", tool="restricted",
+                                            status="blocked", result=None, error="权限不足"))
+        validation = SimpleNamespace(coverage={}, risks=[], conflicts=[])
+        plan = self.access.guard.plan
+        captured = []
+
+        class Model:
+            async def stream(self, payload, *_):
+                captured.append(payload)
+                return {"tool_calls": []}, {}, "id"
+
+        with self.access.activate():
+            self.access.begin_synthesis(60)
+            messages = ready_synthesis_messages(
+                "按来源核对报警", plan, validation, None, observations,
+                deps=SimpleNamespace(stage_memory_messages=lambda *_: [],
+                                     synthesizer_system_message=lambda _: "来源与限制"),
+            )
+            self.assertFalse(self.access.notices)
+            asyncio.run(request_ready_synthesis(
+                Model(), SimpleNamespace(model="fake", provider="other"),
+                SimpleNamespace(model_retry_base_seconds=0), messages, "r", False, 0,
+                deps=service._ready_synthesis_dependencies(),
+            ))
+        wire = captured[0]
+        self.assertIn("read_tool_result", [tool["function"]["name"] for tool in wire["tools"]])
+        self.assertLessEqual(sum(len(m["content"].encode()) for m in wire["messages"][-2:]), 24576)
+        entries = json.loads(wire["messages"][-1]["content"])["evidence"]
+        self.assertEqual([e["source_ref"] for e in entries], [*sources, "denied"])
+        self.assertEqual((entries[-1]["status"], entries[-1]["error"]), ("blocked", "权限不足"))
+        self.assertNotIn("result_access", entries[-1])
+        for entry in entries[:-1]:
+            ref = entry["source_ref"]
+            notice = entry["result_access"]
+            self.assertEqual(notice["scope"], {"equipment": ref})
+            n = entry["preview"]["shown_units"]
+            self.assertGreater(n, 0)
+            self.assertLess(n, len(sources[ref]))
+            self.assertEqual(entry["result"], sources[ref][:n])
+            page = self.store.read(**self.scope, result_ref=notice["result_ref"], limit=50,
+                                   max_bytes=8192, permit=lambda: True)
+            self.assertEqual(page["units"], sources[ref])
+        self.assertEqual(len(self.access.notices), len(sources))
+
+    def test_aggregate_disabled_and_failed_storage_keep_distinct_notices_on_retry(self):
+        for enabled in (False, True):
+            access = self.run_access(enabled=enabled)
+            messages = []
+            for i in range(5):
+                key = str(i)
+                view = access.render("new_tool", [{"n": n, "v": "x" * 180} for n in range(32)],
+                                     call_id=key, source_ref="T"+key)
+                self.assertNotIn("result_access", view)
+                messages.append({"role": "tool", "tool_call_id": key, "_fab_view_id": key,
+                                 "content": json.dumps(view)})
+            with patch.object(self.store, "save", side_effect=OSError("private")) as save:
+                first, _ = access.prepare_request({"messages": messages}, None)
+                second, _ = access.prepare_request({"messages": messages}, None)
+            self.assertEqual(first, second)
+            self.assertEqual(len(access.notices), 5)
+            self.assertEqual(save.call_count, 5 if enabled else 0)
+            for item in first["messages"]:
+                view = json.loads(item["content"])
+                self.assertEqual(view["result_access"]["status"], "unavailable" if enabled else "truncated")
+                self.assertNotIn("result_ref", view["result_access"])
+                self.assertNotIn("_fab_view_id", item)
+
+    def test_fixed_information_overflow_does_not_send_or_drop_sources(self):
+        self.access.render("events", [{"row": 1}], call_id="events", source_ref="T")
+        messages = [
+            {"role": "system", "_fab_tool_result": True, "content": "x" * 24576},
+            {"role": "tool", "_fab_view_id": "events", "content": "", "tool_call_id": "events"},
+        ]
+        class Model:
+            async def stream(self, *args):
+                raise AssertionError("unbounded request reached model")
+
+        with self.access.activate(), self.assertRaises(ResultRequestLimit):
+            asyncio.run(stream_result_model(Model(), {"messages": messages}, None))
 
     def test_final_transport_bounds_include_template_and_read_parts(self):
         huge = {"messages": [{"role": "tool", "content": "中" * 3000}]}
@@ -178,6 +366,16 @@ class ResultAccessRuntimeTests(unittest.TestCase):
             self.access.prepare_request({"messages": [], "max_tokens": 1}, None)
         with self.assertRaises(ResultRequestLimit):
             self.access.prepare_request({"messages": []}, None)
+
+    def test_repeated_business_source_keeps_distinct_call_snapshots(self):
+        views = [self.access.render("events", [{"n": n, "i": i, "v": "x"*220} for i in range(50)],
+                                   call_id=f"call-{n}", source_ref="TOOL:shared", scope={"batch": n})
+                 for n in range(2)]
+        a, b = [v["result_access"]["result_ref"] for v in views]
+        self.assertNotEqual(a, b)
+        for n, ref in enumerate([a, b]):
+            page = self.store.read(**self.scope, result_ref=ref, permit=lambda: True)
+            self.assertEqual((page["scope"], page["units"][0]["n"]), ({"batch": n}, n))
 
     def test_rejected_read_arguments_consume_the_shared_attempt_budget(self):
         self.access.begin_synthesis(60)
@@ -322,6 +520,7 @@ class ResultAccessHostTests(unittest.TestCase):
 
     def test_loop_read_uses_existing_snapshot_without_new_business_trace(self):
         from app.agent_runtime import service
+        from app.planning_runtime.service import create_requirements_plan
 
         requests = []
         events = []
@@ -398,15 +597,14 @@ class ResultAccessHostTests(unittest.TestCase):
             patch.object(service, "get_settings", return_value=settings),
             patch.object(service, "_stream_completion", new=stream),
             patch.dict(service.TOOL_HANDLERS, {"get_process_capability": source}),
-            patch.dict(
-                "app.planning_runtime.named_playbooks.NAMED_DOMAIN_PLAYBOOKS",
-                {},
-                clear=True,
+            patch(
+                "app.bootstrap.default_coordinator_assembly.create_duty_plan",
+                side_effect=lambda q, route: create_requirements_plan(q, route, requirements=None),
             ),
         ):
             result = asyncio.run(
                 service._run_agent_impl(
-                    "分析 CMP 划伤缺陷 Pareto",
+                    "分析 2026-11-01 到 2026-11-15 CMP 划伤缺陷 Pareto",
                     [],
                     "loop-result-read",
                     lambda event: events.append(event),
@@ -817,6 +1015,29 @@ class ResultAccessTypedTests(unittest.TestCase):
         response = asyncio.run(run.model_stage(call_id="synthesis", messages=()))
         self.assertEqual(response.value.content, "unused")
         run.close()
+
+
+    def test_typed_model_receives_compacted_views_for_the_whole_request(self):
+        from app.agent_runtime.execution.runtime_contracts import ModelMessage
+        from tests import test_agent_assembly as fixture
+
+        app, _ = fixture.AgentAssemblyTests().assemble(calls=10)
+        run = app.new_run(fixture._context())
+        messages = []
+        for n in range(5):
+            key = f"unknown-{n}"
+            run.result_access.render(key, [{"n": n, "index": i, "v": "a"*180} for i in range(32)],
+                                     call_id=key, source_ref=key)
+            messages.append(ModelMessage("tool", "caller supplied data", tool_call_id=key))
+        asyncio.run(run.model_stage(call_id="model", messages=tuple(messages)))
+        tool_messages = [m for m in app.model.request.messages if m.role == "tool"]
+        self.assertLessEqual(sum(len(m.content.encode()) for m in tool_messages), 24576)
+        self.assertEqual([m.tool_call_id for m in tool_messages], [m.tool_call_id for m in messages])
+        for n, message in enumerate(tool_messages):
+            view = json.loads(message.content)
+            self.assertEqual(view["data"][0]["n"], n)
+            self.assertEqual(view["preview"]["returned_units"], 32)
+            self.assertEqual(view["result_access"]["status"], "unavailable")
 
 
 if __name__ == "__main__":

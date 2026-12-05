@@ -84,10 +84,6 @@ async def prepare_round_request(
             if synthesis_only and answer_contract.status == "required"
             else loop_tools
         )
-        if access is not None and access.can_read() and any(item.get("status") == "saved" for item in access.notices):
-            request_payload["tools"] = [*request_payload["tools"], access.tool_view()]
-            if messages and not any(item.get("_fab_read_instruction") for item in messages):
-                messages.append({"role":"system","content":"业务工具已停止。允许在剩余额度内单独调用 read_tool_result 读取已保存快照，或单独最终提交；不得重新查询业务来源。","_fab_read_instruction":True})
         if not (connection.provider == "deepseek" and thinking):
             request_payload["tool_choice"] = (
                 "none"
@@ -97,3 +93,14 @@ async def prepare_round_request(
         if answer_contract.status == "required":
             request_payload["max_tokens"] = LOOP_SYNTHESIS_MAX_TOKENS
     return request_payload
+
+
+def request_with_result_reader(payload, session):
+    access = current_result_access()
+    if access is None or "tools" not in payload or not access.can_read():
+        return payload
+    messages = access.fit_messages(payload, session)
+    if not any(item["status"] == "saved" for item in access.notices):
+        return payload
+    messages.append({"role": "system", "content": "允许单独调用 read_tool_result 按页复核已有快照，或最终提交。"})
+    return {**payload, "messages": messages, "tools": [*payload["tools"], access.tool_view()]}

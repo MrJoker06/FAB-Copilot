@@ -49,7 +49,7 @@ async def execute_ready_synthesis(
         for index,item in enumerate(state.evidence_observations):
             if item.status == "success":
                 access.render(item.tool,item.result,call_id=item.source_ref or f"ready-{index}",
-                    source_ref=item.source_ref or f"TOOL:{index}",scope=item.arguments)
+                    source_ref=item.source_ref or f"TOOL:{index}",scope=item.arguments,reuse_source=True)
         await access.flush(state.progress)
     truncation = truncation_details(state.evidence_observations)
     if truncation:

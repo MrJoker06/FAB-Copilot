@@ -12,7 +12,7 @@ from typing import Any, Awaitable, Callable
 
 from ...core.tool_result_projection import truncation_prompt_note
 from ...evidence.answer_synthesizer import AnswerSynthesisReport, SynthesizedAnswer
-from ..result_access_run import current_result_access, result_prompt_payload, stream_result_model, ResultRequestLimit
+from ..result_access_run import current_result_access, ResultAccessRun, stream_result_model, ResultRequestLimit
 
 
 READY_SYNTHESIS_MAX_TOKENS = 8192
@@ -213,12 +213,16 @@ def ready_synthesis_messages(
     plan_metadata: dict | None = None,
 ) -> list[dict[str, str]]:
     evidence: list[dict[str, Any]] = []
+    access = current_result_access() or ResultAccessRun()
+    refs = []
     for index, item in enumerate(observations):
         result = item.result if item.status == "success" else None
         meta: dict[str, Any] | None = None
+        ref = item.source_ref or f"TOOL:{index}"
+        refs.append(ref if item.status == "success" else None)
         if item.status == "success":
-            view = result_prompt_payload(item.tool, result, call_id=item.source_ref or f"ready-{index}",
-                source_ref=item.source_ref or f"TOOL:{index}", scope=getattr(item, "arguments", {}))
+            view = access.render(item.tool, result, call_id=item.source_ref or f"ready-{index}",
+                source_ref=ref, scope=getattr(item, "arguments", {}), reuse_source=True)
             result, meta = view["data"], view.get("truncation")
         entry: dict[str, Any] = {
             "source_ref": item.source_ref,
@@ -232,7 +236,7 @@ def ready_synthesis_messages(
                 meta, note=truncation_prompt_note(item.tool, meta)
             )
         if item.status == "success":
-            for field in ("result_access", "preview", "preview_format"):
+            for field in ("result_access", "preview", "preview_format", "source_limit"):
                 if field in view:
                     entry[field] = view[field]
         evidence.append(entry)
@@ -258,7 +262,7 @@ def ready_synthesis_messages(
         },
         "evidence": evidence,
     }
-    return deps.stage_memory_messages("ready_synthesis", None) + [
+    messages = deps.stage_memory_messages("ready_synthesis", None) + [
         {
             "role": "system",
             "content": ("你是 Fab Copilot 的最终综合器。业务工具已由服务端确定性执行；依据下面已验证证据最终单独调用 submit_analysis。"
@@ -268,11 +272,13 @@ def ready_synthesis_messages(
         {
             "role": "user",
             "_fab_tool_result":True,
+            "_fab_evidence_refs": refs,
             "content": json.dumps(
                 task, ensure_ascii=False, separators=(",", ":"), default=str
             ),
         },
     ]
+    return messages if current_result_access() is not None else access.fit_messages({"messages": messages})
 
 
 def ready_synthesis_fallback(
@@ -459,6 +465,8 @@ async def request_ready_synthesis(
     thinking_effort="off", thinking_dialect="",
 ):
     access = current_result_access()
+    if access is not None:
+        messages = access.fit_messages({"messages": messages}, session)
     if access is None or not any(item.get("status") == "saved" for item in access.notices):
         return await _request_ready_once(session, connection, settings, messages, run_id, thinking, retry_budget,
             deps=deps, thinking_effort=thinking_effort, thinking_dialect=thinking_dialect)

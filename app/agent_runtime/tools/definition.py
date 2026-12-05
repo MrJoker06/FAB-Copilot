@@ -54,6 +54,9 @@ class ToolDefinition(Generic[InputT]):
     # JSON Schema of the handler's ``data``; projections expose it, while
     # ``output_validator`` remains the enforcing check.
     output_schema: Mapping[str, object] | None = field(default=None, hash=False)
+    # Presentation hints only. The handler owns source ordering and detail references.
+    preview_fields: tuple[str, ...] = ()
+    preview_order: str = "来源顺序"
 
     def __post_init__(self) -> None:
         if not all(
@@ -65,6 +68,10 @@ class ToolDefinition(Generic[InputT]):
             not isinstance(self.title, str) or not self.title.strip()
         ):
             raise ValueError("tool definition title must be a non-empty string")
+        if not isinstance(self.preview_fields, tuple) or not all(
+            isinstance(key, str) and key.strip() for key in self.preview_fields
+        ) or not isinstance(self.preview_order, str) or not self.preview_order.strip():
+            raise TypeError("preview fields and source order must be non-empty names")
         if self.output_schema is not None and (
             not isinstance(self.output_schema, Mapping)
             or not isinstance(self.output_schema.get("type"), str)

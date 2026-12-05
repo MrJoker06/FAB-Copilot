@@ -26,6 +26,7 @@ test('E2E-RESULT-002 restored saved reference reads real pages without a source 
   await expect(page.locator('html')).toHaveAttribute('data-app-ready','true');
   const saved = page.getByRole('button',{name:'查看已保存结果'});
   await expect(saved).toBeVisible();
+  await expect(page.locator('[data-result-state="saved"]')).toContainText('8/30 条记录');
   const first = page.waitForRequest(request => request.url().endsWith('/api/chat/stream') && request.method()==='POST');
   await saved.click();
   const selected = (await first).postDataJSON();

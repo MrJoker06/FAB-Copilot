@@ -313,7 +313,8 @@ def prepare_browser_test_result_fixture(agent_path: Path, result_path: Path) -> 
                   "scope":{"equipment_id":"CVD-01"}},
         content=[{"record":index,"value":"synthetic " * 80} for index in range(30)], permit=lambda:True)
     notice = {"status":"saved","result_ref":reference,"queried_at":timestamp,
-              "message":"结果较大，当前展示预览；已保存，可按需读取。"}
+              "message":"结果较大，当前展示预览；已保存，可按需读取。",
+              "coverage":"模型预览含 8/30 条记录。"}
     with closing(sqlite3.connect(agent_path)) as connection:
         connection.execute("INSERT OR REPLACE INTO chat_sessions(session_id,tenant_id,owner_user_id,title,created_at,updated_at) VALUES (?,?,?,?,?,?)",
             ("mod029-result-session","mod029-fixture","mod029-owner","MOD-029 合成结果",timestamp,timestamp))

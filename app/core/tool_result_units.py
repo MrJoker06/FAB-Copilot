@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from itertools import chain, islice
 
 
 def canonical_json(value: object) -> str:
@@ -38,6 +39,115 @@ def result_units(value: object) -> tuple[str, list]:
     if type(value) is dict:
         return "entries", [{"key": key, "value": item} for key, item in value.items()]
     return "scalar", [value]
+
+
+def _prefix_length(count, fits):
+    """Largest fitting prefix. Avoid serializing half a large result on each probe."""
+    low, high = 0, 1
+    while high <= count and fits(high):
+        low, high = high, high * 2
+    high = min(count, high - 1)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if fits(middle):
+            low = middle
+        else:
+            high = middle - 1
+    return low
+
+
+def result_preview(value, fits, *, total_rows=None, order="来源顺序", priority_fields=()):
+    """Fit a structured preview into its caller's actual serialized envelope."""
+    kind, units = ("entries", value) if isinstance(value, dict) else result_units(value)
+    total = len(units) if total_rows is None else total_rows
+
+    def meta(shown):
+        return {"unit_kind": kind, "returned_units": total, "shown_units": shown}
+
+    def field_keys(mapping):
+        # Bound preview work on very wide objects. The snapshot retains every key.
+        return dict.fromkeys(chain(priority_fields, ("source", "scope", "page", "pagination", "has_more"),
+                                   islice(mapping, 128)))
+
+    if kind in {"records", "paragraphs"}:
+        def candidate(n):
+            data = units[:n] if kind == "records" else "".join(units[:n])
+            return data, {**meta(n), "order": order}
+
+        count = _prefix_length(len(units), lambda n: fits(*candidate(n)))
+        data, info = candidate(count)
+        if kind == "paragraphs" and not count and units:
+            info["partial_paragraph"] = True
+            length = _prefix_length(len(units[0]), lambda n: fits(units[0][:n], info))
+            return units[0][:length], info
+        if kind == "records" and not count and units and isinstance(units[0], dict):
+            row = units[0]
+            sample = {}
+            info["partial_record"] = {"index": 0, "fields": sample}
+            long_text_key = None
+            for key in field_keys(row):
+                if key in row:
+                    sample[key] = row[key]
+                    if not fits(data, info):
+                        del sample[key]
+                        if long_text_key is None and isinstance(row[key], str):
+                            long_text_key = key
+            if long_text_key is not None:
+                text = row[long_text_key]
+                fragment = {"field": long_text_key, "total_chars": len(text), "text": ""}
+                info["partial_record"]["fragment"] = fragment
+
+                def fragment_fits(n):
+                    fragment["text"] = text[:n]
+                    return fits(data, info)
+
+                n = _prefix_length(len(text), fragment_fits)
+                if n:
+                    fragment["text"] = text[:n]
+                else:
+                    del info["partial_record"]["fragment"]
+        return data, info
+
+    if kind != "entries":
+        return (value, meta(1)) if fits(value, meta(1)) else (None, meta(0))
+
+    # Declare the shape of detail collections before spending space on samples.
+    # Full scalar fields retain e.g. source pagination flags and business references.
+    data, collections = {}, {}
+    info = {**meta(0), "collections": collections}
+    for key in field_keys(value):
+        if key not in value:
+            continue
+        item = value[key]
+        if isinstance(item, (dict, list)):
+            collections[key] = {"returned": len(item), "shown": 0}
+            data[key] = {} if isinstance(item, dict) else []
+        else:
+            data[key] = item
+        info["shown_units"] = len(data)
+        if not fits(data, info):
+            del data[key]
+            collections.pop(key, None)
+            info["shown_units"] = len(data)
+
+    # Divide the free space among represented collections, then fill in source order.
+    # Count complete entries only, including for a mapping nested inside the result.
+    for index, (key, counts) in enumerate(collections.items()):
+        item = value[key]
+        entries = list(item.items()) if isinstance(item, dict) else item
+        count_left = len(collections) - index
+
+        def sample(n):
+            return dict(entries[:n]) if isinstance(item, dict) else entries[:n]
+
+        def sample_fits(n):
+            data[key], counts["shown"] = sample(n), n
+            reserve = (count_left - 1) * len(canonical_json(data[key]).encode("utf-8"))
+            return fits(data, info, reserve)
+
+        length = _prefix_length(len(entries), sample_fits)
+        data[key], counts["shown"] = sample(length), length
+    return data, info
 
 
 def result_page(

@@ -55,7 +55,7 @@ def _source_payload(result: ToolResult[object]) -> tuple[dict[str, Any], ...]:
     return tuple(payload)
 
 
-def _trusted_arguments(
+def result_scope_arguments(
     submitted: dict[str, Any], result: ToolResult[object]
 ) -> dict[str, Any]:
     """Replace standard filters with source scope without inventing a single value."""
@@ -120,7 +120,7 @@ def project_tool_result(
     error = None if succeeded else result.error.public_message
     observation = {
         "tool": result.tool_name,
-        "arguments": _trusted_arguments(submitted, result) if succeeded else {},
+        "arguments": result_scope_arguments(submitted, result) if succeeded else {},
         "status": observation_status,
         "result": result.data if succeeded else None,
         "error": error,
