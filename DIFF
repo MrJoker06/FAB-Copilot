@@ -1,21 +1,19 @@
 依赖变更
 ========
-比较范围 B002（2148281） → P1 工号登录源码提交 ea5e043，包含此前的 Tool 大结果卸载。
+B002（2148281）至 P2 个人管理员与跨部门支援源码提交 935dc7e，累计包含 P1 工号登录与 Tool 大结果卸载。
 
-- Python、Node/npm、包清单与锁文件均无变更。原生 Windows 和 Linux/WSL 沿用原环境，离线安装无需新增组件。
-- 本次使用 Python 自带的 SQLite 验证人员查询。正式 Oracle 驱动和公司认证接口待 P5 确认。
-- 配置模板新增 FAB_EMPLOYEE_LOGIN_MODE，默认 off。local_mock 仅在本机试用，模拟密码由启动进程提供。
-- 应用启动时在运行库增加 employee_login_sessions 表及过期时间索引。手工更新时保留现场数据库和模型配置。
+- Python、Node/npm、包清单、锁文件及运行环境要求均无变更。Windows 和 Linux/WSL 沿用原环境，无新增离线安装组件。
+- 新增可选配置 FAB_EMPLOYEE_LOGIN_MODE（默认 off）和 FAB_INITIAL_SUPER_ADMIN_ID_NO（默认空）。local_mock 使用进程提供的测试密码，仅限本机。正式公司认证与 Oracle 驱动待 P5。
+- 应用运行 SQLite 增加登录、个人管理员、支援及审计表。在个人管理员模式下，能力库和共享资料库按变更写入资源审计，报表目录在同次保存时写入 access_audit。安装和回退需保留现场数据与凭据，见手册。
 
 版本与范围
 ==========
-累计比较基线编号：B002（维护者于 2026-12-05 确认为内网实际安装版本）
+内网基线编号 B002，维护者于 2026-12-05 确认已安装。
 内网基线提交：2148281fc7134cfbab5a5cabd39ccfa42fcf2a2f
 开发分支：feat/pe-ee-duty-workspace
-目标源码提交：ea5e043be4d7c22ef830ba58483eea0a69cd3326
-累计交付 31 个文件，新增 7 个、修改 24 个，删除和重命名均为零。包含运行源码、前端、配置模板和 README。
-手动更新手册及本地 P1 验收说明随交接提供，测试、评估台账及开发计划在开发分支维护。
-内网基线继续使用 B002。现场安装状态、安装步骤和回退见 docs/manual-update-guide.md。
+目标源码提交：935dc7e65308cfd3f06fcf298ac0aff3c81b2cfb
+累计交付 43 个文件，新增 10 个、修改 33 个，删除和重命名均为零。覆盖应用源码、前端、配置模板和 README。
+内网实际安装版本继续使用 B002。开发验收报告、配置及现场回退步骤见 docs/manual-update-guide.md。
 
 文件清单
 ========
@@ -30,45 +28,61 @@ M  app/agent_runtime/result_access_run.py
 M  app/agent_runtime/stages/ready.py
 M  app/agent_runtime/synthesis/ready.py
 M  app/agent_runtime/tools/definition.py
+M  app/api/capability_directory.py
 M  app/api/dependencies.py
 A  app/api/employee_login.py
+A  app/api/employee_permissions.py
 M  app/api/errors.py
+M  app/api/report_directory.py
+M  app/api/routers/shared_documents.py
 M  app/api/routers/system.py
+M  app/bootstrap/capability_catalog.py
 A  app/core/employee_directory.py
 M  app/core/identity.py
 M  app/core/settings.py
 M  app/core/tool_result_units.py
 A  app/demo_data/employee_directory.py
+M  app/knowledge/shared_documents.py
 M  app/main.py
 M  app/persistence/department_schemas.py
+A  app/persistence/employee_access.py
 A  app/persistence/employee_sessions.py
 A  app/persistence/personnel_directory.py
 M  app/telemetry/http.py
+M  frontend/static/admin.css
+M  frontend/static/admin.html
+M  frontend/static/admin.js
 M  frontend/static/app/chat/presenter.js
 M  frontend/static/app/core/api.js
+M  frontend/static/capabilities.js
 A  frontend/static/employee-login.js
+A  frontend/static/employee-permissions.js
 M  frontend/static/index.html
 A  frontend/static/login.html
 M  frontend/static/styles.css
 
 累计逐行差异
 ============
-以下是 Git 对 B002 和目标源码提交的直接比较，采用零行上下文。
+下方为两端 Git 树直接比较的零行上下文补丁。
 
 diff --git a/.env.example b/.env.example
-index 9c63f39e616ec8046487f7462ee59ba558d93a18..b0db9a17ea4adcb733b265354c099444aa8219b3 100644
+index 9c63f39e616ec8046487f7462ee59ba558d93a18..174514c20998fe1efa350634e1d502ac96c6c444 100644
 --- a/.env.example
 +++ b/.env.example
-@@ -35,0 +36,3 @@ FAB_REQUIRE_VERIFIED_IDENTITY=false
+@@ -35,0 +36,5 @@ FAB_REQUIRE_VERIFIED_IDENTITY=false
 +# Explicit local employee login. Set FAB_MOCK_EMPLOYEE_PASSWORD in the process
 +# environment for local_mock; use only a disposable test value on loopback.
 +FAB_EMPLOYEE_LOGIN_MODE=off
++# Optional one-time bootstrap after this ID_NO passes employee sign-in.
++FAB_INITIAL_SUPER_ADMIN_ID_NO=
 diff --git a/README.md b/README.md
-index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..b774802dfbead8f810d6d079ad3e2bea03b6313b 100644
+index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..66fcb9885d286208cdec184fbffed098aec51060 100644
 --- a/README.md
 +++ b/README.md
-@@ -82,0 +83,2 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据
-+在独立本机实例验证员工登录时，设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时测试密码 `FAB_MOCK_EMPLOYEE_PASSWORD`，启动后访问 `/login`。例如用 `MOCK006` 登录应显示主部门 ET。默认模式为 `off`。双平台命令、样例和适用范围见[P1 登录验证](docs/reports/duty-employee-login-p1.md)。
+@@ -82,0 +83,4 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据
++在独立本机实例验证员工登录时，设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时测试密码 `FAB_MOCK_EMPLOYEE_PASSWORD`，启动后访问 `/login`。例如用 `MOCK006` 登录应显示主部门 ET。默认模式为 `off`。双平台启动命令见[P1 登录验证](docs/reports/duty-employee-login-p1.md)。
++
++试用个人管理员时，可在该实例首次登录前设置 `FAB_INITIAL_SUPER_ADMIN_ID_NO=MOCK001`。该工号验证成功后成为首位超级管理员，打开「我的权限 → 进入管理后台 → 人员与权限」即可按工号任免管理员、分配管辖部门和设置业务支援。工程师在「我的权限」查看有效期与撤销记录。[P2 操作及验收](docs/reports/duty-employee-permissions-p2.md)
 +
 diff --git a/app/agent_runtime/execution/loop_dispatch.py b/app/agent_runtime/execution/loop_dispatch.py
 index 81c1c1770453020eda3da5d65be53a3fcaa19ebd..97d57492acc55e1856cea1679139d45058b3f78b 100644
@@ -544,26 +558,43 @@ index 3facbb5b86379fca6af2d84b58a3bfd8dc18daab..af33da22e4c505bdc1932a02c26313a5
 +            isinstance(key, str) and key.strip() for key in self.preview_fields
 +        ) or not isinstance(self.preview_order, str) or not self.preview_order.strip():
 +            raise TypeError("preview fields and source order must be non-empty names")
+diff --git a/app/api/capability_directory.py b/app/api/capability_directory.py
+index e108ea8e32193c53e82f472bc94f0bb8e55419fb..642aa6c0fbfd42add47d2d38dea2ed255ed8259e 100644
+--- a/app/api/capability_directory.py
++++ b/app/api/capability_directory.py
+@@ -11,0 +12 @@ from .routers.runtime import RouterBundle
++from .employee_permissions import resource_admin
+@@ -29 +30 @@ def create_router(current_admin):
+-        return {"items": catalog.directory(current_principal(), admin=True)}
++        return {"items": catalog.directory(current_principal(), admin=True, manager=resource_admin())}
+@@ -43 +44 @@ def create_router(current_admin):
+-        catalog.save(kind, name, body.model_dump())
++        catalog.save(kind, name, body.model_dump(), manager=resource_admin())
 diff --git a/app/api/dependencies.py b/app/api/dependencies.py
-index bc661bf90924b3ec80515c1e1a37b5d2452d93e0..f8119bc61dfd0328f4e2ca88acee20717e4b8fe3 100644
+index bc661bf90924b3ec80515c1e1a37b5d2452d93e0..caddaa13b0194cb4d47c81f00d9101589efdfe3e 100644
 --- a/app/api/dependencies.py
 +++ b/app/api/dependencies.py
-@@ -28 +28,4 @@ def current_admin(authorization: Annotated[str | None, Header()] = None, *, deps
+@@ -28 +28,8 @@ def current_admin(authorization: Annotated[str | None, Header()] = None, *, deps
 -    configured_token = deps.get_settings().admin_api_token
 +    settings = deps.get_settings()
 +    if getattr(settings, "employee_login_mode", "off") != "off":
-+        raise deps.http_problem(403, "ADMIN_ACCESS_DENIED", "当前工号没有平台管理权限")
++        principal = deps.current_principal()
++        management = getattr(principal, "management", None)
++        if management is None or management.role not in {"admin", "super_admin"}:
++            raise deps.http_problem(403, "ADMIN_ACCESS_DENIED", "当前工号没有平台管理权限")
++        return principal.user_id
 +    configured_token = settings.admin_api_token
 diff --git a/app/api/employee_login.py b/app/api/employee_login.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..244029863e0ab7f308cfaa2357bfe4719247a359
+index 0000000000000000000000000000000000000000..609d162c10d2931e1e33774b60ba85d8eb833515
 --- /dev/null
 +++ b/app/api/employee_login.py
-@@ -0,0 +1,204 @@
-+"""Employee sign-in and the HTTP boundary for the explicitly local P1 mode."""
+@@ -0,0 +1,218 @@
++"""Employee sign-in and the HTTP boundary for the explicitly local employee mode."""
 +
 +from __future__ import annotations
 +
++from dataclasses import replace
 +from pathlib import Path
 +
 +from fastapi import APIRouter, HTTPException, Request
@@ -571,9 +602,10 @@ index 0000000000000000000000000000000000000000..244029863e0ab7f308cfaa2357bfe471
 +from pydantic import BaseModel, ConfigDict, Field, SecretStr
 +from starlette.concurrency import run_in_threadpool
 +
-+from ..core.employee_directory import LoginProblem
++from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem
 +from ..core.identity import Principal, current_principal, reset_principal, set_principal
 +from ..core.identity_contracts import IdentityClaims
++from ..persistence.employee_access import EmployeeAccess
 +from ..persistence.employee_sessions import SESSION_SECONDS, EmployeeSessions
 +from ..telemetry.audit import current_request_id
 +
@@ -605,6 +637,10 @@ index 0000000000000000000000000000000000000000..244029863e0ab7f308cfaa2357bfe471
 +        status_code=error.status,
 +        headers={"Cache-Control": "no-store"},
 +    )
++
++
++async def handle_access_problem(request: Request, error: LoginProblem):
++    return _problem(error)
 +
 +
 +def _check_request(request: Request, settings) -> None:
@@ -652,6 +688,9 @@ index 0000000000000000000000000000000000000000..244029863e0ab7f308cfaa2357bfe471
 +        settings.agent_database_path, settings.enterprise_default_tenant_id
 +    )
 +    request.state.employee_sessions = sessions
++    access = EmployeeAccess(sessions.path, sessions.tenant)
++    request.state.employee_access = access
++    request.state.initial_super_admin_id = settings.initial_super_admin_id
 +    if path in _PUBLIC:
 +        await app(scope, receive, send)
 +        return
@@ -661,7 +700,9 @@ index 0000000000000000000000000000000000000000..244029863e0ab7f308cfaa2357bfe471
 +            request.cookies.get(COOKIE, ""),
 +            request.state.employee_sources.department,
 +        )
-+        if path == "/admin" or path.startswith("/api/admin/"):
++        request.state.employee_id = employee_id
++        management, support = await run_in_threadpool(access.rights, employee_id)
++        if (path == "/admin" or path.startswith("/api/admin/")) and management.role == "engineer":
 +            raise LoginProblem(403, "ADMIN_ACCESS_DENIED", "当前工号没有平台管理权限")
 +    except LoginProblem as error:
 +        if error.code == "EMPLOYEE_LOGIN_REQUIRED" and path in {"/", "/admin"}:
@@ -672,14 +713,16 @@ index 0000000000000000000000000000000000000000..244029863e0ab7f308cfaa2357bfe471
 +            response = _problem(error)
 +        await response(scope, receive, send)
 +        return
-+    claims = IdentityClaims(
-+        sessions.tenant,
-+        employee_id,
-+        authentication_scheme="verified",
-+        modules=(department,),
++    modules = (department,)
++    if management.role == "super_admin":
++        modules += tuple(sorted(OPEN_DEPARTMENTS - {department}))
++    claims = IdentityClaims(sessions.tenant, employee_id, authentication_scheme="verified", modules=modules)
++    principal = replace(
++        Principal.from_claims(claims),
++        support_departments=support,
++        management=management,
 +    )
-+    request.state.employee_id = employee_id
-+    token = set_principal(Principal.from_claims(claims))
++    token = set_principal(principal)
 +    try:
 +        await app(scope, receive, send)
 +    finally:
@@ -719,6 +762,7 @@ index 0000000000000000000000000000000000000000..244029863e0ab7f308cfaa2357bfe471
 +            )
 +            checked_at = sessions.clock()
 +            department = sources.department(employee_id)
++            request.state.employee_access.bootstrap(employee_id, request.state.initial_super_admin_id)
 +            cookie = sessions.issue(
 +                employee_id, department, checked_at, request.cookies.get(COOKIE, "")
 +            )
@@ -764,6 +808,130 @@ index 0000000000000000000000000000000000000000..244029863e0ab7f308cfaa2357bfe471
 +        return response
 +
 +    return router
+diff --git a/app/api/employee_permissions.py b/app/api/employee_permissions.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..9fb899843657a7c5722bcd21de9c9e4bdac4ee1e
+--- /dev/null
++++ b/app/api/employee_permissions.py
+@@ -0,0 +1,118 @@
++"""Personal permission summaries and scoped employee administration."""
++
++from typing import Annotated, Literal
++
++from fastapi import APIRouter, Depends, HTTPException, Path, Request
++from fastapi.responses import JSONResponse
++from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
++
++from ..core.employee_directory import LoginProblem
++from ..core.identity import current_principal
++from ..core.identity_contracts import IDENTITY_PATTERN
++from ..persistence.employee_access import ResourceAdministration
++
++
++EmployeeID = Annotated[str, Path(pattern=IDENTITY_PATTERN.pattern, max_length=64)]
++
++
++def resource_admin():
++    user = current_principal()
++    if user.management is None:
++        return None  # The separate shared-token demo has already authenticated.
++    user.management.require(())
++    return ResourceAdministration(user.user_id, user.tenant_id, user.management)
++
++
++class RoleChange(BaseModel):
++    model_config = ConfigDict(extra="forbid")
++    role: Literal["engineer", "admin", "super_admin"]
++    departments: list[str] | None = Field(default=None, max_length=100)
++
++    @model_validator(mode="after")
++    def scoped_admin_only(self):
++        if self.role != "admin" and self.departments is not None:
++            raise ValueError("仅普通管理员可指定管辖部门")
++        return self
++
++
++class SupportPeriod(BaseModel):
++    model_config = ConfigDict(extra="forbid")
++    department: str = Field(min_length=1, max_length=64)
++    starts_at: AwareDatetime | None = None
++    ends_at: AwareDatetime | None = None
++
++
++def create_router(current_admin):
++    def personal_mode(request: Request):
++        if not hasattr(request.state, "employee_access"):
++            raise HTTPException(404)
++        return request.state.employee_access
++
++    router = APIRouter(dependencies=[Depends(personal_mode)])
++
++    @router.get("/api/auth/permissions")
++    def mine(request: Request):
++        user = current_principal()
++        return JSONResponse(
++            request.state.employee_access.profile(user.user_id, user.modules[0]),
++            headers={"Cache-Control": "no-store"},
++        )
++
++    @router.get("/api/admin/employees/{id_no}")
++    def lookup(
++        id_no: EmployeeID,
++        request: Request,
++        actor: Annotated[str, Depends(current_admin)],
++    ):
++        current_principal().management.require(())
++        department = request.state.employee_sources.department(id_no)
++        return JSONResponse(
++            request.state.employee_access.profile(id_no, department, manager=actor),
++            headers={"Cache-Control": "no-store"},
++        )
++
++    @router.put("/api/admin/employees/{id_no}/role")
++    def role(
++        id_no: EmployeeID,
++        body: RoleChange,
++        request: Request,
++        actor: Annotated[str, Depends(current_admin)],
++    ):
++        current_principal().management.require_super()
++        if body.role != "engineer":
++            request.state.employee_sources.department(id_no)
++        return request.state.employee_access.set_role(
++            actor, id_no, body.role, body.departments
++        )
++
++    @router.post("/api/admin/employees/{id_no}/support")
++    def grant(
++        id_no: EmployeeID,
++        body: SupportPeriod,
++        request: Request,
++        actor: Annotated[str, Depends(current_admin)],
++    ):
++        current_principal().management.require({body.department})
++        home = request.state.employee_sources.department(id_no)
++        if home == body.department:
++            raise LoginProblem(
++                422, "SUPPORT_IS_HOME", "主部门由人员来源提供，无需支援授权"
++            )
++        return request.state.employee_access.grant(
++            actor,
++            id_no,
++            body.department,
++            body.starts_at.timestamp() if body.starts_at else None,
++            body.ends_at.timestamp() if body.ends_at else None,
++        )
++
++    @router.delete("/api/admin/employees/{id_no}/support/{grant_id}")
++    def revoke(
++        id_no: EmployeeID,
++        grant_id: int,
++        request: Request,
++        actor: Annotated[str, Depends(current_admin)],
++    ):
++        return request.state.employee_access.revoke(actor, id_no, grant_id)
++
++    return router
 diff --git a/app/api/errors.py b/app/api/errors.py
 index 61477f8f9802a8902850efd15412a7fcdfe98225..f2879ee3d9bfd49bd14fad9db3b6559b445abd55 100644
 --- a/app/api/errors.py
@@ -780,8 +948,181 @@ index 61477f8f9802a8902850efd15412a7fcdfe98225..f2879ee3d9bfd49bd14fad9db3b6559b
 -        deps.emit("api_exception", request_id, status="error", error_type=type(exc).__name__, full_content={"error_message": str(exc), "traceback": traceback.format_exc()})
 +        content = None if request.url.path.startswith("/api/auth/") else {"error_message": str(exc), "traceback": traceback.format_exc()}
 +        deps.emit("api_exception", request_id, status="error", error_type=type(exc).__name__, full_content=content)
+diff --git a/app/api/report_directory.py b/app/api/report_directory.py
+index 4f5b9587f5f599145fc9672fac5e18710d36b4d8..d1570e7cf7b50d956d0f3b355d9cb83105a723ce 100644
+--- a/app/api/report_directory.py
++++ b/app/api/report_directory.py
+@@ -13 +13 @@ from fastapi import APIRouter, Depends, HTTPException
+-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
++from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+@@ -16,0 +17,2 @@ from ..core.settings import PROJECT_DIR
++from ..core.employee_directory import LoginProblem
++from .employee_permissions import resource_admin
+@@ -118 +120 @@ def directory_path() -> Path:
+-def read_directory() -> ReportDirectory:
++def _read_saved_directory():
+@@ -121 +123,5 @@ def read_directory() -> ReportDirectory:
+-        return ReportDirectory.model_validate_json(path.read_text(encoding="utf-8"))
++        payload = json.loads(path.read_text(encoding="utf-8"))
++        history = payload.pop("access_audit", []) if isinstance(payload, dict) else []
++        if not isinstance(history, list):
++            raise ValueError("Invalid report access history")
++        return ReportDirectory.model_validate(payload), history
+@@ -124 +130 @@ def read_directory() -> ReportDirectory:
+-    return ReportDirectory(reports=[ReportLink(**{key: item[key] for key in ("id", "title", "url", "description", "object", "updated_at") if key in item}, sort_order=index) for index, item in enumerate(items)])
++    return ReportDirectory(reports=[ReportLink(**{key: item[key] for key in ("id", "title", "url", "description", "object", "updated_at") if key in item}, sort_order=index) for index, item in enumerate(items)]), []
+@@ -127 +133,86 @@ def read_directory() -> ReportDirectory:
+-def save_directory(request: ReportDirectory) -> ReportDirectory:
++def read_directory() -> ReportDirectory:
++    directory, _ = _read_saved_directory()
++    return directory
++
++
++def _folder_paths(directory):
++    folders = {f.id: f for f in directory.folders}
++    paths = {None: ()}
++    for folder in directory.folders:
++        chain = []
++        current = folder
++        while current:
++            chain.append(current)
++            current = folders.get(current.parent_id)
++        paths[folder.id] = tuple(reversed(chain))
++    return paths
++
++
++def _folder_rules(chain):
++    rules = [f.access.model_dump() for f in chain if f.access is not None]
++    return rules or [None]
++
++
++def _managed_directory(directory, manager):
++    if manager is None or manager.scope.role == "super_admin":
++        return directory
++    paths = _folder_paths(directory)
++    manageable = {key for key, chain in paths.items() if all(manager.allows(rule) for rule in _folder_rules(chain))}
++    # Include ancestors needed to display and round-trip an editable folder.
++    ancestors = {f.id for key in manageable for f in paths[key]}
++    return directory.model_copy(update={
++        "folders": [f for f in directory.folders if f.id in ancestors],
++        "reports": [r for r in directory.reports if r.folder_id in manageable],
++    })
++
++
++def _merge_managed_directory(previous, proposed, manager):
++    view = _managed_directory(previous, manager)
++    merged = proposed.model_dump()
++    for field in ("folders", "reports"):
++        visible = {item.id for item in getattr(view, field)}
++        hidden = [item for item in getattr(previous, field) if item.id not in visible]
++        supplied = {item.id for item in getattr(proposed, field)}
++        if any(item.id in supplied for item in hidden):
++            raise LoginProblem(403, "ADMIN_SCOPE_DENIED", "目录包含管辖范围以外的项目，请刷新")
++        merged[field].extend(item.model_dump() for item in hidden)
++    try:
++        return ReportDirectory.model_validate(merged)
++    except ValidationError:
++        raise LoginProblem(409, "REPORT_DIRECTORY_CONFLICT", "变更与已保存的目录层级冲突，请刷新") from None
++
++
++def _authorize_changes(previous, proposed, manager):
++    def lineage(item, paths):
++        if item is None:
++            return ()
++        return paths[item.id if isinstance(item, ReportFolder) else item.folder_id]
++
++    def access_state(item, rules):
++        if item is None:
++            return None
++        return {"rules": rules, "enabled": getattr(item, "enabled", True)}
++
++    old_paths, new_paths = _folder_paths(previous), _folder_paths(proposed)
++    events = []
++    for field in ("folders", "reports"):
++        old = {i.id: i for i in getattr(previous, field)}
++        new = {i.id: i for i in getattr(proposed, field)}
++        for key in sorted(old.keys() | new.keys()):
++            before, after = old.get(key), new.get(key)
++            old_chain, new_chain = lineage(before, old_paths), lineage(after, new_paths)
++            if before == after and old_chain == new_chain:
++                continue
++            old_rules = _folder_rules(old_chain) if before else []
++            new_rules = _folder_rules(new_chain) if after else []
++            for rule in old_rules:
++                manager.require(rule)
++            for rule in new_rules:
++                manager.validate_new(rule)
++            old_state, new_state = access_state(before, old_rules), access_state(after, new_rules)
++            if old_state != new_state:
++                events.append(manager.event(f"{field}/{key}", old_state, new_state))
++    return events
++
++
++def save_directory(request: ReportDirectory, *, manager=None) -> ReportDirectory:
+@@ -129 +220 @@ def save_directory(request: ReportDirectory) -> ReportDirectory:
+-        previous = read_directory()
++        previous, history = _read_saved_directory()
+@@ -137,0 +229,3 @@ def save_directory(request: ReportDirectory) -> ReportDirectory:
++        if manager:
++            request = _merge_managed_directory(previous, request, manager)
++            events = _authorize_changes(previous, request, manager)
+@@ -143,0 +238,5 @@ def save_directory(request: ReportDirectory) -> ReportDirectory:
++        stored = saved.model_dump()
++        if manager:
++            history.extend(events)
++        if history:
++            stored["access_audit"] = history
+@@ -149 +248 @@ def save_directory(request: ReportDirectory) -> ReportDirectory:
+-                target.write(saved.model_dump_json(indent=2) + "\n")
++                target.write(json.dumps(stored, ensure_ascii=False, indent=2) + "\n")
+@@ -155 +254 @@ def save_directory(request: ReportDirectory) -> ReportDirectory:
+-        return saved
++        return _managed_directory(saved, manager)
+@@ -193,0 +293,3 @@ def create_router(current_admin) -> RouterBundle:
++        manager = resource_admin()
++        if manager:
++            manager.scope.require(request.modules)
+@@ -198 +300 @@ def create_router(current_admin) -> RouterBundle:
+-        return load_directory().model_dump()
++        return _managed_directory(load_directory(), resource_admin()).model_dump()
+@@ -203 +305 @@ def create_router(current_admin) -> RouterBundle:
+-            return save_directory(request).model_dump()
++            return save_directory(request, manager=resource_admin()).model_dump()
+diff --git a/app/api/routers/shared_documents.py b/app/api/routers/shared_documents.py
+index cd6619bc9dafe2c23f898541c161abfa9e86742c..1c109873ef42ccc9d29ab1e0ead587b5e0a195ed 100644
+--- a/app/api/routers/shared_documents.py
++++ b/app/api/routers/shared_documents.py
+@@ -15,0 +16 @@ from ..schemas import FolderAccess, ModuleId, ModulePreview
++from ..employee_permissions import resource_admin
+@@ -88 +89 @@ def create_router(deps: NamespaceProvider, current_personal_user, current_admin)
+-                document_id = await run_in_threadpool(invoke, store.create_upload, principal, file.filename, data, metadata.kind, metadata.title, metadata.process, area=area, admin=admin)
++                document_id = await run_in_threadpool(invoke, store.create_upload, principal, file.filename, data, metadata.kind, metadata.title, metadata.process, area=area, admin=admin, manager=resource_admin() if admin else None)
+@@ -111 +112,3 @@ def create_router(deps: NamespaceProvider, current_personal_user, current_admin)
+-        return {"items": invoke(store.list_documents, admin=True), "areas": invoke(store.list_areas, admin=True)}
++        manager = resource_admin()
++        return {"items": invoke(store.list_documents, admin=True, manager=manager),
++                "areas": invoke(store.list_areas, admin=True, manager=manager)}
+@@ -115 +118 @@ def create_router(deps: NamespaceProvider, current_personal_user, current_admin)
+-        return invoke(store.save_area, request.owner, request.readers)
++        return invoke(store.save_area, request.owner, request.readers, manager=resource_admin())
+@@ -118,0 +122,3 @@ def create_router(deps: NamespaceProvider, current_personal_user, current_admin)
++        manager = resource_admin()
++        if manager:
++            manager.scope.require(request.modules)
+@@ -124 +130 @@ def create_router(deps: NamespaceProvider, current_personal_user, current_admin)
+-        return invoke(store.get_document, document_id, admin=True)[0]
++        return invoke(store.get_document, document_id, admin=True, manager=resource_admin())[0]
+@@ -128 +134 @@ def create_router(deps: NamespaceProvider, current_personal_user, current_admin)
+-        return invoke(store.update_document, document_id, request.model_dump(exclude_unset=True))
++        return invoke(store.update_document, document_id, request.model_dump(exclude_unset=True), manager=resource_admin())
+@@ -132 +138 @@ def create_router(deps: NamespaceProvider, current_personal_user, current_admin)
+-        path, filename, mime = invoke(store.document_file, document_id, admin=True)
++        path, filename, mime = invoke(store.document_file, document_id, admin=True, manager=resource_admin())
+@@ -137 +143 @@ def create_router(deps: NamespaceProvider, current_personal_user, current_admin)
+-        invoke(store.request_retry, document_id)
++        invoke(store.request_retry, document_id, manager=resource_admin())
 diff --git a/app/api/routers/system.py b/app/api/routers/system.py
-index 23e118a9a16a61bf83fc5112bb52de25e08caec7..90d699a115cebb2198bfec6b2b7adab4d30c715f 100644
+index 23e118a9a16a61bf83fc5112bb52de25e08caec7..c05a74a416065e4e932f2fc96979780f8809ffff 100644
 --- a/app/api/routers/system.py
 +++ b/app/api/routers/system.py
 @@ -2,0 +3 @@ from __future__ import annotations
@@ -792,11 +1133,12 @@ index 23e118a9a16a61bf83fc5112bb52de25e08caec7..90d699a115cebb2198bfec6b2b7adab4
 @@ -14 +15 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
 -    def render_versioned_page(page: Literal["index", "admin"], view: str | None = None) -> HTMLResponse:
 +    def render_versioned_page(page: Literal["index", "admin"], view: str | None = None, employee=None) -> HTMLResponse:
-@@ -22,0 +24,6 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
+@@ -21,0 +23 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
++        html = html.replace("__EMPLOYEE_MODE__", "on" if employee else "off")
+@@ -22,0 +25,5 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
 +            account = ""
 +            if employee:
 +                account = f"{escape(employee.user_id)} · 主部门 {escape(employee.modules[0])}"
-+            html = html.replace("__EMPLOYEE_MODE__", "on" if employee else "off")
 +            html = html.replace("__EMPLOYEE_ACCOUNT__", account)
 +            html = html.replace("__EMPLOYEE_HIDDEN__", "" if employee else "hidden")
 @@ -33,2 +40,3 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
@@ -805,12 +1147,57 @@ index 23e118a9a16a61bf83fc5112bb52de25e08caec7..90d699a115cebb2198bfec6b2b7adab4
 +    async def index(request: Request, view: str | None = None):
 +        employee = deps()["current_principal"]() if getattr(request.state, "employee_id", None) else None
 +        return render_versioned_page("index", view, employee)
+@@ -36,2 +44,3 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
+-    async def admin_index():
+-        return render_versioned_page("admin")
++    async def admin_index(request: Request):
++        employee = deps()["current_principal"]() if getattr(request.state, "employee_id", None) else None
++        return render_versioned_page("admin", employee=employee)
+diff --git a/app/bootstrap/capability_catalog.py b/app/bootstrap/capability_catalog.py
+index 80064de8561a6484eb115fd69d9d4b5d31761e03..96c6ea88eb29dab2de9c4a5725cfa352e1640589 100644
+--- a/app/bootstrap/capability_catalog.py
++++ b/app/bootstrap/capability_catalog.py
+@@ -102 +102 @@ def policies():
+-def save(kind, name, registration):
++def save(kind, name, registration, *, manager=None):
+@@ -105,0 +106 @@ def save(kind, name, registration):
++        conn.execute("BEGIN IMMEDIATE")
+@@ -108,0 +110,9 @@ def save(kind, name, registration):
++        if manager:
++            row = conn.execute("SELECT body FROM registrations WHERE kind=? AND name=?", (kind, name)).fetchone()
++            previous = json.loads(row[0]) if row else None
++            if previous is None and kind == "tool" and name in _BUILTIN_NAMES:
++                previous = {"access": None, "enabled": True, "groups": []}
++            if previous is not None:
++                manager.require(previous["access"])
++            manager.validate_new(registration["access"])
++            manager.record(conn, f"{kind}/{name}", previous, registration)
+@@ -123,0 +134,4 @@ def permitted(rule, modules):
++def capability_departments(principal):
++    return (*getattr(principal, "modules", ()), *getattr(principal, "support_departments", ()))
++
++
+@@ -127 +141 @@ def skill_allowed(name, principal, rules=None):
+-    return rule is not None and permitted(rule, getattr(principal, "modules", ()))
++    return rule is not None and permitted(rule, capability_departments(principal))
+@@ -167 +181 @@ def tool_allowed(name, principal, rules=None):
+-    return permitted(rule, getattr(principal, "modules", ()))
++    return permitted(rule, capability_departments(principal))
+@@ -220 +234 @@ def inventory():
+-def directory(principal, *, admin=False):
++def directory(principal, *, admin=False, manager=None):
+@@ -227,0 +242,2 @@ def directory(principal, *, admin=False):
++        if manager and registered and not manager.allows(rule["access"]):
++            continue
+@@ -231 +247 @@ def directory(principal, *, admin=False):
+-            or not permitted(rule, getattr(principal, "modules", ()))
++            or not permitted(rule, capability_departments(principal))
 diff --git a/app/core/employee_directory.py b/app/core/employee_directory.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..494fc93a070bcbaa33fcc02e08a9c4fd0e12d818
+index 0000000000000000000000000000000000000000..84f534796429a27d5d5d4af6d6bb153647e5c636
 --- /dev/null
 +++ b/app/core/employee_directory.py
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,97 @@
 +"""Server-side employee admission. The personnel table supplies no credentials."""
 +
 +from __future__ import annotations
@@ -830,6 +1217,33 @@ index 0000000000000000000000000000000000000000..494fc93a070bcbaa33fcc02e08a9c4fd
 +        self.status = status
 +        self.code = code
 +        self.detail = detail
++
++
++@dataclass(frozen=True)
++class ManagementScope:
++    role: str = "engineer"
++    departments: tuple[str, ...] = ()
++
++    def covers(self, departments) -> bool:
++        return self.role == "super_admin" or (
++            self.role == "admin" and bool(self.departments)
++            and set(departments).issubset(self.departments)
++        )
++
++    def require(self, departments) -> None:
++        if not self.covers(departments):
++            raise LoginProblem(403, "ADMIN_SCOPE_DENIED", "操作涉及管辖范围以外的部门")
++
++    def require_super(self) -> None:
++        if self.role != "super_admin":
++            raise LoginProblem(403, "SUPER_ADMIN_REQUIRED", "此操作需要超级管理员权限")
++
++
++def access_departments(access):
++    """The common area affects every open department, including on removal."""
++    if access is None:
++        return OPEN_DEPARTMENTS
++    return frozenset((access["owner"], *access["readers"]))
 +
 +
 +def login_required() -> LoginProblem:
@@ -882,18 +1296,27 @@ index 0000000000000000000000000000000000000000..494fc93a070bcbaa33fcc02e08a9c4fd
 +            )
 +        return verified_id
 diff --git a/app/core/identity.py b/app/core/identity.py
-index 609177ea5905224239b4984152ab47da1c32c2ee..04bb328198d039e778f94f8a4c14a8e4ce8fff1a 100644
+index 609177ea5905224239b4984152ab47da1c32c2ee..2c76c87f7bbcfac5cf2a234e6cd35c86f9ab7f60 100644
 --- a/app/core/identity.py
 +++ b/app/core/identity.py
-@@ -94 +94 @@ class PrincipalContextMiddleware:
+@@ -4,0 +5 @@ from dataclasses import dataclass
++from typing import TYPE_CHECKING
+@@ -17,0 +19,3 @@ from .settings import get_settings
++if TYPE_CHECKING:
++    from .employee_directory import ManagementScope
++
+@@ -32,0 +37,2 @@ class Principal:
++    support_departments: tuple[str, ...] = ()
++    management: ManagementScope | None = None
+@@ -94 +100 @@ class PrincipalContextMiddleware:
 -    def __init__(self, app):
 +    def __init__(self, app, employee_access=None):
-@@ -95,0 +96 @@ class PrincipalContextMiddleware:
+@@ -95,0 +102 @@ class PrincipalContextMiddleware:
 +        self.employee_access = employee_access
-@@ -98 +99 @@ class PrincipalContextMiddleware:
+@@ -98 +105 @@ class PrincipalContextMiddleware:
 -        if scope.get("type") != "http" or not scope.get("path", "").startswith("/api/"):
 +        if scope.get("type") != "http":
-@@ -102,0 +104,9 @@ class PrincipalContextMiddleware:
+@@ -102,0 +110,9 @@ class PrincipalContextMiddleware:
 +        if getattr(settings, "employee_login_mode", "off") != "off":
 +            if self.employee_access is None:
 +                await JSONResponse({"detail": "工号登录未配置"}, status_code=503)(scope, receive, send)
@@ -904,13 +1327,15 @@ index 609177ea5905224239b4984152ab47da1c32c2ee..04bb328198d039e778f94f8a4c14a8e4
 +            await self.app(scope, receive, send)
 +            return
 diff --git a/app/core/settings.py b/app/core/settings.py
-index 3898a13e6fa9e5aee7da3e92143b9f72cb9033a8..2471fa82da182c5d331431468f8f723e57d38998 100644
+index 3898a13e6fa9e5aee7da3e92143b9f72cb9033a8..d787ad0a94a448d6a177f56185e2ddc47fee2afb 100644
 --- a/app/core/settings.py
 +++ b/app/core/settings.py
-@@ -110,0 +111 @@ class Settings:
+@@ -110,0 +111,2 @@ class Settings:
 +    employee_login_mode: str = "off"
-@@ -195,0 +197 @@ def get_settings() -> Settings:
++    initial_super_admin_id: str = ""
+@@ -195,0 +198,2 @@ def get_settings() -> Settings:
 +        employee_login_mode=os.getenv("FAB_EMPLOYEE_LOGIN_MODE", "off").strip().lower(),
++        initial_super_admin_id=os.getenv("FAB_INITIAL_SUPER_ADMIN_ID_NO", "").strip(),
 diff --git a/app/core/tool_result_units.py b/app/core/tool_result_units.py
 index 1c298ca410fbcbb777ef343ffab41f26619bee1b..a82d46e315a33d7bcf230b2cc0c83c7ebe800fb5 100644
 --- a/app/core/tool_result_units.py
@@ -1096,46 +1521,160 @@ index 0000000000000000000000000000000000000000..1908af1056a117d112897888cdbdb70c
 +        verify_mock_credentials,
 +        PersonnelQuery(mock_personnel_table, "employees", "department"),
 +    )
+diff --git a/app/knowledge/shared_documents.py b/app/knowledge/shared_documents.py
+index 3aaa6dbb38fb1ef4fa18053d90afe9fe1239d6e4..6eac3bc752a46bbc7ed1ea49ab3bf5cd8b378363 100644
+--- a/app/knowledge/shared_documents.py
++++ b/app/knowledge/shared_documents.py
+@@ -64 +64,14 @@ def area_visible(owner, readers, modules):
+-def list_areas(*, storage_root, modules=(), admin=False):
++def _area_rule(owner, readers):
++    return {"owner": owner, "readers": json.loads(readers)} if owner is not None else None
++
++
++def _stored_rule(conn, owner):
++    if owner is None:
++        return None
++    row = conn.execute("SELECT readers FROM document_areas WHERE owner=?", (owner,)).fetchone()
++    if row is None:
++        raise PersonalKnowledgeError(404, "AREA_NOT_FOUND", "资料区不存在或不可访问")
++    return _area_rule(owner, row["readers"])
++
++
++def list_areas(*, storage_root, modules=(), admin=False, manager=None):
+@@ -68 +81,2 @@ def list_areas(*, storage_root, modules=(), admin=False):
+-            for row in rows if admin or area_visible(row["owner"], row["readers"], modules)]
++            for row in rows if (not manager or manager.allows(_area_rule(row["owner"], row["readers"])))
++            and (admin or area_visible(row["owner"], row["readers"], modules))]
+@@ -71 +85 @@ def list_areas(*, storage_root, modules=(), admin=False):
+-def save_area(owner, readers, *, storage_root):
++def save_area(owner, readers, *, storage_root, manager=None):
+@@ -72,0 +87,9 @@ def save_area(owner, readers, *, storage_root):
++        if manager:
++            conn.execute("BEGIN IMMEDIATE")
++            old = conn.execute("SELECT readers FROM document_areas WHERE owner=?", (owner,)).fetchone()
++            previous = _area_rule(owner, old["readers"]) if old else None
++            if previous:
++                manager.require(previous)
++            proposed = {"owner": owner, "readers": readers}
++            manager.validate_new(proposed)
++            manager.record(conn, f"area/{owner}", previous, proposed)
+@@ -102 +125 @@ def public_document(row, *, content=False, own=False, admin=False):
+-def create_upload(principal, filename, data, kind, title, process, *, storage_root: Path, area=None, admin=False):
++def create_upload(principal, filename, data, kind, title, process, *, storage_root: Path, area=None, admin=False, manager=None):
+@@ -112,0 +136,5 @@ def create_upload(principal, filename, data, kind, title, process, *, storage_ro
++            if manager:
++                conn.execute("BEGIN IMMEDIATE")
++                rule = _stored_rule(conn, area)
++                manager.require(rule)
++                manager.record(conn, f"document/{document_id}", None, {"access": rule, "enabled": True})
+@@ -151 +179 @@ def process_document(document_id, *, storage_root: Path):
+-def list_documents(principal=None, *, storage_root: Path, admin=False, modules=None):
++def list_documents(principal=None, *, storage_root: Path, admin=False, modules=None, manager=None):
+@@ -157,0 +186,2 @@ def list_documents(principal=None, *, storage_root: Path, admin=False, modules=N
++        if manager and not manager.allows(_area_rule(row["area"], row["readers"])):
++            continue
+@@ -166 +196 @@ def list_documents(principal=None, *, storage_root: Path, admin=False, modules=N
+-def get_document(document_id, principal=None, *, storage_root: Path, admin=False, content=True):
++def get_document(document_id, principal=None, *, storage_root: Path, admin=False, content=True, manager=None):
+@@ -169,0 +200,2 @@ def get_document(document_id, principal=None, *, storage_root: Path, admin=False
++    if manager and row is not None:
++        manager.require(_area_rule(row["area"], row["readers"]))
+@@ -177 +209 @@ def get_document(document_id, principal=None, *, storage_root: Path, admin=False
+-def update_document(document_id, changes, *, storage_root: Path):
++def update_document(document_id, changes, *, storage_root: Path, manager=None):
+@@ -179 +211,2 @@ def update_document(document_id, changes, *, storage_root: Path):
+-        row = conn.execute("SELECT * FROM documents WHERE document_id=?", (document_id,)).fetchone()
++        conn.execute("BEGIN IMMEDIATE")
++        row = conn.execute("SELECT d.*,p.owner AS area,a.readers" + _AREA_JOIN + "WHERE d.document_id=?", (document_id,)).fetchone()
+@@ -181,0 +215,7 @@ def update_document(document_id, changes, *, storage_root: Path):
++        if manager:
++            before = _area_rule(row["area"], row["readers"])
++            after = _stored_rule(conn, changes.get("area", row["area"]))
++            manager.require(before)
++            manager.require(after)
++            manager.record(conn, f"document/{document_id}", {"access": before, "enabled": bool(row["enabled"])},
++                           {"access": after, "enabled": bool(changes.get("enabled", row["enabled"]))})
+@@ -187 +227 @@ def update_document(document_id, changes, *, storage_root: Path):
+-    return get_document(document_id, storage_root=storage_root, admin=True)[0]
++    return get_document(document_id, storage_root=storage_root, admin=True, manager=manager)[0]
+@@ -190,2 +230,2 @@ def update_document(document_id, changes, *, storage_root: Path):
+-def document_file(document_id, principal=None, *, storage_root: Path, admin=False):
+-    _, row = get_document(document_id, principal, storage_root=storage_root, admin=admin, content=False)
++def document_file(document_id, principal=None, *, storage_root: Path, admin=False, manager=None):
++    _, row = get_document(document_id, principal, storage_root=storage_root, admin=admin, content=False, manager=manager)
+@@ -198 +238 @@ def document_file(document_id, principal=None, *, storage_root: Path, admin=Fals
+-def request_retry(document_id, *, storage_root: Path):
++def request_retry(document_id, *, storage_root: Path, manager=None):
+@@ -199,0 +240,6 @@ def request_retry(document_id, *, storage_root: Path):
++        if manager:
++            conn.execute("BEGIN IMMEDIATE")
++            row = conn.execute("SELECT p.owner AS area,a.readers" + _AREA_JOIN + "WHERE d.document_id=?", (document_id,)).fetchone()
++            if row is None:
++                raise PersonalKnowledgeError(404, "DOCUMENT_NOT_FOUND", "共享资料不存在")
++            manager.require(_area_rule(row["area"], row["readers"]))
 diff --git a/app/main.py b/app/main.py
-index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..510a7ec2dc5bac1eaae5290b8b58b0f7734f66f0 100644
+index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..7f9e66a7161206203f672f4849415c1fdc913e46 100644
 --- a/app/main.py
 +++ b/app/main.py
 @@ -5,0 +6 @@ from contextlib import asynccontextmanager
 +from functools import partial
-@@ -40,0 +42 @@ from .api.capability_directory import create_router as create_capability_directo
-+from .api.employee_login import create_router as create_employee_login_router, employee_access
-@@ -76,0 +79 @@ from .demo_data.database import initialize as initialize_demo_storage
+@@ -8 +9 @@ from typing import Annotated
+-from fastapi import FastAPI, Header, HTTPException, Request
++from fastapi import Depends, FastAPI, Header, HTTPException, Request
+@@ -40,0 +42,2 @@ from .api.capability_directory import create_router as create_capability_directo
++from .api.employee_login import create_router as create_employee_login_router, employee_access, handle_access_problem
++from .api.employee_permissions import create_router as create_employee_permissions_router
+@@ -75,0 +79 @@ from .api.services.history import LiveHistoryReader
++from .core.employee_directory import LoginProblem
+@@ -76,0 +81 @@ from .demo_data.database import initialize as initialize_demo_storage
 +from .demo_data.employee_directory import mock_employee_sources
-@@ -114 +117,3 @@ app = create_application(
+@@ -114 +119,3 @@ app = create_application(
 -    principal_context_middleware=PrincipalContextMiddleware,
 +    principal_context_middleware=partial(
 +        PrincipalContextMiddleware, employee_access=partial(employee_access, sources_factory=mock_employee_sources)
 +    ),
-@@ -132 +137 @@ def error_payload(
+@@ -116,0 +124 @@ app = create_application(
++app.add_exception_handler(LoginProblem, handle_access_problem)
+@@ -132 +140 @@ def error_payload(
 -async def handle_http_error(_: Request, exc: HTTPException) -> JSONResponse:
 +async def handle_http_error(request: Request, exc: HTTPException) -> JSONResponse:
-@@ -136 +141 @@ async def handle_http_error(_: Request, exc: HTTPException) -> JSONResponse:
+@@ -136 +144 @@ async def handle_http_error(_: Request, exc: HTTPException) -> JSONResponse:
 -    return await handler(_, exc)
 +    return await handler(request, exc)
-@@ -141 +146 @@ async def handle_validation_error(
+@@ -141 +149 @@ async def handle_validation_error(
 -    _: Request, exc: RequestValidationError
 +    request: Request, exc: RequestValidationError
-@@ -146 +151 @@ async def handle_validation_error(
+@@ -146 +154 @@ async def handle_validation_error(
 -    return await handler(_, exc)
 +    return await handler(request, exc)
-@@ -150 +155 @@ async def handle_validation_error(
+@@ -150 +158 @@ async def handle_validation_error(
 -async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
 +async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
-@@ -154 +159 @@ async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
+@@ -154 +162 @@ async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
 -    return await handler(_, exc)
 +    return await handler(request, exc)
-@@ -224,0 +230 @@ _lot_commonality_routes = lot_commonality_router.create_router(_router_namespace
+@@ -182,0 +191,7 @@ def personal_problem(exc: PersonalKnowledgeError) -> HTTPException:
++def platform_admin(actor: Annotated[str, Depends(current_admin)]) -> str:
++    management = getattr(current_principal(), "management", None)
++    if management is not None:
++        management.require_super()
++    return actor
++
++
+@@ -216 +231 @@ _model_routes = models_router.create_router(_router_namespace)
+-_admin_routes = admin_router.create_router(_router_namespace, current_admin)
++_admin_routes = admin_router.create_router(_router_namespace, platform_admin)
+@@ -224,0 +240,2 @@ _lot_commonality_routes = lot_commonality_router.create_router(_router_namespace
 +_include_domain_router(create_employee_login_router(_FRONTEND_STATIC_DIR))
++_include_domain_router(create_employee_permissions_router(current_admin))
+@@ -255 +272 @@ _publish_bundle(_session_routes)
+-_monitor_routes = monitor_router.create_router(_router_namespace, current_admin)
++_monitor_routes = monitor_router.create_router(_router_namespace, platform_admin)
 diff --git a/app/persistence/department_schemas.py b/app/persistence/department_schemas.py
-index 14392cb95c9b593974637e3bf43ff8e376db774d..cd67291c7c95e6637f12ec95b7f5d831638aa383 100644
+index 14392cb95c9b593974637e3bf43ff8e376db774d..d724dfaa2916b666d1303b8417e042ba288efd69 100644
 --- a/app/persistence/department_schemas.py
 +++ b/app/persistence/department_schemas.py
-@@ -291,0 +292,10 @@ AGENT_SCHEMA = (
+@@ -291,0 +292,27 @@ AGENT_SCHEMA = (
 +CREATE TABLE IF NOT EXISTS employee_login_sessions (
 +    token_key TEXT PRIMARY KEY,
 +    tenant TEXT NOT NULL,
@@ -1146,6 +1685,342 @@ index 14392cb95c9b593974637e3bf43ff8e376db774d..cd67291c7c95e6637f12ec95b7f5d831
 +);
 +CREATE INDEX IF NOT EXISTS idx_employee_login_expiry ON employee_login_sessions(expires_at);
 +
++CREATE TABLE IF NOT EXISTS employee_admin_roles (
++    tenant TEXT NOT NULL, id_no TEXT NOT NULL,
++    role TEXT NOT NULL CHECK(role IN ('admin','super_admin')), departments TEXT NOT NULL,
++    PRIMARY KEY (tenant, id_no)
++);
++CREATE TABLE IF NOT EXISTS employee_support_grants (
++    grant_id INTEGER PRIMARY KEY, tenant TEXT NOT NULL, id_no TEXT NOT NULL, department TEXT NOT NULL,
++    starts_at REAL NOT NULL, ends_at REAL, granted_by TEXT NOT NULL,
++    revoked_at REAL, revoked_by TEXT, CHECK(ends_at IS NULL OR starts_at < ends_at)
++);
++CREATE INDEX IF NOT EXISTS idx_support_employee ON employee_support_grants(tenant, id_no, department, starts_at);
++CREATE TABLE IF NOT EXISTS employee_access_audit (
++    event_id INTEGER PRIMARY KEY, tenant TEXT NOT NULL, occurred_at REAL NOT NULL, actor TEXT NOT NULL,
++    action TEXT NOT NULL, subject TEXT NOT NULL, before_json TEXT, after_json TEXT
++);
++CREATE INDEX IF NOT EXISTS idx_access_audit_subject ON employee_access_audit(tenant, subject, event_id);
++
+diff --git a/app/persistence/employee_access.py b/app/persistence/employee_access.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..bab2711078d8f5c63afac48cee5abbdb82ff4904
+--- /dev/null
++++ b/app/persistence/employee_access.py
+@@ -0,0 +1,313 @@
++"""Per-tenant personal administrators and time-bounded business support."""
++
++from __future__ import annotations
++
++import json
++import time
++from dataclasses import asdict, dataclass
++from pathlib import Path
++
++from ..core.employee_directory import (
++    OPEN_DEPARTMENTS,
++    LoginProblem,
++    ManagementScope,
++    access_departments,
++)
++from .database import db_session
++
++
++def _grant(row, now):
++    grant = dict(row)
++    if grant["revoked_at"] is not None:
++        status = "revoked"
++    elif grant["ends_at"] is not None and grant["ends_at"] <= now:
++        status = "expired"
++    elif grant["starts_at"] > now:
++        status = "scheduled"
++    else:
++        status = "active"
++    grant["status"] = status
++    return grant
++
++
++_GRANT_FIELDS = (
++    "grant_id, department, starts_at, ends_at, granted_by, revoked_at, revoked_by"
++)
++
++
++@dataclass(frozen=True)
++class ResourceAdministration:
++    """A personal administrator. Resource stores check and audit their own writes."""
++
++    actor: str
++    tenant: str
++    scope: ManagementScope
++
++    def allows(self, access):
++        return self.scope.covers(access_departments(access))
++
++    def require(self, access):
++        self.scope.require(access_departments(access))
++
++    def validate_new(self, access):
++        self.require(access)
++        if not access_departments(access).issubset(OPEN_DEPARTMENTS):
++            raise LoginProblem(422, "DEPARTMENT_NOT_OPEN", "请选择已开放的部门")
++
++    def event(self, subject, before, after):
++        return dict(
++            actor=self.actor,
++            tenant=self.tenant,
++            occurred_at=time.time(),
++            subject=subject,
++            before=before,
++            after=after,
++        )
++
++    def record(self, db, subject, before, after):
++        if before != after:
++            db.execute(
++                "CREATE TABLE IF NOT EXISTS resource_access_audit "
++                "(event_id INTEGER PRIMARY KEY, event_json TEXT NOT NULL)"
++            )
++            db.execute(
++                "INSERT INTO resource_access_audit(event_json) VALUES (?)",
++                (json.dumps(self.event(subject, before, after), ensure_ascii=False),),
++            )
++
++
++@dataclass(frozen=True)
++class EmployeeAccess:
++    path: Path
++    tenant: str
++
++    def _scope(self, db, employee):
++        row = db.execute(
++            "SELECT role, departments FROM employee_admin_roles WHERE tenant=? AND id_no=?",
++            (self.tenant, employee),
++        ).fetchone()
++        if not row:
++            return ManagementScope()
++        departments = (
++            sorted(OPEN_DEPARTMENTS)
++            if row["role"] == "super_admin"
++            else json.loads(row["departments"])
++        )
++        return ManagementScope(row["role"], tuple(departments))
++
++    def _audit(self, db, actor, action, subject, before, after, now):
++        db.execute(
++            "INSERT INTO employee_access_audit (tenant,occurred_at,actor,action,subject,before_json,after_json) "
++            "VALUES (?,?,?,?,?,?,?)",
++            (
++                self.tenant,
++                now,
++                actor,
++                action,
++                subject,
++                json.dumps(before),
++                json.dumps(after),
++            ),
++        )
++
++    def bootstrap(self, employee, configured_id):
++        # Called only after password verification and admission by the personnel source.
++        if employee != configured_id:
++            return
++        with db_session(self.path) as db, db:
++            db.execute("BEGIN IMMEDIATE")
++            if db.execute(
++                "SELECT 1 FROM employee_admin_roles WHERE tenant=? AND role='super_admin'",
++                (self.tenant,),
++            ).fetchone():
++                return
++            db.execute(
++                "INSERT INTO employee_admin_roles VALUES (?,?,'super_admin','[]')",
++                (self.tenant, employee),
++            )
++            self._audit(
++                db,
++                employee,
++                "bootstrap",
++                employee,
++                None,
++                asdict(self._scope(db, employee)),
++                time.time(),
++            )
++
++    def rights(self, employee):
++        with db_session(self.path) as db, db:
++            db.execute("BEGIN")
++            now = time.time()
++            rows = db.execute(
++                "SELECT DISTINCT department FROM employee_support_grants WHERE tenant=? AND id_no=? "
++                "AND revoked_at IS NULL AND starts_at<=? AND (ends_at IS NULL OR ends_at>?) ORDER BY department",
++                (self.tenant, employee, now, now),
++            )
++            return self._scope(db, employee), tuple(row[0] for row in rows)
++
++    def set_role(self, actor, employee, role, departments):
++        with db_session(self.path) as db, db:
++            db.execute("BEGIN IMMEDIATE")
++            self._scope(db, actor).require_super()
++            before = self._scope(db, employee)
++            if role == "admin":
++                if departments is None:
++                    departments = (
++                        before.departments
++                        if before.role == "admin"
++                        else OPEN_DEPARTMENTS
++                    )
++                if not set(departments).issubset(OPEN_DEPARTMENTS):
++                    raise LoginProblem(422, "DEPARTMENT_NOT_OPEN", "请选择已开放的部门")
++                scope = ManagementScope(role, tuple(sorted(set(departments))))
++            elif role == "super_admin":
++                scope = ManagementScope(role, tuple(sorted(OPEN_DEPARTMENTS)))
++            else:
++                scope = ManagementScope()
++            if scope == before:
++                return scope
++            if (
++                before.role == "super_admin"
++                and db.execute(
++                    "SELECT COUNT(*) FROM employee_admin_roles WHERE tenant=? AND role='super_admin'",
++                    (self.tenant,),
++                ).fetchone()[0]
++                == 1
++            ):
++                raise LoginProblem(409, "LAST_SUPER_ADMIN", "请先任命另一位超级管理员")
++            if role == "engineer":
++                db.execute(
++                    "DELETE FROM employee_admin_roles WHERE tenant=? AND id_no=?",
++                    (self.tenant, employee),
++                )
++            else:
++                db.execute(
++                    "INSERT INTO employee_admin_roles VALUES (?,?,?,?) ON CONFLICT(tenant,id_no) "
++                    "DO UPDATE SET role=excluded.role, departments=excluded.departments",
++                    (self.tenant, employee, role, json.dumps(scope.departments)),
++                )
++            self._audit(
++                db, actor, "role", employee, asdict(before), asdict(scope), time.time()
++            )
++            return scope
++
++    def grant(self, actor, employee, department, starts_at, ends_at):
++        with db_session(self.path) as db, db:
++            db.execute("BEGIN IMMEDIATE")
++            self._scope(db, actor).require({department})
++            now = time.time()
++            start = now if starts_at is None else starts_at
++            if department not in OPEN_DEPARTMENTS or (
++                ends_at is not None and ends_at <= max(now, start)
++            ):
++                raise LoginProblem(
++                    422, "SUPPORT_PERIOD_INVALID", "请选择开放部门及有效支援时段"
++                )
++            overlap = db.execute(
++                f"SELECT {_GRANT_FIELDS} FROM employee_support_grants WHERE tenant=? AND id_no=? AND department=? "
++                "AND revoked_at IS NULL AND (ends_at IS NULL OR ends_at>?) AND (? IS NULL OR starts_at<?)",
++                (self.tenant, employee, department, start, ends_at, ends_at),
++            ).fetchone()
++            if overlap:
++                if overlap["ends_at"] == ends_at and (
++                    overlap["starts_at"] == start
++                    or starts_at is None
++                    and overlap["starts_at"] <= now
++                ):
++                    return _grant(overlap, now)
++                raise LoginProblem(
++                    409,
++                    "SUPPORT_PERIOD_OVERLAP",
++                    "该部门已有重叠的支援时段，请核对现有记录",
++                )
++            cursor = db.execute(
++                "INSERT INTO employee_support_grants(tenant,id_no,department,starts_at,ends_at,granted_by) "
++                "VALUES (?,?,?,?,?,?)",
++                (self.tenant, employee, department, start, ends_at, actor),
++            )
++            added = _grant(
++                db.execute(
++                    f"SELECT {_GRANT_FIELDS} FROM employee_support_grants WHERE grant_id=?",
++                    (cursor.lastrowid,),
++                ).fetchone(),
++                now,
++            )
++            self._audit(db, actor, "grant", employee, None, added, now)
++            return added
++
++    def revoke(self, actor, employee, grant_id):
++        with db_session(self.path) as db, db:
++            db.execute("BEGIN IMMEDIATE")
++            row = db.execute(
++                f"SELECT {_GRANT_FIELDS} FROM employee_support_grants WHERE tenant=? AND id_no=? AND grant_id=?",
++                (self.tenant, employee, grant_id),
++            ).fetchone()
++            if row is None:
++                raise LoginProblem(404, "SUPPORT_NOT_FOUND", "未找到该工号的支援记录")
++            self._scope(db, actor).require({row["department"]})
++            now = time.time()
++            before = _grant(row, now)
++            if before["status"] in {"expired", "revoked"}:
++                return before
++            after = dict(before, revoked_at=now, revoked_by=actor, status="revoked")
++            db.execute(
++                "UPDATE employee_support_grants SET revoked_at=?,revoked_by=? WHERE grant_id=?",
++                (now, actor, grant_id),
++            )
++            self._audit(db, actor, "revoke", employee, before, after, now)
++            return after
++
++    def profile(self, employee, department, *, manager=None):
++        with db_session(self.path) as db, db:
++            db.execute("BEGIN")
++            scope = self._scope(db, employee)
++            now = time.time()
++            visible = self._scope(db, manager) if manager is not None else None
++            if visible is not None:
++                visible.require(())
++            rows = db.execute(
++                f"SELECT {_GRANT_FIELDS} FROM employee_support_grants WHERE tenant=? AND id_no=? "
++                "ORDER BY starts_at DESC, grant_id DESC",
++                (self.tenant, employee),
++            )
++            grants = [
++                _grant(row, now)
++                for row in rows
++                if visible is None or visible.covers({row["department"]})
++            ]
++            recent = [g for g in grants if g["status"] in {"revoked", "expired"}]
++            recent.sort(
++                key=lambda g: (
++                    g["revoked_at"] if g["revoked_at"] is not None else g["ends_at"]
++                ),
++                reverse=True,
++            )
++            result = {
++                "id_no": employee,
++                "main_department": department,
++                "as_of": now,
++                "open_departments": sorted(OPEN_DEPARTMENTS),
++                "support": [
++                    g for g in grants if g["status"] in {"active", "scheduled"}
++                ],
++                "recent": recent[:20],
++            }
++            if visible is None or visible.role == "super_admin":
++                result["management"] = asdict(scope)
++            if visible is not None and visible.role == "super_admin":
++                rows = db.execute(
++                    "SELECT occurred_at,actor,before_json,after_json FROM employee_access_audit "
++                    "WHERE tenant=? AND subject=? AND action IN ('role','bootstrap') ORDER BY event_id DESC LIMIT 20",
++                    (self.tenant, employee),
++                )
++                result["role_history"] = [
++                    {
++                        "at": row["occurred_at"],
++                        "actor": row["actor"],
++                        "before": json.loads(row["before_json"]),
++                        "after": json.loads(row["after_json"]),
++                    }
++                    for row in rows
++                ]
++            return result
 diff --git a/app/persistence/employee_sessions.py b/app/persistence/employee_sessions.py
 new file mode 100644
 index 0000000000000000000000000000000000000000..a7d4d314f43caa77941ca5a7c6eaa1dbfd5fdf5e
@@ -1330,6 +2205,109 @@ index 155813a151644e401cd8c21d8f6a75912e74765c..bb669b77b3bc9e35d29cd8cb3f01c0ef
 @@ -133 +136 @@ class RequestAuditMiddleware:
 -                    full_content={"error_message": str(exc), "traceback": traceback.format_exc()},
 +                    full_content=None if auth_request else {"error_message": str(exc), "traceback": traceback.format_exc()},
+diff --git a/frontend/static/admin.css b/frontend/static/admin.css
+index dcc1b0227c59c79762d8faa620dd8de889859603..7af4f89d6b4761a5a0a8096c0a5cd688731f21bd 100644
+--- a/frontend/static/admin.css
++++ b/frontend/static/admin.css
+@@ -370,0 +371,13 @@ p[data-ability-notice] { margin: 0 0 12px; color: var(--muted); font-size: 13px;
++.admin-nav[hidden], #peopleView [hidden] { display: none; }
++.people-panel { max-width: 920px; padding: 20px 24px; }
++.people-search, .people-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
++.people-form { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
++.people-form h3 { flex-basis: 100%; margin: 0; }
++.people-form label { display: grid; gap: 4px; }
++.people-form fieldset { min-width: 0; border: 1px solid var(--line); }
++#departmentChoices { display: flex; flex-wrap: wrap; gap: 10px; }
++#departmentChoices label { display: inline-flex; align-items: center; }
++#departmentChoices input { width: auto; min-height: 0; }
++#personGrants li { margin: 6px 0; }
++#personGrants button { margin-left: 10px; }
++
+diff --git a/frontend/static/admin.html b/frontend/static/admin.html
+index 9d3fc455fb42d407aade4e247513d988e0966032..fa9e394ea1c6e925a2c3492f3378fb94e2f6ae05 100644
+--- a/frontend/static/admin.html
++++ b/frontend/static/admin.html
+@@ -11 +11 @@
+-<body>
++<body data-employee-login="__EMPLOYEE_MODE__">
+@@ -32,0 +33 @@
++      <button class="admin-nav" data-admin-view="people" type="button" hidden><span aria-hidden="true"><svg class="icon"><use href="#i-list"/></svg></span><span>人员与权限</span></button>
+@@ -40,0 +42,23 @@
++      <section id="peopleView" class="admin-view">
++        <div class="admin-page-heading"><div><h1>人员与权限</h1><p id="operatorScope"></p></div><a href="/">返回值班工作台</a></div>
++        <section class="admin-panel people-panel">
++          <form id="employeeSearch" class="people-search"><label for="lookupId">员工工号</label><input id="lookupId" maxlength="64" required autocomplete="off"><button class="primary-button" type="submit">查询人员</button></form>
++          <p id="peopleNotice" role="status"></p>
++          <div id="personDetails" hidden>
++            <h2 id="personIdentity"></h2>
++            <div id="personGrants"></div>
++            <form id="grantSupport" class="people-form">
++              <h3>新增业务支援</h3><label>支援部门<select id="supportDepartment" required></select></label>
++              <label>开始时间（留空立即生效）<input type="datetime-local" id="supportStart"></label>
++              <label>截止时间（可选）<input type="datetime-local" id="supportEnd"></label>
++              <button class="primary-button">授予支援</button>
++            </form>
++            <form id="manageRole" class="people-form" hidden>
++              <h3>管理员任免</h3><label>平台角色<select id="personRole"><option value="engineer">工程师</option><option value="admin">普通管理员</option><option value="super_admin">超级管理员</option></select></label>
++              <fieldset id="managedDepartments"><legend>管辖部门</legend><div id="departmentChoices"></div></fieldset>
++              <button class="quiet-button">保存管理权限</button>
++              <details id="roleHistory"><summary>最近管理权限变更</summary><ul></ul></details>
++            </form>
++          </div>
++        </section>
++      </section>
+@@ -221,0 +246 @@
++  <script src="/static/employee-permissions.js?v=__APP_VERSION__" defer></script>
+diff --git a/frontend/static/admin.js b/frontend/static/admin.js
+index b8c125dc5a828c5a797c77084d02a67f2b6407ff..34b92355f5283f05eb2b9ca96ab648f545473b0d 100644
+--- a/frontend/static/admin.js
++++ b/frontend/static/admin.js
+@@ -1,0 +2 @@ const adminState = { token: sessionStorage.getItem('fabInsightAdminToken') || ''
++const employeeAdmin = document.body.dataset.employeeLogin === 'on';
+@@ -14,4 +15,6 @@ async function adminApi(url, options = {}) {
+-  headers.set('Authorization', `Bearer ${adminState.token}`);
+-  headers.set('X-Tenant-ID', 'platform');
+-  headers.set('X-User-ID', 'administrator');
+-  headers.set('X-Roles', 'admin');
++  if (!employeeAdmin) {
++    headers.set('Authorization', `Bearer ${adminState.token}`);
++    headers.set('X-Tenant-ID', 'platform');
++    headers.set('X-User-ID', 'administrator');
++    headers.set('X-Roles', 'admin');
++  }
+@@ -47,0 +51 @@ function showAuth(message = '') {
++  if (employeeAdmin) { window.location.replace('/login'); return; }
+@@ -136 +140 @@ async function loadOverview() {
+-    if (error.status === 401 || error.status === 503) showAuth(error.message);
++    if (error.status === 401 || !employeeAdmin && error.status === 503) showAuth(error.message);
+@@ -193 +197 @@ async function loadModels() {
+-  catch (error) { if (error.status === 401 || error.status === 503) showAuth(error.message); else showNotice('#modelNotice', error.message, true); throw error; }
++  catch (error) { if (error.status === 401 || !employeeAdmin && error.status === 503) showAuth(error.message); else showNotice('#modelNotice', error.message, true); throw error; }
+@@ -558 +562 @@ function showView(name) {
+-  else loadOverview().catch(() => {});
++  else if (name === 'runtime') loadOverview().catch(() => {});
+@@ -702 +706,11 @@ function init() {
+-  $('#adminLogout').addEventListener('click', () => { adminState.token = ''; sessionStorage.removeItem('fabInsightAdminToken'); showAuth(); });
++  $('#adminLogout').addEventListener('click', async () => {
++    if (employeeAdmin) {
++      try {
++        await adminApi('/api/auth/logout', {method:'POST'});
++        localStorage.setItem('fabEmployeeLoginChanged', String(Date.now()));
++        window.location.replace('/login');
++      } catch (error) { showToast(error.message); }
++      return;
++    }
++    adminState.token = ''; sessionStorage.removeItem('fabInsightAdminToken'); showAuth();
++  });
+@@ -720,2 +734,6 @@ function init() {
+-  if (adminState.token) loadOverview().then(showWorkspace).catch(() => {}); else showAuth();
+-  adminState.refreshTimer = window.setInterval(() => adminState.token && adminState.activeView === 'runtime' && loadOverview().catch(() => {}), 10000);
++  if (employeeAdmin) {
++    initPeopleAdmin().then(() => { showView('people'); showWorkspace(); }).catch(error => {
++      if (error.status === 401) showAuth(); else { showWorkspace(); showView('people'); $('#peopleNotice').textContent = error.message; }
++    });
++  } else if (adminState.token) loadOverview().then(showWorkspace).catch(() => {}); else showAuth();
++  adminState.refreshTimer = window.setInterval(() => (employeeAdmin || adminState.token) && adminState.activeView === 'runtime' && loadOverview().catch(() => {}), 10000);
 diff --git a/frontend/static/app/chat/presenter.js b/frontend/static/app/chat/presenter.js
 index d39f8939eecd87230e3c97e9af7557eaa8ad6e3b..d9367ba1c87dab55b0aeb747225e4e605d457e8a 100644
 --- a/frontend/static/app/chat/presenter.js
@@ -1351,6 +2329,33 @@ index 9e4a6a2569a6418157b77ddd901bec517eb27845..5948024ec468125df380d7604b7107bc
 +      }
 +      throw apiError(payload, response);
 +    }
+diff --git a/frontend/static/capabilities.js b/frontend/static/capabilities.js
+index a7644ce51c5d06c5e176f048bb7e7a1d71b17f98..95183db854688c319de277098ccd811f01afbf79 100644
+--- a/frontend/static/capabilities.js
++++ b/frontend/static/capabilities.js
+@@ -1,0 +2 @@ let abilityItems = [], abilityKind = 'tool';
++let abilityRequest = 0;
+@@ -16,0 +18,7 @@ async function loadAbilities() {
++  const current = ++abilityRequest;
++  const register = $('[data-register-ability]');
++  const notice = $('[data-ability-notice]');
++  register.disabled = true;
++  notice.textContent = '正在读取能力目录…';
++  abilityItems = [];
++  renderAbilities();
+@@ -18,3 +26,9 @@ async function loadAbilities() {
+-    abilityItems = (await adminApi('/api/admin/capabilities')).items;
+-    $('[data-ability-notice]').textContent = '';
+-  } catch (error) { abilityItems = []; $('[data-ability-notice]').textContent = error.message; }
++    const result = await adminApi('/api/admin/capabilities');
++    if (current !== abilityRequest) return;
++    abilityItems = result.items;
++    register.disabled = false;
++    notice.textContent = '';
++  } catch (error) {
++    if (current !== abilityRequest) return;
++    notice.textContent = error.message;
++  }
 diff --git a/frontend/static/employee-login.js b/frontend/static/employee-login.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..8bbd25d21d0db096997155b2ed85d992b82d5721
@@ -1427,16 +2432,185 @@ index 0000000000000000000000000000000000000000..8bbd25d21d0db096997155b2ed85d992
 +    });
 +  }
 +})();
+diff --git a/frontend/static/employee-permissions.js b/frontend/static/employee-permissions.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..ccf9379d001222cb390fd1d87f0dbe7a93e28d2a
+--- /dev/null
++++ b/frontend/static/employee-permissions.js
+@@ -0,0 +1,157 @@
++const employeeRoleNames = {engineer: '工程师', admin: '普通管理员', super_admin: '超级管理员'};
++
++function employeeGrantText(grant) {
++  const localTime = time => new Date(time * 1000).toLocaleString('zh-CN', {hour12: false});
++  const status = {active: '生效中', scheduled: '待生效', expired: '已到期', revoked: '已撤销'}[grant.status];
++  const period = localTime(grant.starts_at) + ' 起 · ' + (grant.ends_at === null ? '无截止日期' : localTime(grant.ends_at) + ' 截止');
++  const revoked = grant.revoked_at === null ? '' : ' · ' + localTime(grant.revoked_at) + ' 由 ' + grant.revoked_by + ' 撤销';
++  return grant.department + ' · ' + status + ' · ' + period + ' · 授权人 ' + grant.granted_by + revoked;
++}
++
++function showGrantLists(container, profile, revoke) {
++  container.replaceChildren();
++  for (const [title, records] of [['有效及待生效支援', profile.support], ['近期失效支援', profile.recent]]) {
++    const heading = document.createElement('h3');
++    heading.textContent = title;
++    const list = document.createElement('ul');
++    for (const grant of records) {
++      const row = document.createElement('li');
++      row.textContent = employeeGrantText(grant);
++      if (revoke && ['active', 'scheduled'].includes(grant.status)) {
++        const button = document.createElement('button');
++        button.type = 'button'; button.className = 'quiet-button'; button.textContent = '撤销 ' + grant.department + ' 支援';
++        button.onclick = () => revoke(grant.grant_id);
++        row.append(button);
++      }
++      list.append(row);
++    }
++    if (!records.length) { const row = document.createElement('li'); row.textContent = '无'; list.append(row); }
++    container.append(heading, list);
++  }
++}
++
++function managementLabel(management) {
++  return employeeRoleNames[management.role] + ' · 管辖部门 ' + (management.departments.join('、') || '无');
++}
++
++function bindMyPermissions() {
++  const open = document.getElementById('myPermissions');
++  if (!open || document.body.dataset.employeeLogin !== 'on') return;
++  const dialog = document.getElementById('employeePermissions');
++  const content = document.getElementById('employeeRights');
++  const admin = document.getElementById('myAdminLink');
++  let timer;
++  let sequence = 0;
++  async function refresh() {
++    const current = ++sequence;
++    clearTimeout(timer);
++    try {
++      const response = await fetch('/api/auth/permissions', {cache: 'no-store'});
++      const profile = await response.json();
++      if (!response.ok) throw new Error(profile.detail || '权限查询失败');
++      if (current !== sequence || !dialog.open) return;
++      const identity = document.createElement('p');
++      identity.textContent = profile.id_no + ' · 主部门 ' + profile.main_department;
++      const grants = document.createElement('div');
++      showGrantLists(grants, profile);
++      content.replaceChildren(identity, grants);
++      admin.hidden = profile.management.role === 'engineer';
++      if (!admin.hidden) {
++        const info = document.createElement('p');
++        info.textContent = managementLabel(profile.management); content.append(info);
++      }
++      const deadlines = profile.support.map(g => g.status === 'scheduled' ? g.starts_at : g.ends_at).filter(t => t !== null);
++      if (deadlines.length) {
++        const remaining = (Math.min(...deadlines) - profile.as_of) * 1000;
++        timer = setTimeout(refresh, Math.min(2147483647, Math.max(250, remaining + 50)));
++      }
++    } catch (error) {
++      if (current === sequence) { content.textContent = error.message; admin.hidden = true; }
++    }
++  }
++  open.onclick = () => { content.textContent = '正在读取权限…'; admin.hidden = true; dialog.showModal(); refresh(); };
++  open.disabled = false;
++  dialog.addEventListener('close', () => { ++sequence; clearTimeout(timer); });
++  window.addEventListener('focus', () => { if (dialog.open) refresh(); });
++}
++
++async function initPeopleAdmin() {
++  const self = await adminApi('/api/auth/permissions');
++  if (self.management.role === 'engineer') { window.location.replace('/'); return; }
++  const superAdmin = self.management.role === 'super_admin';
++  const managed = self.management.departments;
++  for (const nav of document.querySelectorAll('[data-admin-view]')) {
++    const name = nav.dataset.adminView;
++    nav.hidden = ['runtime', 'models'].includes(name) ? !superAdmin : name !== 'people' && !managed.length;
++  }
++  $('#operatorScope').textContent = self.id_no + ' · ' + managementLabel(self.management);
++  const notice = $('#peopleNotice');
++  let selected;
++  let sequence = 0;
++  const path = id => '/api/admin/employees/' + encodeURIComponent(id);
++  function selectRole() {
++    $('#managedDepartments').hidden = $('#personRole').value !== 'admin';
++    const chosen = selected.management?.role === 'admin' ? selected.management.departments : self.open_departments;
++    $('#departmentChoices').replaceChildren(...self.open_departments.map(dept => {
++      const input = document.createElement('input'); input.type = 'checkbox'; input.value = dept;
++      input.checked = chosen.includes(dept);
++      const label = document.createElement('label'); label.append(input, dept); return label;
++    }));
++  }
++  async function lookup(id) {
++    const current = ++sequence;
++    selected = null;
++    $('#personDetails').hidden = true;
++    const profile = await adminApi(path(id));
++    if (current !== sequence) return;
++    selected = profile;
++    $('#personIdentity').textContent = profile.id_no + ' · 主部门 ' + profile.main_department;
++    showGrantLists($('#personGrants'), profile, grantId => change('/support/' + grantId, 'DELETE'));
++    const departments = managed.filter(d => d !== profile.main_department);
++    $('#supportDepartment').replaceChildren(...departments.map(d => new Option(d, d)));
++    $('#grantSupport').reset();
++    $('#grantSupport').hidden = !departments.length;
++    $('#manageRole').hidden = !superAdmin;
++    if (superAdmin) {
++      $('#personRole').value = profile.management.role;
++      selectRole();
++      const history = profile.role_history;
++      $('#roleHistory').hidden = !history.length;
++      $('#roleHistory ul').replaceChildren(...history.map(entry => {
++        const row = document.createElement('li');
++        const before = entry.before ? managementLabel(entry.before) : '首次初始化';
++        row.textContent = new Date(entry.at * 1000).toLocaleString('zh-CN') + ' · ' + entry.actor + ' · ' + before + ' → ' + managementLabel(entry.after);
++        return row;
++      }));
++    }
++    $('#personDetails').hidden = false;
++  }
++  async function change(suffix, method, body) {
++    if (!selected) return;
++    const id = selected.id_no;
++    try {
++      await adminApi(path(id) + suffix, {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
++      if (selected?.id_no === id) { await lookup(id); notice.textContent = '已保存'; }
++    } catch (error) { notice.textContent = error.message; }
++  }
++  $('#personRole').onchange = selectRole;
++  $('#employeeSearch').onsubmit = async event => {
++    event.preventDefault(); notice.textContent = '';
++    try { await lookup($('#lookupId').value.trim()); } catch (error) { notice.textContent = error.message; }
++  };
++  $('#grantSupport').onsubmit = event => {
++    event.preventDefault();
++    const iso = input => input.value ? new Date(input.value).toISOString() : null;
++    change('/support', 'POST', {department: $('#supportDepartment').value, starts_at: iso($('#supportStart')), ends_at: iso($('#supportEnd'))});
++  };
++  $('#manageRole').onsubmit = event => {
++    event.preventDefault();
++    const role = $('#personRole').value;
++    const body = {role};
++    if (role === 'admin') body.departments = Array.from(document.querySelectorAll('#departmentChoices input:checked'), input => input.value);
++    change('/role', 'PUT', body);
++  };
++  $('#employeeSearch').hidden = !managed.length;
++}
++
++bindMyPermissions();
 diff --git a/frontend/static/index.html b/frontend/static/index.html
-index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..8cabc776434701237a75eae89ca273dbd240a3c6 100644
+index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..3ae387ee1d86626eeb3b94de2864a47dfdc3f6df 100644
 --- a/frontend/static/index.html
 +++ b/frontend/static/index.html
 @@ -11 +11 @@
 -<body data-initial-view="__INITIAL_VIEW__">
 +<body data-initial-view="__INITIAL_VIEW__" data-employee-login="__EMPLOYEE_MODE__">
 @@ -41,0 +42 @@
-+      <div class="employee-account" __EMPLOYEE_HIDDEN__><span id="employeeIdentity">__EMPLOYEE_ACCOUNT__</span><button type="button" id="employeeLogout">退出登录</button></div>
-@@ -412,0 +414 @@
++      <div class="employee-account" __EMPLOYEE_HIDDEN__><button type="button" id="myPermissions" aria-haspopup="dialog" aria-label="我的权限" disabled><span id="employeeIdentity">__EMPLOYEE_ACCOUNT__</span> · 我的权限</button><button type="button" id="employeeLogout">退出登录</button></div>
+@@ -49,0 +51,4 @@
++  <dialog id="employeePermissions" class="app-dialog" aria-labelledby="myPermissionsTitle">
++    <div class="dialog-heading"><h2 id="myPermissionsTitle">我的权限</h2><form method="dialog"><button class="plain-btn">关闭</button></form></div>
++    <div class="dialog-body"><div id="employeeRights" aria-live="polite"></div><a href="/admin" id="myAdminLink" hidden>进入管理后台</a></div>
++  </dialog>
+@@ -412,0 +418,2 @@
++  <script src="/static/employee-permissions.js?v=__APP_VERSION__"></script>
 +  <script src="/static/employee-login.js?v=__APP_VERSION__"></script>
 diff --git a/frontend/static/login.html b/frontend/static/login.html
 new file mode 100644
