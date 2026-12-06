@@ -1,18 +1,18 @@
 依赖变更
 ========
-B002（2148281）至 P2 个人管理员与跨部门支援源码提交 935dc7e，累计包含 P1 工号登录与 Tool 大结果卸载。
+B002（2148281）至 P3 对话持续授权与恢复源码提交 73b7efa。累计包含 P1 工号登录、P2 管理与支援以及 Tool 大结果卸载。
 
 - Python、Node/npm、包清单、锁文件及运行环境要求均无变更。Windows 和 Linux/WSL 沿用原环境，无新增离线安装组件。
 - 新增可选配置 FAB_EMPLOYEE_LOGIN_MODE（默认 off）和 FAB_INITIAL_SUPER_ADMIN_ID_NO（默认空）。local_mock 使用进程提供的测试密码，仅限本机。正式公司认证与 Oracle 驱动待 P5。
-- 应用运行 SQLite 增加登录、个人管理员、支援及审计表。在个人管理员模式下，能力库和共享资料库按变更写入资源审计，报表目录在同次保存时写入 access_audit。安装和回退需保留现场数据与凭据，见手册。
+- 应用运行 SQLite 增加登录、个人管理员、支援及审计表。在个人管理员模式下，能力库和共享资料库按变更写入资源审计，报表目录在同次保存时写入 access_audit。P3 在现有消息及独立结果库的 JSON 元数据中记录实际授权依据，沿用原表和配置。ET/WET 模拟 Skill 的说明和清单随应用交付。备份、安装与回退见手册。
 
 版本与范围
 ==========
 内网基线编号 B002，维护者于 2026-12-05 确认已安装。
 内网基线提交：2148281fc7134cfbab5a5cabd39ccfa42fcf2a2f
 开发分支：feat/pe-ee-duty-workspace
-目标源码提交：935dc7e65308cfd3f06fcf298ac0aff3c81b2cfb
-累计交付 43 个文件，新增 10 个、修改 33 个，删除和重命名均为零。覆盖应用源码、前端、配置模板和 README。
+目标源码提交：73b7efad35d48be526eca6bbf5b751193293afaa
+累计交付 68 个文件，新增 17 个、修改 51 个，删除和重命名均为零。覆盖应用源码、前端、配置模板和 README。
 内网实际安装版本继续使用 B002。开发验收报告、配置及现场回退步骤见 docs/manual-update-guide.md。
 
 文件清单
@@ -24,36 +24,61 @@ M  app/agent_runtime/execution/loop_model_call.py
 M  app/agent_runtime/execution/loop_request.py
 M  app/agent_runtime/execution/loop_tool_round.py
 M  app/agent_runtime/execution/tool_result_bridge.py
+M  app/agent_runtime/preparation/context.py
 M  app/agent_runtime/result_access_run.py
 M  app/agent_runtime/stages/ready.py
 M  app/agent_runtime/synthesis/ready.py
 M  app/agent_runtime/tools/definition.py
+M  app/agent_runtime/tools/result_access.py
 M  app/api/capability_directory.py
 M  app/api/dependencies.py
 A  app/api/employee_login.py
 A  app/api/employee_permissions.py
 M  app/api/errors.py
 M  app/api/report_directory.py
+M  app/api/routers/chat.py
+M  app/api/routers/sessions.py
 M  app/api/routers/shared_documents.py
 M  app/api/routers/system.py
+M  app/api/schemas.py
+M  app/api/services/analysis_attachment.py
+M  app/api/services/chat.py
+M  app/api/services/chat_stream.py
 M  app/bootstrap/capability_catalog.py
+A  app/bootstrap/conversation_access.py
+M  app/bootstrap/default_tool_assembly.py
+A  app/bootstrap/department_chat.py
+M  app/bootstrap/duty_chat_skill.py
+M  app/bootstrap/lot_commonality_assembly.py
+M  app/bootstrap/result_access_assembly.py
+M  app/conversation/sessions.py
 A  app/core/employee_directory.py
 M  app/core/identity.py
 M  app/core/settings.py
 M  app/core/tool_result_units.py
+A  app/demo_data/department_alarms.py
 A  app/demo_data/employee_directory.py
 M  app/knowledge/shared_documents.py
 M  app/main.py
 M  app/persistence/department_schemas.py
 A  app/persistence/employee_access.py
 A  app/persistence/employee_sessions.py
+M  app/persistence/execution_store.py
 A  app/persistence/personnel_directory.py
+M  app/persistence/tool_result_store.py
+A  app/skills/et-equipment-diagnostic/SKILL.md
+A  app/skills/et-equipment-diagnostic/manifest.json
+A  app/skills/wet-equipment-diagnostic/SKILL.md
+A  app/skills/wet-equipment-diagnostic/manifest.json
 M  app/telemetry/http.py
 M  frontend/static/admin.css
 M  frontend/static/admin.html
 M  frontend/static/admin.js
+M  frontend/static/app.js
+M  frontend/static/app/chat/controller.js
 M  frontend/static/app/chat/presenter.js
 M  frontend/static/app/core/api.js
+M  frontend/static/app/sessions/controller.js
 M  frontend/static/capabilities.js
 A  frontend/static/employee-login.js
 A  frontend/static/employee-permissions.js
@@ -76,13 +101,15 @@ index 9c63f39e616ec8046487f7462ee59ba558d93a18..174514c20998fe1efa350634e1d502ac
 +# Optional one-time bootstrap after this ID_NO passes employee sign-in.
 +FAB_INITIAL_SUPER_ADMIN_ID_NO=
 diff --git a/README.md b/README.md
-index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..66fcb9885d286208cdec184fbffed098aec51060 100644
+index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..d12ffedf255719e5007d10ac96296e39278b9d26 100644
 --- a/README.md
 +++ b/README.md
-@@ -82,0 +83,4 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据
+@@ -82,0 +83,6 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据
 +在独立本机实例验证员工登录时，设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时测试密码 `FAB_MOCK_EMPLOYEE_PASSWORD`，启动后访问 `/login`。例如用 `MOCK006` 登录应显示主部门 ET。默认模式为 `off`。双平台启动命令见[P1 登录验证](docs/reports/duty-employee-login-p1.md)。
 +
 +试用个人管理员时，可在该实例首次登录前设置 `FAB_INITIAL_SUPER_ADMIN_ID_NO=MOCK001`。该工号验证成功后成为首位超级管理员，打开「我的权限 → 进入管理后台 → 人员与权限」即可按工号任免管理员、分配管辖部门和设置业务支援。工程师在「我的权限」查看有效期与撤销记录。[P2 操作及验收](docs/reports/duty-employee-permissions-p2.md)
++
++本地试用对话授权时，给 `MOCK006` 开通 WET 支援。新对话输入「查昨晚的设备报警」，确认 WET 后可以查看逐条机台记录。在另一条对话明确查询 ET，然后撤销 WET 支援。第一条对话显示只读归档，可从输入区查看权限或新建对话；ET 对话仍可继续。重新授予 WET 后，可在原对话继续追问。[P3 范围与验收](docs/reports/duty-conversation-access-p3.md)
 +
 diff --git a/app/agent_runtime/execution/loop_dispatch.py b/app/agent_runtime/execution/loop_dispatch.py
 index 81c1c1770453020eda3da5d65be53a3fcaa19ebd..97d57492acc55e1856cea1679139d45058b3f78b 100644
@@ -143,8 +170,18 @@ index 6827472bf302d81d82a50ac4b888333c22c9f346..e88effe856657644a6935db011e6043f
 @@ -123 +123 @@ def project_tool_result(
 -        "arguments": _trusted_arguments(submitted, result) if succeeded else {},
 +        "arguments": result_scope_arguments(submitted, result) if succeeded else {},
+diff --git a/app/agent_runtime/preparation/context.py b/app/agent_runtime/preparation/context.py
+index 110f10c896b97c259530e362d4f59d961d379469..b2d2b1326221421a963581194c3c9c3a69035dc1 100644
+--- a/app/agent_runtime/preparation/context.py
++++ b/app/agent_runtime/preparation/context.py
+@@ -218,0 +219,5 @@ async def _resolve_with_memory_service(
++                    from ..result_access_run import current_result_access
++
++                    access = current_result_access()
++                    if access and access.before_model:
++                        access.before_model()
 diff --git a/app/agent_runtime/result_access_run.py b/app/agent_runtime/result_access_run.py
-index adfac68377ec478d46ef297b843a85ef3f572632..38f6ad02670def4bac78b51b5a93cc27c2b13d5e 100644
+index adfac68377ec478d46ef297b843a85ef3f572632..e4933bbad52be56bd654fa1d6c574b2592b4764b 100644
 --- a/app/agent_runtime/result_access_run.py
 +++ b/app/agent_runtime/result_access_run.py
 @@ -10,0 +11 @@ from contextvars import ContextVar
@@ -205,19 +242,29 @@ index adfac68377ec478d46ef297b843a85ef3f572632..38f6ad02670def4bac78b51b5a93cc27
 +    return base, reads, largest
 +
 +
-@@ -58,0 +112 @@ class ResultAccessRun:
+@@ -52,0 +106,3 @@ class ResultAccessRun:
++        before_model=None,
++        snapshot_basis=None,
++        adopt_snapshot=None,
+@@ -57,0 +114,3 @@ class ResultAccessRun:
++        self.before_model = before_model
++        self.snapshot_basis = snapshot_basis
++        self.adopt_snapshot = adopt_snapshot
+@@ -58,0 +118 @@ class ResultAccessRun:
 +        self.registry = None
-@@ -63,0 +118 @@ class ResultAccessRun:
+@@ -63,0 +124 @@ class ResultAccessRun:
 +        self._presentations: dict[int, _ResultPresentation] = {}
-@@ -111,0 +167 @@ class ResultAccessRun:
+@@ -111,0 +173 @@ class ResultAccessRun:
 +        self.registry = registry
-@@ -158 +214 @@ class ResultAccessRun:
+@@ -122,0 +185 @@ class ResultAccessRun:
++                adopt_snapshot=self.adopt_snapshot,
+@@ -158 +221 @@ class ResultAccessRun:
 -    def render(self, tool, data, *, call_id, source_ref, scope=None, envelope=None):
 +    def render(self, tool, data, *, call_id, source_ref, scope=None, envelope=None, reuse_source=False):
-@@ -161 +217 @@ class ResultAccessRun:
+@@ -161 +224 @@ class ResultAccessRun:
 -        if source_ref in self._source_views:
 +        if reuse_source and source_ref in self._source_views:
-@@ -163,0 +220,8 @@ class ResultAccessRun:
+@@ -163,0 +227,8 @@ class ResultAccessRun:
 +        envelope = dict(envelope or {})
 +        if isinstance(data, dict):
 +            pages = (data, data.get("page"), data.get("pagination"))
@@ -226,20 +273,20 @@ index adfac68377ec478d46ef297b843a85ef3f572632..38f6ad02670def4bac78b51b5a93cc27
 +                envelope["source_limit"] = message
 +                self.notices.append({"status": "source_limited", "tool": tool, "call_id": call_id,
 +                                     "source_ref": source_ref, "message": message})
-@@ -166 +230 @@ class ResultAccessRun:
+@@ -166 +237 @@ class ResultAccessRun:
 -            payload = {"ok": True, "data": projected, **(envelope or {})}
 +            payload = {"ok": True, "data": projected, **envelope}
-@@ -172,4 +236,2 @@ class ResultAccessRun:
+@@ -172,4 +243,2 @@ class ResultAccessRun:
 -            large = (
 -                truncation is not None
 -                or len(canonical_json(payload).encode("utf-8")) > 8192
 -            )
 +            large = truncation is not None or _size(payload) > 8192
 +            valid = True
-@@ -177 +239 @@ class ResultAccessRun:
+@@ -177 +246 @@ class ResultAccessRun:
 -            payload, large = {**(envelope or {}), "ok": True, "data": None}, True
 +            payload, large = {**envelope, "ok": True, "data": None}, True
-@@ -179,4 +241,21 @@ class ResultAccessRun:
+@@ -179,4 +248,23 @@ class ResultAccessRun:
 -        if not large:
 -            self.views[call_id] = payload
 -            self._source_views[source_ref] = payload
@@ -261,11 +308,13 @@ index adfac68377ec478d46ef297b843a85ef3f572632..38f6ad02670def4bac78b51b5a93cc27
 +            "tool": entry.tool, "source_ref": entry.source_ref,
 +            "queried_at": entry.queried_at, "scope": entry.scope,
 +        }
++        if self.snapshot_basis:
++            metadata["access_basis"] = self.snapshot_basis()
 +        try:
 +            scope_fits = _size(metadata) <= 2560
 +        except (TypeError, ValueError, RecursionError, UnicodeError):
 +            scope_fits = False
-@@ -184,2 +263,5 @@ class ResultAccessRun:
+@@ -184,2 +272,5 @@ class ResultAccessRun:
 -            "call_id": call_id,
 -            "tool": tool,
 +            "call_id": entry.call_id,
@@ -273,7 +322,7 @@ index adfac68377ec478d46ef297b843a85ef3f572632..38f6ad02670def4bac78b51b5a93cc27
 +            "source_ref": entry.source_ref,
 +            "queried_at": entry.queried_at,
 +            **({"scope": entry.scope} if scope_fits else {"scope_omitted": True}),
-@@ -203,9 +285 @@ class ResultAccessRun:
+@@ -203,9 +294 @@ class ResultAccessRun:
 -                metadata = {
 -                    "tool": tool,
 -                    "source_ref": source_ref,
@@ -284,16 +333,16 @@ index adfac68377ec478d46ef297b843a85ef3f572632..38f6ad02670def4bac78b51b5a93cc27
 -                }
 -                if len(canonical_json(metadata).encode("utf-8")) > 2560:
 +                if not scope_fits:
-@@ -218 +292 @@ class ResultAccessRun:
+@@ -218 +301 @@ class ResultAccessRun:
 -                    call_id=call_id,
 +                    call_id=entry.call_id,
-@@ -220 +294 @@ class ResultAccessRun:
+@@ -220 +303 @@ class ResultAccessRun:
 -                    content=data,
 +                    content=entry.original,
-@@ -227,2 +300,0 @@ class ResultAccessRun:
+@@ -227,2 +309,0 @@ class ResultAccessRun:
 -                    queried_at=metadata["queried_at"],
 -                    scope=metadata["scope"],
-@@ -237,24 +309,5 @@ class ResultAccessRun:
+@@ -237,24 +318,5 @@ class ResultAccessRun:
 -        payload["result_access"] = notice
 -        # Keep a valid envelope: never slice the serialized JSON protocol itself.
 -        if len(canonical_json(payload).encode("utf-8")) > 8192:
@@ -323,7 +372,7 @@ index adfac68377ec478d46ef297b843a85ef3f572632..38f6ad02670def4bac78b51b5a93cc27
 +                "NO_SESSION": "当前入口没有会话，本次省略内容未保存。",
 +                "PATH_READ_UNSUPPORTED": "当前回答路径只提供预览，省略内容不可回读。",
 +            }.get(notice["reason"], notice["message"])
-@@ -262,3 +315,52 @@ class ResultAccessRun:
+@@ -262,3 +324,52 @@ class ResultAccessRun:
 -        self.views[call_id] = payload
 -        self._source_views[source_ref] = payload
 -        return payload
@@ -379,11 +428,11 @@ index adfac68377ec478d46ef297b843a85ef3f572632..38f6ad02670def4bac78b51b5a93cc27
 +        notice["coverage"] = compact["result_access"]["coverage"]
 +        view.clear()
 +        view.update(compact)
-@@ -310 +412,2 @@ class ResultAccessRun:
+@@ -310 +421,2 @@ class ResultAccessRun:
 -    def prepare_request(self, payload, session):
 +    def fit_messages(self, payload, session=None):
 +        """Budget successful tool views together, retaining failures and source identities."""
-@@ -315,42 +418,48 @@ class ResultAccessRun:
+@@ -315,42 +427,48 @@ class ResultAccessRun:
 -        messages = payload.get("messages", [])
 -        base_parts = [
 -            item.get("content", "") for item in messages if item.get("_fab_tool_result")
@@ -474,20 +523,23 @@ index adfac68377ec478d46ef297b843a85ef3f572632..38f6ad02670def4bac78b51b5a93cc27
 +        if self.closed or (self.session_id and self.store is not None and not self.authorized()):
 +            raise ResultRequestLimit("会话已删除、撤销或执行已结束")
 +        clean = {**payload, "messages": _wire_messages(messages)}
-@@ -447,0 +557,2 @@ def typed_result_view(agent_run, call, call_id, result):
+@@ -422,0 +541,2 @@ async def stream_result_model(session, payload, progress, state=None):
++    if run.before_model:
++        run.before_model()
+@@ -447,0 +568,2 @@ def typed_result_view(agent_run, call, call_id, result):
 +        from .execution.tool_result_bridge import result_scope_arguments
 +
-@@ -453 +564 @@ def typed_result_view(agent_run, call, call_id, result):
+@@ -453 +575 @@ def typed_result_view(agent_run, call, call_id, result):
 -            scope=json.loads(call.arguments),
 +            scope=result_scope_arguments(json.loads(call.arguments), result),
-@@ -473,0 +585 @@ def present_observations(observations):
+@@ -473,0 +596 @@ def present_observations(observations):
 +                    reuse_source=True,
-@@ -487 +599 @@ async def typed_model_stage(agent_run, request, *, model_stage):
+@@ -487 +610 @@ async def typed_model_stage(agent_run, request, *, model_stage):
 -    messages, payload_messages = [], []
 +    payload_messages = []
-@@ -495 +606,0 @@ async def typed_model_stage(agent_run, request, *, model_stage):
+@@ -495 +617,0 @@ async def typed_model_stage(agent_run, request, *, model_stage):
 -        messages.append(replace(message, content=content))
-@@ -497,2 +608,6 @@ async def typed_model_stage(agent_run, request, *, model_stage):
+@@ -497,2 +619,6 @@ async def typed_model_stage(agent_run, request, *, model_stage):
 -        if message.role == "tool" and view.get("format") in {"units", "unit_fragment"}:
 -            item["_fab_result_read"] = True
 +        if message.role == "tool":
@@ -496,15 +548,15 @@ index adfac68377ec478d46ef297b843a85ef3f572632..38f6ad02670def4bac78b51b5a93cc27
 +                item["_fab_result_read"] = True
 +            elif id(view) in access._presentations:
 +                item["_fab_view_id"] = message.tool_call_id
-@@ -499,0 +615,3 @@ async def typed_model_stage(agent_run, request, *, model_stage):
+@@ -499,0 +626,3 @@ async def typed_model_stage(agent_run, request, *, model_stage):
 +    clean, reserved = access.prepare_request(
 +        {"messages": payload_messages, "max_tokens": 8192}, None
 +    )
-@@ -505,3 +622,0 @@ async def typed_model_stage(agent_run, request, *, model_stage):
+@@ -505,3 +633,0 @@ async def typed_model_stage(agent_run, request, *, model_stage):
 -    _clean, reserved = access.prepare_request(
 -        {"messages": payload_messages, "max_tokens": 8192}, None
 -    )
-@@ -510 +625 @@ async def typed_model_stage(agent_run, request, *, model_stage):
+@@ -510 +636 @@ async def typed_model_stage(agent_run, request, *, model_stage):
 -        messages=tuple(messages),
 +        messages=tuple(replace(m, content=c["content"]) for m, c in zip(request.messages, clean["messages"], strict=True)),
 diff --git a/app/agent_runtime/stages/ready.py b/app/agent_runtime/stages/ready.py
@@ -558,6 +610,15 @@ index 3facbb5b86379fca6af2d84b58a3bfd8dc18daab..af33da22e4c505bdc1932a02c26313a5
 +            isinstance(key, str) and key.strip() for key in self.preview_fields
 +        ) or not isinstance(self.preview_order, str) or not self.preview_order.strip():
 +            raise TypeError("preview fields and source order must be non-empty names")
+diff --git a/app/agent_runtime/tools/result_access.py b/app/agent_runtime/tools/result_access.py
+index a46a7e44f35bcb332bf9faab985942383e5d53e8..b0bbde4d040e42a4e6584fc94bce639ed24366ff 100644
+--- a/app/agent_runtime/tools/result_access.py
++++ b/app/agent_runtime/tools/result_access.py
+@@ -192,0 +193 @@ class ResultReadAccess:
++    adopt_snapshot: Callable[[dict], None] | None = None
+@@ -281,0 +283,2 @@ class ResultReadAccess:
++                if self.adopt_snapshot is not None:
++                    self.adopt_snapshot(data)
 diff --git a/app/api/capability_directory.py b/app/api/capability_directory.py
 index e108ea8e32193c53e82f472bc94f0bb8e55419fb..642aa6c0fbfd42add47d2d38dea2ed255ed8259e 100644
 --- a/app/api/capability_directory.py
@@ -586,7 +647,7 @@ index bc661bf90924b3ec80515c1e1a37b5d2452d93e0..caddaa13b0194cb4d47c81f00d910158
 +    configured_token = settings.admin_api_token
 diff --git a/app/api/employee_login.py b/app/api/employee_login.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..609d162c10d2931e1e33774b60ba85d8eb833515
+index 0000000000000000000000000000000000000000..9e473afb2c313150054dd58e90dae3b9829463a5
 --- /dev/null
 +++ b/app/api/employee_login.py
 @@ -0,0 +1,218 @@
@@ -603,7 +664,7 @@ index 0000000000000000000000000000000000000000..609d162c10d2931e1e33774b60ba85d8
 +from starlette.concurrency import run_in_threadpool
 +
 +from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem
-+from ..core.identity import Principal, current_principal, reset_principal, set_principal
++from ..core.identity import Principal, current_principal, live_identity, reset_principal, set_principal
 +from ..core.identity_contracts import IdentityClaims
 +from ..persistence.employee_access import EmployeeAccess
 +from ..persistence.employee_sessions import SESSION_SECONDS, EmployeeSessions
@@ -694,15 +755,21 @@ index 0000000000000000000000000000000000000000..609d162c10d2931e1e33774b60ba85d8
 +    if path in _PUBLIC:
 +        await app(scope, receive, send)
 +        return
++    cookie = request.cookies.get(COOKIE, "")
++
++    def resolve():
++        employee_id, department = sessions.resolve(cookie, request.state.employee_sources.department)
++        management, support = access.rights(employee_id)
++        modules = (department,)
++        if management.role == "super_admin":
++            modules += tuple(sorted(OPEN_DEPARTMENTS - {department}))
++        claims = IdentityClaims(sessions.tenant, employee_id, authentication_scheme="verified", modules=modules)
++        return replace(Principal.from_claims(claims), support_departments=support, management=management)
++
 +    try:
-+        employee_id, department = await run_in_threadpool(
-+            sessions.resolve,
-+            request.cookies.get(COOKIE, ""),
-+            request.state.employee_sources.department,
-+        )
-+        request.state.employee_id = employee_id
-+        management, support = await run_in_threadpool(access.rights, employee_id)
-+        if (path == "/admin" or path.startswith("/api/admin/")) and management.role == "engineer":
++        principal = await run_in_threadpool(resolve)
++        request.state.employee_id = principal.user_id
++        if (path == "/admin" or path.startswith("/api/admin/")) and principal.management.role == "engineer":
 +            raise LoginProblem(403, "ADMIN_ACCESS_DENIED", "当前工号没有平台管理权限")
 +    except LoginProblem as error:
 +        if error.code == "EMPLOYEE_LOGIN_REQUIRED" and path in {"/", "/admin"}:
@@ -713,18 +780,12 @@ index 0000000000000000000000000000000000000000..609d162c10d2931e1e33774b60ba85d8
 +            response = _problem(error)
 +        await response(scope, receive, send)
 +        return
-+    modules = (department,)
-+    if management.role == "super_admin":
-+        modules += tuple(sorted(OPEN_DEPARTMENTS - {department}))
-+    claims = IdentityClaims(sessions.tenant, employee_id, authentication_scheme="verified", modules=modules)
-+    principal = replace(
-+        Principal.from_claims(claims),
-+        support_departments=support,
-+        management=management,
-+    )
 +    token = set_principal(principal)
 +    try:
-+        await app(scope, receive, send)
++        from ..bootstrap.conversation_access import employee_request
++
++        with live_identity(resolve), employee_request():
++            await app(scope, receive, send)
 +    finally:
 +        reset_principal(token)
 +
@@ -1088,6 +1149,53 @@ index 4f5b9587f5f599145fc9672fac5e18710d36b4d8..d1570e7cf7b50d956d0f3b355d9cb831
 @@ -203 +305 @@ def create_router(current_admin) -> RouterBundle:
 -            return save_directory(request).model_dump()
 +            return save_directory(request, manager=resource_admin()).model_dump()
+diff --git a/app/api/routers/chat.py b/app/api/routers/chat.py
+index 0b9bb301060b9fa9cb9fc5206941dd4b3ce76160..380de1fe250ad7794b54e5ffd0548a29c7792019 100644
+--- a/app/api/routers/chat.py
++++ b/app/api/routers/chat.py
+@@ -15,0 +16,4 @@ def postgres_request_claim(runtime, request):
++    from ...bootstrap.conversation_access import employee, require_session
++
++    if request.session_id and employee(runtime["current_principal"]()):
++        require_session(request.session_id)
+diff --git a/app/api/routers/sessions.py b/app/api/routers/sessions.py
+index 3c65794029360e35336e122d069b36ae79b0161e..a420ab2ba2702913350804b9c702279e85acd9c7 100644
+--- a/app/api/routers/sessions.py
++++ b/app/api/routers/sessions.py
+@@ -5,0 +6 @@ from ...bootstrap.result_access_assembly import filter_saved_history, saved_answ
++from ...bootstrap.conversation_access import employee, present, require_session
+@@ -20 +21,21 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
+-        return deps()["list_sessions"](q, limit, include_archived)
++        runtime = deps()
++        principal = runtime["current_principal"]()
++        if not employee(principal):
++            return runtime["list_sessions"](q, limit, include_archived)
++        found, offset = [], 0
++        needle = q.strip().casefold()
++        while len(found) < limit:
++            rows = runtime["list_sessions"]("", 50, include_archived, offset=offset)
++            for row in rows:
++                try:
++                    view = present(runtime["get_session"](row["session_id"]), principal)
++                except ValueError:  # Concurrent deletion.
++                    continue
++                preview = next((m["content"][:160] for m in reversed(view["messages"])
++                                if not m["metadata"].get("restricted")), "")
++                if needle in (view["title"] + " " + preview).casefold():
++                    found.append({**row, "title": view["title"], "last_message_preview": preview, "access": view["access"]})
++            if len(rows) < 50:
++                break
++            offset += len(rows)
++        return found[:limit]
+@@ -23,0 +45,2 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
++            if employee(deps()["current_principal"]()):
++                require_session(session_id)
+@@ -57,0 +81,2 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
++            if employee(runtime["current_principal"]()):
++                return present(result, runtime["current_principal"]())
+@@ -70,0 +96,2 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
++                if employee(principal):
++                    session = present(session, principal)
 diff --git a/app/api/routers/shared_documents.py b/app/api/routers/shared_documents.py
 index cd6619bc9dafe2c23f898541c161abfa9e86742c..1c109873ef42ccc9d29ab1e0ead587b5e0a195ed 100644
 --- a/app/api/routers/shared_documents.py
@@ -1153,8 +1261,240 @@ index 23e118a9a16a61bf83fc5112bb52de25e08caec7..c05a74a416065e4e932f2fc96979780f
 +    async def admin_index(request: Request):
 +        employee = deps()["current_principal"]() if getattr(request.state, "employee_id", None) else None
 +        return render_versioned_page("admin", employee=employee)
+diff --git a/app/api/schemas.py b/app/api/schemas.py
+index f82fd59610b1941393d7ae831644be3834dc4aac..60224679c22ffdf43f33e4017683fc5372f2444c 100644
+--- a/app/api/schemas.py
++++ b/app/api/schemas.py
+@@ -42,0 +43,3 @@ class ChatRequest(BaseModel):
++    skill_version: str | None = Field(default=None, max_length=48, pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
++    query_departments: list[ModuleId] = Field(default_factory=list, max_length=7)
++    equipment_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+@@ -45,0 +49,2 @@ class ChatRequest(BaseModel):
++        if self.skill_version and not self.skill_id:
++            raise ValueError("skill_version requires skill_id")
+diff --git a/app/api/services/analysis_attachment.py b/app/api/services/analysis_attachment.py
+index ba704b594b6b5e186a5d029494f40cfa435c10a8..9f89228b35a71d06189a954d978330b912fcd231 100644
+--- a/app/api/services/analysis_attachment.py
++++ b/app/api/services/analysis_attachment.py
+@@ -31 +31,6 @@ def attached_question(runtime: Mapping[str, Any], request: Any, principal: Any)
+-        summary = runtime["lot_commonality_service"]().read(reference, principal)
++        service = runtime["lot_commonality_service"]()
++        if getattr(principal, "management", None) is not None:
++            stored = service.store_factory().load(principal=principal, analysis_ref=reference, now=service.clock())
++            if not stored.content.get("_chat_access"):
++                raise runtime["http_problem"](403, "QUERY_SCOPE_UNAVAILABLE", "附件缺少可核实的部门范围，无法加入对话。", False)
++        summary = service.read(reference, principal)
+diff --git a/app/api/services/chat.py b/app/api/services/chat.py
+index 45264a229db1e7fd3b75455d085c9cc8b4f6ef38..00423afab89b6b813b326aa5f21d69289235d788 100644
+--- a/app/api/services/chat.py
++++ b/app/api/services/chat.py
+@@ -20,0 +21,5 @@ from ...bootstrap.result_access_assembly import (
++from ...bootstrap.conversation_access import (
++    UNKNOWN, current_turn, employee, message_claims, require_session,
++    scoped_principal, start_turn, visible_history,
++)
++from ...core.lot_commonality_view import CREATE_TOOL
+@@ -32,0 +38,39 @@ def _checklist_item(runtime, principal, reference):
++def seal_result(principal, result, user_message):
++    if not employee(principal):
++        return
++    from ...bootstrap.result_access_assembly import _access_claims
++
++    guard = current_turn()
++    # The dispatcher journals actual tools before adoption. Also carry terminal citations,
++    # including any source referenced by a model answer or a saved result page.
++    evidence = {**result, "tool_result_page": None} if result.get("tool_result_page") else result
++    citations = []
++    for claim in _access_claims(evidence):
++        if "tool" in claim:
++            # Internal paging adopts the original source receipt inside the reader.
++            if claim["tool"] != "read_tool_result" and not any(c.get("tool") == claim["tool"] for c in guard.claims):
++                citations.append(UNKNOWN)
++        elif "skill" not in claim:
++            citations.append(claim)
++    guard.used(*citations)
++    result["access_basis"] = {"version": 1, "claims": list(guard.claims)}
++    result["requested_scope"] = user_message["metadata"].get("requested_scope", {})
++
++
++def persist_answer(runtime, principal, session_id, result, user_message, request, recorder):
++    seal_result(principal, result, user_message)
++    references = analysis_references(result, getattr(request, "analysis_ref", None))
++    if references:
++        result["analysis_refs"] = references
++    result.update(session_id=session_id, request_id=runtime["current_request_id"](), client_message_id=request.client_message_id)
++    user_id = user_message["message_id"] if user_message else None
++    if employee(principal):
++        from ...conversation.sessions import save_authorized_answer
++
++        return save_authorized_answer(session_id, result, user_id, request.message, current_turn().check, recorder.complete)
++    recorder.complete(result)
++    message = runtime["append_message"](session_id, "assistant", result["answer"], result)
++    runtime["record_agent_result"](session_id, message["message_id"], result, user_message_id=user_id, question=request.message)
++    return message
++
++
+@@ -33,0 +78,24 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
++    guard = current_turn() if employee(principal) else None
++    if guard:
++        guard.check()
++        history = visible_history(history, principal)
++        from ...bootstrap.department_chat import resolve_turn
++
++        if not any((request.tool_result_ref, request.duty_check_ref, request.analysis_ref)):
++            decision = await resolve_turn(guard, request, principal, history, progress)
++            if decision is not None:
++                if request.skill_id:
++                    decision["requested_skill_id"] = request.skill_id
++                return decision
++            question = guard.question or question
++        if request.duty_check_ref:
++            guard.used({"duty_check": request.duty_check_ref})
++        if request.analysis_ref:
++            service = runtime["lot_commonality_service"]()
++            stored = service.store_factory().load(principal=principal, analysis_ref=request.analysis_ref, now=service.clock())
++            guard.used({"tool": CREATE_TOOL}, *stored.content["_chat_access"], {"analysis": request.analysis_ref})
++        if history:
++            if guard.departments:
++                scoped = scoped_principal(principal, guard.departments)
++                history = visible_history(history, scoped)
++            guard.used(*(c for group in message_claims(history) for c in group))
+@@ -66,2 +134,3 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
+-    skill = choose_chat_skill(question, getattr(request, "skill_id", None), principal, trusted_history)
+-    selection = ChatSkillRequest(principal, skill)
++    subject = scoped_principal(principal, guard.departments) if guard else principal
++    skill = choose_chat_skill(question, getattr(request, "skill_id", None), subject, trusted_history)
++    selection = ChatSkillRequest(subject, skill)
+@@ -82,0 +152,2 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
++        if guard and guard.departments:
++            result["department_query"] = {"departments": list(guard.departments), "topic": "query", "status": "executed"}
+@@ -92,0 +164,6 @@ class ChatService:
++        principal = runtime["current_principal"]()
++        continuous = employee(principal)
++        if continuous:
++            from ...bootstrap.department_chat import check_requested_scope
++
++            check_requested_scope(request, principal)
+@@ -112,0 +190,2 @@ class ChatService:
++        if continuous:
++            require_session(session_id)
+@@ -120,0 +200,3 @@ class ChatService:
++        request_scope = {k: getattr(request, k, None) for k in ("skill_version", "query_departments", "equipment_id",
++                                                                "analysis_ref", "tool_result_ref", "tool_result_cursor")
++                         if getattr(request, k, None)}
+@@ -121,0 +204,2 @@ class ChatService:
++            if continuous and cached.get("requested_scope", {}) != request_scope:
++                raise runtime["http_problem"](409, "IDEMPOTENCY_CONFLICT", "同一客户端消息编号不能更改查询范围。", False)
+@@ -137,0 +222,2 @@ class ChatService:
++        if continuous:
++            metadata.update(access_basis={"version": 1, "claims": []}, requested_scope=request_scope)
+@@ -147,0 +234 @@ class ChatService:
++            **({"authorize": lambda: require_session(session_id)} if continuous else {}),
+@@ -152,0 +240 @@ class ChatService:
++            or continuous and (message.get("metadata") or {}).get("requested_scope", {}) != request_scope
+@@ -161,0 +250,2 @@ class ChatService:
++        if continuous:
++            start_turn(session_id, message)
+@@ -227,0 +318,2 @@ class ChatService:
++            if employee(principal):
++                require_session(session_id)
+@@ -238,0 +331,5 @@ class ChatService:
++            async def observe(event):
++                if employee(principal):
++                    current_turn().check()
++                await recorder.observe(event)
++
+@@ -241,2 +338,2 @@ class ChatService:
+-                history or [item.model_dump() for item in request.history],
+-                recorder.observe,
++                history if employee(principal) else history or [item.model_dump() for item in request.history],
++                observe,
+@@ -250,17 +347 @@ class ChatService:
+-            recorder.complete(result)
+-            references = analysis_references(result, getattr(request, "analysis_ref", None))
+-            if references:
+-                result["analysis_refs"] = references
+-            result["session_id"] = session_id
+-            result["request_id"] = runtime["current_request_id"]()
+-            result["client_message_id"] = request.client_message_id
+-            message = runtime["append_message"](
+-                session_id, "assistant", result["answer"], result
+-            )
+-            runtime["record_agent_result"](
+-                session_id,
+-                message["message_id"],
+-                result,
+-                user_message_id=user_message["message_id"] if user_message else None,
+-                question=request.message,
+-            )
++            message = persist_answer(runtime, principal, session_id, result, user_message, request, recorder)
+@@ -279,0 +361,2 @@ class ChatService:
++            if employee(principal):
++                current_turn().check()
+@@ -306,0 +390,2 @@ class ChatService:
++            if employee(principal):
++                current_turn().check()
+diff --git a/app/api/services/chat_stream.py b/app/api/services/chat_stream.py
+index 19d48dae3d336c746cfd630e6b9d9a284d3a61dd..7face3414cba43187fd91e779eee7e91b36f19c6 100644
+--- a/app/api/services/chat_stream.py
++++ b/app/api/services/chat_stream.py
+@@ -9,0 +10 @@ from fastapi.responses import StreamingResponse
++from ...bootstrap.conversation_access import current_turn, employee, require_session
+@@ -11,2 +12,3 @@ from ...bootstrap.duty_chat_skill import DutySkillError
+-from .analysis_attachment import analysis_references, attached_question
+-from .chat import run_chat_agent
++from ...core.employee_directory import LoginProblem
++from .analysis_attachment import attached_question
++from .chat import persist_answer, run_chat_agent
+@@ -35,0 +38 @@ class ChatStreamService:
++        guard = current_turn() if employee(principal) and not cached else None
+@@ -45,0 +49,6 @@ class ChatStreamService:
++                if employee(principal):
++                    try:
++                        require_session(session_id)
++                    except LoginProblem as exc:
++                        yield runtime["_stream_line"]("error", detail=exc.detail, error=runtime["error_payload"](exc.code, exc.detail, False))
++                        return
+@@ -69,0 +79,2 @@ class ChatStreamService:
++                if guard:
++                    guard.check()
+@@ -124,0 +136,2 @@ class ChatStreamService:
++                    if guard:
++                        guard.check()
+@@ -143,19 +156 @@ class ChatStreamService:
+-                recorder.complete(result)
+-                references = analysis_references(result, getattr(request, "analysis_ref", None))
+-                if references:
+-                    result["analysis_refs"] = references
+-                result["session_id"] = session_id
+-                result["request_id"] = runtime["current_request_id"]()
+-                result["client_message_id"] = request.client_message_id
+-                message = runtime["append_message"](
+-                    session_id, "assistant", result["answer"], result
+-                )
+-                runtime["record_agent_result"](
+-                    session_id,
+-                    message["message_id"],
+-                    result,
+-                    user_message_id=user_message["message_id"]
+-                    if user_message
+-                    else None,
+-                    question=request.message,
+-                )
++                message = persist_answer(runtime, principal, session_id, result, user_message, request, recorder)
+@@ -188,0 +184,2 @@ class ChatStreamService:
++                if guard:
++                    guard.check()
+@@ -189,0 +187,7 @@ class ChatStreamService:
++            except LoginProblem as exc:
++                task.cancel()
++                await asyncio.gather(task, return_exceptions=True)
++                recorder.fail(exc.code)
++                runtime["finish_agent_run"](principal, "error", model=selected_model, error=exc.code)
++                activity_finished = True
++                yield runtime["_stream_line"]("error", detail=exc.detail, error=runtime["error_payload"](exc.code, exc.detail, False))
 diff --git a/app/bootstrap/capability_catalog.py b/app/bootstrap/capability_catalog.py
-index 80064de8561a6484eb115fd69d9d4b5d31761e03..96c6ea88eb29dab2de9c4a5725cfa352e1640589 100644
+index 80064de8561a6484eb115fd69d9d4b5d31761e03..173127ed2298159b4b8ecae3ded7127e11daca4c 100644
 --- a/app/bootstrap/capability_catalog.py
 +++ b/app/bootstrap/capability_catalog.py
 @@ -102 +102 @@ def policies():
@@ -1180,18 +1520,1143 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..96c6ea88eb29dab2de9c4a5725cfa352
 @@ -127 +141 @@ def skill_allowed(name, principal, rules=None):
 -    return rule is not None and permitted(rule, getattr(principal, "modules", ()))
 +    return rule is not None and permitted(rule, capability_departments(principal))
-@@ -167 +181 @@ def tool_allowed(name, principal, rules=None):
+@@ -155,0 +170,7 @@ def workflow_for(manifest):
++    if ref.component_id == "department-alarm-review":
++        from .department_chat import DepartmentAlarmWorkflow
++
++        if (getattr(get_settings(), "employee_login_mode", "off") == "local_mock" and ref.version == DepartmentAlarmWorkflow.version
++                and manifest.evidence_policy is None):
++            return DepartmentAlarmWorkflow()
++        return None
+@@ -167 +188,9 @@ def tool_allowed(name, principal, rules=None):
 -    return permitted(rule, getattr(principal, "modules", ()))
 +    return permitted(rule, capability_departments(principal))
-@@ -220 +234 @@ def inventory():
++
++
++def tool_version(name):
++    for definition in _BUILTIN_DEFINITIONS:
++        if definition.name == name:
++            return definition.version
++    provider = plugin_tools().get(name)
++    return provider.definition.version if provider else None
+@@ -220 +249 @@ def inventory():
 -def directory(principal, *, admin=False):
 +def directory(principal, *, admin=False, manager=None):
-@@ -227,0 +242,2 @@ def directory(principal, *, admin=False):
+@@ -227,0 +257,2 @@ def directory(principal, *, admin=False):
 +        if manager and registered and not manager.allows(rule["access"]):
 +            continue
-@@ -231 +247 @@ def directory(principal, *, admin=False):
+@@ -231 +262 @@ def directory(principal, *, admin=False):
 -            or not permitted(rule, getattr(principal, "modules", ()))
 +            or not permitted(rule, capability_departments(principal))
+diff --git a/app/bootstrap/conversation_access.py b/app/bootstrap/conversation_access.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..88b2983a0f58daf44ec133f71910ac39cf4e1e6e
+--- /dev/null
++++ b/app/bootstrap/conversation_access.py
+@@ -0,0 +1,354 @@
++"""Continuous authorization for employee conversations, using server-recorded evidence."""
++
++from __future__ import annotations
++
++import json
++from contextlib import contextmanager
++from contextvars import ContextVar
++from dataclasses import dataclass, field, replace
++
++from ..conversation import sessions
++from ..core.employee_directory import LoginProblem
++from ..core.identity import current_principal, refresh_principal
++from . import capability_catalog as catalog
++from .result_access_assembly import _access_claims, _sources_allowed
++
++UNKNOWN = {"unverifiable": True}
++PLACEHOLDER = "此条内容需要原查询权限，当前已隐藏。"
++_turn = ContextVar("employee_chat_turn", default=None)
++
++
++def employee(principal):
++    return getattr(principal, "management", None) is not None
++
++
++@contextmanager
++def employee_request():
++    token = _turn.set(None)
++    try:
++        yield
++    finally:
++        _turn.reset(token)
++
++
++def unique(claims):
++    return list({json.dumps(c, sort_keys=True): c for c in claims}.values())
++
++
++def scoped_principal(principal, departments):
++    return replace(principal, modules=tuple(departments), support_departments=())
++
++
++def result_claims(metadata):
++    """Only successful use contributes evidence. In old results require a provable data scope."""
++    basis = metadata.get("access_basis")
++    if basis is not None:
++        if (
++            isinstance(basis, dict)
++            and basis.get("version") == 1
++            and isinstance(basis.get("claims"), list)
++        ):
++            return basis["claims"]
++        return [UNKNOWN]
++    if not any(
++        metadata.get(k)
++        for k in (
++            "tool_trace",
++            "sources",
++            "context_access",
++            "duty_check_ref",
++            "skill_execution",
++            "tool_result_page",
++        )
++    ):
++        return [UNKNOWN]
++    claims = list(_access_claims(metadata))
++    for item in metadata.get("tool_trace") or ():
++        if not isinstance(item, dict):
++            return [UNKNOWN]
++        if not item.get("tool_status", item.get("status")):
++            return [UNKNOWN]
++        if item.get("tool") == "search_knowledge" or not successful(item):
++            continue
++        # Older typed receipts contain validated source scopes; request arguments alone are insufficient.
++        sources = item.get("sources") or ()
++        if not sources:
++            return [*claims, UNKNOWN]
++        for source in sources:
++            scope = source.get("scope", {}) if isinstance(source, dict) else {}
++            steps = scope.get("process_steps") or ()
++            if not steps or any(step not in PROCESS_DEPARTMENTS for step in steps):
++                return [*claims, UNKNOWN]
++            claims.extend(
++                {
++                    "department": PROCESS_DEPARTMENTS[step],
++                    "tool": item["tool"],
++                    **(
++                        {"version": item["tool_version"]}
++                        if item.get("tool_version")
++                        else {}
++                    ),
++                }
++                for step in steps
++            )
++    if (
++        metadata.get("analysis_refs")
++        or metadata.get("tool_result_page")
++        and not metadata.get("context_access")
++    ):
++        claims.append(UNKNOWN)
++    if not claims and metadata.get("tool_trace") and not metadata.get("sources"):
++        return []  # Only fully identified, unsuccessful calls remain.
++    return unique(claims or [UNKNOWN])
++
++
++PROCESS_DEPARTMENTS = {"LITHO": "PH", "ETCH": "ET", "EPI": "EPI", "WET": "WET"}
++
++
++def successful(entry):
++    return entry.get("tool_status", entry.get("status")) in (
++        "succeeded",
++        "success",
++        "ok",
++    )
++
++
++def message_claims(messages):
++    claims = []
++    for i, item in enumerate(messages):
++        meta = item.get("metadata") or {}
++        if item["role"] == "user" and "access_basis" not in meta:
++            # A legacy question can inherit its immediately paired reply's evidence.
++            nxt = messages[i + 1] if i + 1 < len(messages) else {}
++            meta = nxt.get("metadata") or {} if nxt.get("role") == "assistant" else {}
++        try:
++            claims.append(result_claims(meta))
++        except (TypeError, ValueError, KeyError, AttributeError):
++            claims.append([UNKNOWN])
++    return claims
++
++
++def allowed(principal, claim, rules):
++    try:
++        if not isinstance(claim, dict):
++            return False
++        dept = claim.get("department")
++        if dept and dept not in catalog.capability_departments(principal):
++            return False
++        subject = scoped_principal(principal, [dept]) if dept else principal
++        if "tool" in claim:
++            return (
++                "analyst" in subject.roles
++                and catalog.tool_allowed(claim["tool"], subject, rules)
++                and (
++                    not claim.get("version")
++                    or catalog.tool_version(claim["tool"]) == claim["version"]
++                )
++            )
++        if "skill" in claim:
++            from .duty_chat_skill import _installed
++
++            skill = _installed(subject, claim["skill"], required=False, rules=rules)
++            return bool(
++                skill
++                and (
++                    not claim.get("version")
++                    or claim["version"] == skill.manifest.version
++                )
++            )
++        if "source" in claim:
++            source = claim["source"]
++            if not isinstance(source, dict) or not any(
++                source.get(key) for key in ("chunk_id", "case_id", "reference_id")
++            ):
++                return False
++            return _sources_allowed(principal, [claim["source"]])
++        if "analysis" in claim:
++            from datetime import datetime, timezone
++
++            from ..conversation.result_lifecycle import session_results_permitted
++            from .storage_identity_assembly import configured_result_store
++
++            stored = configured_result_store().read_analysis(
++                kind="lot_commonality",
++                tenant_id=principal.tenant_id,
++                owner_id=principal.user_id,
++                analysis_ref=claim["analysis"],
++                now=datetime.now(timezone.utc),
++                permit=lambda sid: (
++                    sid is None
++                    or session_results_permitted(
++                        sid, principal.tenant_id, principal.user_id
++                    )
++                ),
++            )
++            return bool(stored.get("content", {}).get("_chat_access"))
++        if "duty_check" in claim:
++            from ..demo_data.shift_checklist import read_check
++
++            return bool(read_check(principal, claim["duty_check"]))
++        return set(claim) == {"department"} and bool(dept)
++    except Exception:  # noqa: BLE001 - an unavailable authority cannot attest to a saved source.
++        return False
++
++
++def evaluate(principal, claims, rules=None):
++    rules = catalog.policies() if rules is None else rules
++    missing = [
++        claim for claim in unique(claims) if not allowed(principal, claim, rules)
++    ]
++    departments = list(dict.fromkeys(catalog.capability_departments(principal)))
++    lost = sorted(
++        {
++            c["department"]
++            for c in missing
++            if isinstance(c, dict)
++            and isinstance(c.get("department"), str)
++            and c["department"] not in departments
++        }
++    )
++    reason = ""
++    if missing:
++        if UNKNOWN in missing:
++            reason = "旧记录的授权依据无法核实。"
++        elif lost:
++            reason = "当前缺少 " + "、".join(lost) + " 的数据权限。"
++        else:
++            reason = "原对话使用的技能、工具或资料权限当前不可用。"
++        reason += " 当前可使用通用及 " + "、".join(departments) + " 能力。"
++    return {
++        "read_only": bool(missing),
++        "reason": reason,
++        "departments": departments,
++        "missing_departments": lost,
++    }
++
++
++def display_claims(metadata):
++    """Unexecuted selections can affect visibility without making the conversation read-only."""
++    choice = metadata.get("department_query") or {}
++    scope = metadata.get("requested_scope", {})
++    if not isinstance(choice, dict) or not isinstance(scope, dict):
++        return [UNKNOWN]
++    skills = choice.get("skills", [])
++    departments = scope.get("query_departments", [])
++    if not isinstance(skills, list) or not isinstance(departments, list):
++        return [UNKNOWN]
++    claims = []
++    for skill in skills:
++        if not isinstance(skill, dict) or not (skill.get("id") and skill.get("version")):
++            return [UNKNOWN]
++        claims.append({"skill": skill["id"], "version": skill["version"]})
++    if choice.get("selected_skill"):
++        claims.append({"skill": choice["selected_skill"]})
++    if metadata.get("requested_skill_id"):
++        claims.append({"skill": metadata["requested_skill_id"]})
++    claims.extend({"department": d} for d in departments)
++    return claims
++
++
++def visible_history(messages, principal):
++    rules = catalog.policies()
++    return [
++        item
++        for item, basis in zip(messages, message_claims(messages))
++        if all(
++            allowed(principal, c, rules)
++            for c in [*basis, *display_claims(item.get("metadata") or {})]
++        )
++    ]
++
++
++def present(session, principal):
++    messages = session.get("messages", [])
++    bases = message_claims(messages)
++    rules = catalog.policies()
++    access = evaluate(principal, (c for group in bases for c in group), rules)
++    visible = []
++    hidden = False
++    for item, basis in zip(messages, bases):
++        if all(
++            allowed(principal, c, rules)
++            for c in [*basis, *display_claims(item.get("metadata") or {})]
++        ):
++            visible.append(item)
++        else:
++            hidden = True
++            visible.append(
++                {
++                    **{
++                        k: item[k]
++                        for k in ("message_id", "role", "created_at")
++                        if k in item
++                    },
++                    "content": PLACEHOLDER,
++                    "metadata": {"restricted": True},
++                }
++            )
++    title = (
++        "只读归档对话"
++        if access["read_only"]
++        else "值班对话"
++        if hidden
++        else session["title"]
++    )
++    return {**session, "title": title, "messages": visible, "access": access}
++
++
++def require_session(session_id, principal=None):
++    principal = principal or refresh_principal()
++    if not employee(principal) or not session_id:
++        return
++    try:
++        messages = sessions.access_history(session_id)
++    except ValueError:
++        raise LoginProblem(404, "SESSION_NOT_FOUND", "会话不存在或正在删除") from None
++    require_claims(principal, (c for group in message_claims(messages) for c in group))
++
++
++def require_claims(principal, claims):
++    access = evaluate(principal, claims)
++    if access["read_only"]:
++        raise LoginProblem(
++            403, "SESSION_READ_ONLY", "此对话已转为只读归档。" + access["reason"]
++        )
++
++
++@dataclass
++class TurnAccess:
++    session_id: str
++    message_id: int
++    claims: list = field(default_factory=list)
++    departments: tuple = ()
++    tools: frozenset = frozenset()
++    question: str = ""
++    pending: list = field(default_factory=list)
++
++    def check(self):
++        principal = refresh_principal()
++        require_session(self.session_id, principal)
++        require_claims(principal, self.claims)
++        if self.pending and evaluate(principal, self.pending)["read_only"]:
++            raise LoginProblem(
++                403, "QUERY_SCOPE_DENIED", "当前权限已变化，本轮受限查询已停止。"
++            )
++        return principal
++
++    def used(self, *claims):
++        additional = [c for c in unique(claims) if c not in self.claims]
++        if additional:
++            sessions.record_message_access(self.session_id, self.message_id, additional)
++            self.claims.extend(additional)
++        self.check()
++
++
++def current_turn():
++    return _turn.get()
++
++
++def start_turn(session_id, message):
++    if employee(current_principal()):
++        guard = TurnAccess(session_id, message["message_id"])
++        _turn.set(guard)
++        return guard
++    return None
+diff --git a/app/bootstrap/default_tool_assembly.py b/app/bootstrap/default_tool_assembly.py
+index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..c12ca83a5a538fa370fbddf87a8063bd888b6083 100644
+--- a/app/bootstrap/default_tool_assembly.py
++++ b/app/bootstrap/default_tool_assembly.py
+@@ -249,0 +250,15 @@ class _DefaultToolPolicy:
++        from .conversation_access import (
++            PROCESS_DEPARTMENTS,
++            current_turn,
++            scoped_principal,
++        )
++
++        guard = current_turn()
++        if guard is not None:
++            current = scoped_principal(guard.check(), guard.departments)
++            if not self.management.tool_allowed(name, current) or (
++                name != "search_knowledge" and (
++                    not scope.process_steps or any(PROCESS_DEPARTMENTS.get(step) not in guard.departments for step in scope.process_steps)
++                )
++            ):
++                return PolicyDecision(False, "SCOPE_DENIED", "来源不能限定本轮部门或对象。")
+@@ -277,0 +293,21 @@ class _DefaultToolPolicy:
++class _EmployeeDispatcher(ToolDispatcher):
++    async def dispatch(self, name, raw_arguments, context):
++        from .conversation_access import current_turn
++        from .duty_chat_skill import current_chat_skill
++
++        guard = current_turn()
++        guard.check()
++        result = await super().dispatch(name, raw_arguments, context)
++        if result.status.value == "succeeded":
++            claims = [{"tool": name, "version": result.tool_version, **({"department": d} if d else {})}
++                      for d in ((None,) if name == "search_knowledge" else guard.departments or (None,))]
++            if skill := current_chat_skill():
++                claims.extend({"skill": skill.package.manifest.skill_id, "version": skill.package.manifest.version,
++                               "department": d} for d in guard.departments)
++            if name == "search_knowledge" and isinstance(result.data, list):
++                from .result_access_assembly import _access_claims
++                claims.extend(_access_claims({"sources": result.data}))
++            guard.used(*claims)
++        return result
++
++
+@@ -454,0 +491,7 @@ def build_default_run_tools(
++    from .conversation_access import current_turn, scoped_principal
++
++    turn = current_turn()
++    if turn is not None:
++        subject = scoped_principal(turn.check(), turn.departments)
++        needed = skill.tools if skill else {step.tool for step in plan.steps} | {"search_knowledge"}
++        allowed = frozenset(name for name in allowed if name in turn.tools and name in needed and management.tool_allowed(name, subject))
+@@ -463 +506,2 @@ def build_default_run_tools(
+-    dispatcher = ToolDispatcher(
++    dispatcher_class = _EmployeeDispatcher if turn else ToolDispatcher
++    dispatcher = dispatcher_class(
+diff --git a/app/bootstrap/department_chat.py b/app/bootstrap/department_chat.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..f5b1acb1494d755f52953360565414987b7b547d
+--- /dev/null
++++ b/app/bootstrap/department_chat.py
+@@ -0,0 +1,472 @@
++"""Resolve an employee's query scope before giving a source or model any business context."""
++
++from __future__ import annotations
++
++import asyncio
++import re
++from datetime import datetime, time, timedelta
++from uuid import uuid4
++
++from ..agent_runtime.tools.contracts import ToolExecutionContext, ToolExecutionLimits
++from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem
++from ..core.settings import get_settings
++from ..demo_data.department_alarms import DepartmentAlarms, last_night
++from ..demo_data.shift_checklist import SHIFT_TZ
++from ..intent_runtime.routing import route_question
++from ..tools.named_queries.binding import create_named_query_binding
++from . import capability_catalog as catalog
++from .conversation_access import PROCESS_DEPARTMENTS, scoped_principal
++from .duty_chat_skill import _installed, require_skill
++
++ALARM_TOOL = "get_equipment_event_timeline"
++_DEPT = re.compile(
++    r"(?<![A-Z0-9_-])("
++    + "|".join(sorted(OPEN_DEPARTMENTS | {"MFG"}))
++    + r")(?![A-Z0-9_-])",
++    re.IGNORECASE,
++)
++_MACHINE = re.compile(
++    r"(?<![A-Z0-9_-])([A-Z]{2,8}-[A-Z0-9]+(?:-[A-Z0-9]+)*)(?![A-Z0-9_-])", re.IGNORECASE
++)
++_FOLLOW = re.compile(r"哪台|重复最多|同批|这些|这批|明细|继续|上一条|刚才")
++_ALARM = re.compile(r"报警|告警|设备异常排查")
++_PROCESS_TOOLS = frozenset(
++    {
++        "get_process_capability",
++        "get_sensor_summary",
++        "get_capability_trend",
++        "get_recent_excursions",
++        "get_equipment_excursion_history",
++    }
++)
++
++
++class DepartmentAlarmWorkflow:
++    workflow_id = "department-alarm-review"
++    version = "1.0.0"
++    required_evidence_policy = None
++    evidence_requirements = ()
++    evidence_validator = None
++
++    def matches(self, question, route):
++        return bool(_ALARM.search(question)) and route.request_type != "explanation"
++
++    def build(self, question, route):
++        from ..planning_runtime.duty_planner import create_duty_plan
++
++        return create_duty_plan(question, route)
++
++    def query(self, guard, principal, department, window, machine, run_id):
++        # The provider is bound to one authorized department; no all-department fetch exists.
++        guard.check()
++        subject = scoped_principal(principal, (department,))
++        binding = create_named_query_binding(
++            ALARM_TOOL, DepartmentAlarms(department, window), as_of=window[1].date()
++        )
++        args = {
++            "start": window[0].date().isoformat(),
++            "end": window[1].date().isoformat(),
++        }
++        if machine:
++            args["equipment_id"] = machine
++        value = binding.definition.parse(args)
++        context = ToolExecutionContext(
++            subject,
++            run_id,
++            uuid4().hex,
++            binding.dependencies,
++            limits=ToolExecutionLimits(1, 100),
++        )
++        prepared = binding.prepare(value, context)
++        result = binding.handler(prepared.input_value, context)
++        binding.definition.output_validator(result.data)
++        if result.row_count > 100 or any(
++            source.scope != prepared.scope for source in result.sources
++        ):
++            raise LoginProblem(503, "SOURCE_UNAVAILABLE", "报警来源无法核实查询范围。")
++        return result
++
++
++def _decision(text, departments=(), **detail):
++    return {
++        "answer": text,
++        "run_id": str(uuid4()),
++        "mode": "department_query",
++        "model": "local-rules",
++        "tool_trace": [],
++        "sources": [],
++        "department_query": {"departments": list(departments), **detail},
++    }
++
++
++def _window(question, previous):
++    if (
++        previous
++        and "window" in previous
++        and not re.search(r"昨晚|今天|昨天|\d{4}-", question)
++    ):
++        return tuple(datetime.fromisoformat(t) for t in previous["window"])
++    if "昨晚" in question or "昨夜" in question:
++        return last_night()
++    route = route_question(question)
++    start = datetime.combine(
++        datetime.fromisoformat(route.time_range.start).date(), time(), SHIFT_TZ
++    )
++    end = datetime.combine(
++        datetime.fromisoformat(route.time_range.end).date() + timedelta(days=1),
++        time(),
++        SHIFT_TZ,
++    )
++    return start, end
++
++
++def check_requested_scope(request, principal):
++    departments = list(
++        dict.fromkeys(
++            request.query_departments
++            or [v.upper() for v in _DEPT.findall(request.message)]
++        )
++    )
++    machines = {v.upper() for v in _MACHINE.findall(request.message)}
++    if request.equipment_id:
++        machines.add(request.equipment_id.upper())
++    available = catalog.capability_departments(principal)
++    if any(d not in available for d in departments):
++        raise LoginProblem(403, "QUERY_SCOPE_DENIED", "请求的部门超出当前业务权限。")
++    if (
++        _ALARM.search(request.message)
++        and departments
++        and machines
++        and (
++            len(departments) != 1
++            or not machines <= set(DepartmentAlarms.equipment.get(departments[0], ()))
++        )
++    ):
++        raise LoginProblem(403, "QUERY_SCOPE_DENIED", "机台不属于所选部门。")
++
++
++def _alarm_skills(principal, rules, requested, version, question):
++    if requested:
++        package = require_skill(principal, requested)
++        if not version or version != package.manifest.version:
++            raise LoginProblem(
++                409, "SKILL_VERSION_MISMATCH", "请重新选择当前发布版本的技能。"
++            )
++        return [package]
++    packages = []
++    for kind, name in rules:
++        if kind != "skill":
++            continue
++        package = _installed(principal, name, required=False, rules=rules)
++        if package and isinstance(
++            catalog.workflow_for(package.manifest), DepartmentAlarmWorkflow
++        ):
++            packages.append(package)
++    return packages
++
++
++async def resolve_turn(guard, request, principal, history, progress):
++    """Return a deterministic scoped answer or prepare the normal Agent's narrow tool set."""
++    question = request.message.strip()
++    previous = next(
++        (
++            m.get("metadata", {}).get("department_query", {})
++            for m in reversed(history)
++            if m["role"] == "assistant"
++        ),
++        {},
++    )
++    mentioned = list(dict.fromkeys(v.upper() for v in _DEPT.findall(question)))
++    explicit = list(dict.fromkeys(request.query_departments))
++    available = list(dict.fromkeys(catalog.capability_departments(principal)))
++    scope_reply = bool(
++        mentioned
++        and re.fullmatch(
++            r"(?:选择|就查|改查|只查|查|看)?\s*[A-Za-z]+[。！!]?", question
++        )
++    )
++    follow = bool(
++        previous
++        and (
++            _FOLLOW.search(question)
++            or scope_reply
++            or previous.get("status") == "choose_scope"
++            and explicit
++            or previous.get("status") == "choose_skill"
++            and request.skill_id
++        )
++    )
++    selected, version = request.skill_id, request.skill_version
++    if follow and previous.get("status") in {"choose_scope", "choose_skill"}:
++        if not selected:
++            selected, version = (
++                previous.get("selected_skill"),
++                previous.get("selected_version"),
++            )
++        guard.question = previous.get("question", question)
++    route = route_question(guard.question or question)
++    package = require_skill(principal, selected) if selected else None
++    choice = (
++        {"selected_skill": selected, "selected_version": version} if selected else {}
++    )
++    alarm = bool(
++        package
++        and isinstance(catalog.workflow_for(package.manifest), DepartmentAlarmWorkflow)
++    )
++    alarm = (
++        alarm
++        or bool(_ALARM.search(question) and route.request_type != "explanation")
++        or bool(follow and previous.get("topic") == "alarms")
++    )
++    business = (
++        alarm
++        or package
++        or explicit
++        or (
++            route.request_type != "explanation"
++            and (
++                mentioned
++                or route.intent
++                not in {
++                    "general_knowledge",
++                    "sop_lookup",
++                    "conversation",
++                    "unknown",
++                    "ambiguous",
++                }
++                or route.request_type in {"data_query", "diagnosis"}
++            )
++        )
++    )
++    if not business:
++        guard.tools = frozenset({"search_knowledge"})
++        if len(mentioned) == 1 and mentioned[0] in available:
++            guard.departments = tuple(mentioned)
++        return None
++    if any(d not in available for d in [*explicit, *mentioned]):
++        raise LoginProblem(403, "QUERY_SCOPE_DENIED", "请求的部门超出当前业务权限。")
++    if explicit and mentioned and set(explicit) != set(mentioned):
++        return _decision(
++            "文字和所选入口的部门不同，请确认本次查询部门。",
++            choices=available,
++            status="choose_scope",
++            topic="alarms" if alarm else "query",
++            question=question,
++            **choice,
++        )
++    machines = set(_MACHINE.findall(question))
++    if request.equipment_id:
++        machines.add(request.equipment_id)
++    machines = {v.upper() for v in machines}
++    owners = {
++        d for d, ids in DepartmentAlarms.equipment.items() if machines.intersection(ids)
++    }
++    resolved = explicit or mentioned
++    if not resolved:
++        if follow and previous.get("departments"):
++            resolved = previous["departments"]
++        elif len(owners) == 1:
++            resolved = list(owners)
++        elif route.process_steps and all(
++            s in PROCESS_DEPARTMENTS for s in route.process_steps
++        ):
++            resolved = list(
++                dict.fromkeys(PROCESS_DEPARTMENTS[s] for s in route.process_steps)
++            )
++        elif len(available) == 1:
++            resolved = available
++    if not resolved:
++        return _decision(
++            "查" + "还是".join(available) + "？",
++            choices=available,
++            status="choose_scope",
++            topic="alarms" if alarm else "query",
++            question=question,
++            **choice,
++        )
++    if len(resolved) > 1 and not re.search(r"比较|对比|分别|各自", question):
++        return _decision(
++            "请确认本轮查询的部门，或明确要求分别比较。",
++            choices=resolved,
++            status="choose_scope",
++            topic="alarms" if alarm else "query",
++            question=question,
++            **choice,
++        )
++    if (
++        any(d not in available for d in resolved)
++        or alarm
++        and machines
++        and (
++            len(machines) != 1
++            or len(resolved) != 1
++            or not machines <= set(DepartmentAlarms.equipment.get(resolved[0], ()))
++        )
++    ):
++        raise LoginProblem(
++            403, "QUERY_SCOPE_DENIED", "所选部门或机台不属于本轮获准范围。"
++        )
++    guard.departments = tuple(resolved)
++    if not alarm:
++        if len(resolved) > 1:
++            raise LoginProblem(
++                409, "QUERY_SCOPE_UNAVAILABLE", "该来源尚不能按部门分别查询比较。"
++            )
++        if package and version != package.manifest.version:
++            raise LoginProblem(
++                409, "SKILL_VERSION_MISMATCH", "请重新选择当前发布版本的技能。"
++            )
++        if (
++            request.equipment_id
++            or not route.process_steps
++            or any(
++                PROCESS_DEPARTMENTS.get(step) not in resolved
++                for step in route.process_steps
++            )
++        ):
++            raise LoginProblem(
++                409,
++                "QUERY_SCOPE_UNAVAILABLE",
++                "该业务来源无法核实所选部门和对象，未执行查询。",
++            )
++        guard.tools = _PROCESS_TOOLS | {"search_knowledge"}
++        return None
++    if get_settings().employee_login_mode != "local_mock" or not all(
++        d in DepartmentAlarms.equipment for d in resolved
++    ):
++        raise LoginProblem(
++            409,
++            "QUERY_SCOPE_UNAVAILABLE",
++            "所选部门的报警来源未提供受限查询，未执行比较。",
++        )
++    rules = catalog.policies()
++    skill = None
++    if package or len(resolved) == 1:
++        subject = scoped_principal(principal, resolved)
++        packages = _alarm_skills(subject, rules, selected, version, question)
++        if len(packages) > 1:
++            choices = [
++                {
++                    "id": p.manifest.skill_id,
++                    "version": p.manifest.version,
++                    "title": p.manifest.title,
++                    "owner": (rules["skill", p.manifest.skill_id]["access"] or {}).get(
++                        "owner"
++                    ),
++                }
++                for p in packages
++            ]
++            labels = "、".join(
++                f"{p['owner'] or '通用'} · {p['id']} v{p['version']}" for p in choices
++            )
++            return _decision(
++                "请在「选择技能」中选定要执行的流程：" + labels,
++                resolved,
++                topic="alarms",
++                status="choose_skill",
++                skills=choices,
++                question=previous.get("question", question) if follow else question,
++            )
++        skill = packages[0] if packages else None
++    if skill and (
++        not isinstance(catalog.workflow_for(skill.manifest), DepartmentAlarmWorkflow)
++        or {tool.name for tool in skill.manifest.tools} != {ALARM_TOOL}
++    ):
++        raise LoginProblem(
++            409, "SKILL_DEPENDENCY_UNAVAILABLE", "所选技能与该受控流程的依赖不匹配。"
++        )
++    guard.tools = frozenset({ALARM_TOOL})
++    guard.pending = [{"tool": ALARM_TOOL, "department": d} for d in resolved]
++    if skill:
++        guard.pending.extend(
++            {
++                "skill": skill.manifest.skill_id,
++                "version": skill.manifest.version,
++                "department": d,
++            }
++            for d in resolved
++        )
++    guard.check()
++    machine = next(iter(machines), None)
++    time_question = (
++        previous.get("question", question)
++        if follow and previous.get("status") in {"choose_scope", "choose_skill"}
++        else question
++    )
++    window = _window(time_question, previous if follow else {})
++    span = [t.isoformat() for t in window]
++    result = _decision(
++        "", resolved, topic="alarms", status="executed", window=span, groups=[]
++    )
++    lines = [f"查询窗口 {span[0]} 至 {span[1]}，按报警记录计数。"]
++    workflow = (
++        catalog.workflow_for(skill.manifest) if skill else DepartmentAlarmWorkflow()
++    )
++    for dept in resolved:
++        observed = await asyncio.to_thread(
++            workflow.query, guard, principal, dept, window, machine, result["run_id"]
++        )
++        guard.used(
++            {"tool": ALARM_TOOL, "version": observed.tool_version, "department": dept},
++            *(
++                [
++                    {
++                        "skill": skill.manifest.skill_id,
++                        "version": skill.manifest.version,
++                        "department": dept,
++                    }
++                ]
++                if skill
++                else []
++            ),
++        )
++        source = observed.sources[0].source_ref
++        group = {
++            "department": dept,
++            "source": source,
++            "window": span,
++            "count": observed.row_count,
++            "records": observed.data,
++        }
++        result["department_query"]["groups"].append(group)
++        result["tool_trace"].append(
++            {
++                "tool": ALARM_TOOL,
++                "tool_version": observed.tool_version,
++                "status": "ok",
++                "call_id": observed.call_id,
++                "row_count": observed.row_count,
++            }
++        )
++        lines.append(f"{dept} · {observed.row_count} 条 · 来源 {source}（本地模拟）")
++        lines.extend(
++            f"- {row['equipment_id']} · {row['event_time']} · {row['reason']}"
++            for row in observed.data
++        )
++        if "最多" in question and observed.data:
++            from collections import Counter
++
++            counts = Counter(row["equipment_id"] for row in observed.data)
++            peak = max(counts.values())
++            leaders = "、".join(
++                machine for machine, count in counts.items() if count == peak
++            )
++            lines.append(f"报警次数最多的机台为 {leaders}，各 {peak} 次。")
++        await progress(
++            {
++                "event": "tool_finished",
++                "tool": ALARM_TOOL,
++                "status": "ok",
++                "row_count": observed.row_count,
++            }
++        )
++    if skill:
++        result["skill_execution"] = {
++            "id": skill.manifest.skill_id,
++            "version": skill.manifest.version,
++            "title": skill.manifest.title,
++            "status": "executed",
++            "selection": "manual" if package else "automatic",
++        }
++    result["answer"] = "\n".join(lines)
++    return result
+diff --git a/app/bootstrap/duty_chat_skill.py b/app/bootstrap/duty_chat_skill.py
+index 68456d1caa70b7802de5db842e0d429deb49d6fe..d02b73983bdf60b804e6fcc39b1ee6dce58c9f03 100644
+--- a/app/bootstrap/duty_chat_skill.py
++++ b/app/bootstrap/duty_chat_skill.py
+@@ -155,0 +156,4 @@ class DutyChatSkill:
++        from .conversation_access import current_turn, scoped_principal
++
++        guard = current_turn()
++        principal = scoped_principal(guard.check(), guard.departments) if guard else self.principal
+@@ -157,2 +161,2 @@ class DutyChatSkill:
+-        return catalog.skill_allowed(self.package.manifest.skill_id, self.principal, rules) and all(
+-            catalog.tool_allowed(name, self.principal, rules) for name in self.tools
++        return catalog.skill_allowed(self.package.manifest.skill_id, principal, rules) and all(
++            catalog.tool_allowed(name, principal, rules) for name in self.tools
+diff --git a/app/bootstrap/lot_commonality_assembly.py b/app/bootstrap/lot_commonality_assembly.py
+index 0d319b6c09c0d69a8f2cb60365e00c821d72fcc4..f4ff566bdc817ff5485f6aa3f2f1a8793e1152ae 100644
+--- a/app/bootstrap/lot_commonality_assembly.py
++++ b/app/bootstrap/lot_commonality_assembly.py
+@@ -34,0 +35,8 @@ class ResultStoreAnalyses:
++            if session_id and getattr(principal, "management", None) is not None:
++                from ..core.employee_directory import LoginProblem
++                from .conversation_access import require_session
++
++                try:
++                    require_session(session_id)
++                except LoginProblem:
++                    return False
+@@ -47,0 +56,7 @@ class ResultStoreAnalyses:
++        if getattr(principal, "management", None) is not None and session_id:
++            from .conversation_access import current_turn
++
++            guard = current_turn()
++            if guard and guard.session_id == session_id:
++                guard.check()
++                content = {**content, "_chat_access": [*guard.claims, *({"department": d} for d in guard.departments)]}
+@@ -60,0 +76,6 @@ class ResultStoreAnalyses:
++        if getattr(principal, "management", None) is not None and "_chat_access" in stored["content"]:
++            from ..core.identity import refresh_principal
++            from .conversation_access import evaluate
++
++            if evaluate(refresh_principal(), stored["content"]["_chat_access"])["read_only"]:
++                raise LotCommonalityResultError("RESULT_UNAVAILABLE")
+diff --git a/app/bootstrap/result_access_assembly.py b/app/bootstrap/result_access_assembly.py
+index 25c67ec8adbb6f67a329e0dc827b1e8b651e6706..539c77dcf43b46c4f24d61f1061cf3f3f0b4828c 100644
+--- a/app/bootstrap/result_access_assembly.py
++++ b/app/bootstrap/result_access_assembly.py
+@@ -55 +55,2 @@ def _access_claims(result):
+-        yield {"tool": entry.get("tool")}
++        if entry.get("tool_status", entry.get("status")) in (None, "succeeded", "ok", "success"):
++            yield {"tool": entry.get("tool")}
+@@ -58 +59 @@ def _access_claims(result):
+-    if skill := result.get("skill_execution"):
++    if (skill := result.get("skill_execution")) and skill.get("status") not in ("clarification", "not_executed"):
+@@ -82,0 +84,4 @@ def history_access_claims(principal, messages):
++    if getattr(principal, "management", None) is not None:
++        from .conversation_access import message_claims, unique
++
++        return unique(c for basis in message_claims(messages) for c in basis)
+@@ -96,0 +102,4 @@ def saved_answer_allowed(principal, result):
++    if getattr(principal, "management", None) is not None:
++        from .conversation_access import evaluate, result_claims
++
++        return not evaluate(principal, result_claims(result))["read_only"]
+@@ -148,0 +158,9 @@ def make_result_access_run(session_id, run_id):
++    from ..core.identity import refresh_principal
++    from .conversation_access import (
++        current_turn,
++        employee,
++        evaluate,
++        require_session,
++        result_claims,
++    )
++
+@@ -150,0 +169 @@ def make_result_access_run(session_id, run_id):
++    guard = current_turn() if employee(principal) else None
+@@ -153,0 +173,2 @@ def make_result_access_run(session_id, run_id):
++        if employee(current):
++            require_session(session_id)
+@@ -166,0 +188,4 @@ def make_result_access_run(session_id, run_id):
++            if employee(current):
++                current = refresh_principal()
++                if evaluate(current, snapshot_claims(metadata))["read_only"]:
++                    return False
+@@ -172,0 +198,20 @@ def make_result_access_run(session_id, run_id):
++    def snapshot_claims(page):
++        if "access_basis" in page:
++            return result_claims(page)
++        from ..conversation.sessions import get_session
++
++        for item in get_session(session_id)["messages"]:
++            if item["role"] != "assistant":
++                continue
++            meta = item.get("metadata") or {}
++            if any(n.get("result_ref") == page.get("result_ref") and n.get("status") == "saved"
++                   and n.get("tool") == page.get("tool") and n.get("source_ref") == page.get("source_ref")
++                   for n in meta.get("tool_result_access") or ()):
++                return result_claims(meta)
++        return [{"unverifiable": True}]
++
++    def adopt_snapshot(page):
++        claims = snapshot_claims(page)
++        guard.used(*claims, {"tool": page["tool"]})
++        page.pop("access_basis", None)
++
+@@ -192,0 +238,3 @@ def make_result_access_run(session_id, run_id):
++        before_model=guard.check if guard else None,
++        snapshot_basis=(lambda: {"version": 1, "claims": list(guard.claims)}) if guard else None,
++        adopt_snapshot=adopt_snapshot if guard else None,
+diff --git a/app/conversation/sessions.py b/app/conversation/sessions.py
+index ee41ca4c2a2eb8be1e9ede6c9380d8a93eef03cf..e0b97071230d37fcc5d2410977810380649058ce 100644
+--- a/app/conversation/sessions.py
++++ b/app/conversation/sessions.py
+@@ -4,0 +5 @@ import uuid
++from contextlib import nullcontext
+@@ -82,0 +84,2 @@ def get_session(session_id: str) -> dict:
++        if not isinstance(item["metadata"], dict):
++            item["metadata"] = {}
+@@ -91 +94 @@ def get_session(session_id: str) -> dict:
+-def list_sessions(query: str = "", limit: int = 100, include_archived: bool = False) -> list[dict]:
++def list_sessions(query: str = "", limit: int = 100, include_archived: bool = False, *, offset: int = 0) -> list[dict]:
+@@ -110,0 +114 @@ def list_sessions(query: str = "", limit: int = 100, include_archived: bool = Fa
++    params.append(offset)
+@@ -120,2 +124,2 @@ def list_sessions(query: str = "", limit: int = 100, include_archived: bool = Fa
+-                ORDER BY s.updated_at DESC
+-                LIMIT ?""",
++                ORDER BY s.updated_at DESC, s.session_id
++                LIMIT ? OFFSET ?""",
+@@ -126,0 +131,53 @@ def list_sessions(query: str = "", limit: int = 100, include_archived: bool = Fa
++def record_message_access(session_id, message_id, basis):
++    """Persist actual use on the matching question even when a run is interrupted."""
++    tenant, owner = _scope()
++    with db_session() as db:
++        postgres = getattr(db, "is_postgres", False)
++        if not postgres:
++            db.execute("BEGIN IMMEDIATE")
++        row = db.execute(
++            "SELECT m.metadata_json FROM chat_messages m JOIN chat_sessions s ON s.session_id=m.session_id "
++            "WHERE m.session_id=? AND m.message_id=? AND m.role='user' AND s.tenant_id=? AND s.owner_user_id=?"
++            + (" FOR UPDATE OF m" if postgres else ""), (session_id, message_id, tenant, owner),
++        ).fetchone()
++        if not row:
++            raise ValueError("会话消息不存在")
++        metadata = json.loads(row[0] or "{}")
++        existing = metadata.get("access_basis", {}).get("claims", [])
++        merged = {json.dumps(item, sort_keys=True): item for item in [*existing, *basis]}
++        metadata["access_basis"] = {"version": 1, "claims": list(merged.values())}
++        db.execute("UPDATE agent.chat_messages SET metadata_json=? WHERE session_id=? AND message_id=?",
++                   (json.dumps(metadata, ensure_ascii=False), session_id, message_id))
++        db.commit()
++
++
++def access_history(session_id):
++    """Load only authorization receipts in the normal case, including turns outside model memory."""
++    tenant, owner = _scope()
++    with db_session() as db:
++        owned = db.execute(
++            "SELECT 1 FROM chat_sessions s WHERE s.session_id=? AND s.tenant_id=? AND s.owner_user_id=? "
++            "AND NOT EXISTS (SELECT 1 FROM session_result_deletions d WHERE d.session_id=s.session_id "
++            "AND d.tenant_id=s.tenant_id AND d.owner_user_id=s.owner_user_id)", (session_id, tenant, owner),
++        ).fetchone()
++        if not owned:
++            raise ValueError("会话不存在或正在删除")
++        if getattr(db, "is_postgres", False):
++            basis = "metadata_json::json ->> 'access_basis'"
++        else:
++            basis = "CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json,'$.access_basis') END"
++        rows = db.execute(
++            f"SELECT role,{basis},CASE WHEN ({basis}) IS NULL THEN metadata_json END FROM chat_messages "
++            "WHERE session_id=? ORDER BY message_id", (session_id,),
++        ).fetchall()
++    messages = []
++    for row in rows:
++        role, receipt, legacy = row[0], row[1], row[2]
++        try:
++            meta = {"access_basis": json.loads(receipt)} if receipt else json.loads(legacy or "{}")
++        except (TypeError, ValueError):
++            meta = {}
++        messages.append({"role": role, "metadata": meta if isinstance(meta, dict) else {}})
++    return messages
++
++
+@@ -265,0 +323,2 @@ def session_history(session_id: str, limit: int = 20) -> list[dict]:
++        if not isinstance(item["metadata"], dict):
++            item["metadata"] = {}
+@@ -321,0 +381 @@ def append_message(
++    *, transaction=None, authorize=None,
+@@ -327 +387 @@ def append_message(
+-    with db_session() as connection:
++    with (nullcontext(transaction) if transaction is not None else db_session()) as connection:
+@@ -370,0 +431,2 @@ def append_message(
++        if authorize is not None:
++            authorize()
+@@ -397 +459,2 @@ def append_message(
+-        connection.commit()
++        if transaction is None:
++            connection.commit()
+@@ -408,0 +472,11 @@ def append_message(
++def save_authorized_answer(session_id, result, user_message_id, question, authorize, finalize):
++    with db_session() as connection:
++        message = append_message(session_id, "assistant", result["answer"], result, transaction=connection)
++        record_agent_result(session_id, message["message_id"], result, user_message_id=user_message_id,
++                            question=question, transaction=connection)
++        finalize(result, transaction=connection)
++        authorize()
++        connection.commit()
++        return message
++
++
+@@ -415,0 +490 @@ def record_agent_result(
++    transaction=None,
+@@ -424 +499 @@ def record_agent_result(
+-    with db_session() as connection:
++    with (nullcontext(transaction) if transaction is not None else db_session()) as connection:
+@@ -530 +605,2 @@ def record_agent_result(
+-        connection.commit()
++        if transaction is None:
++            connection.commit()
 diff --git a/app/core/employee_directory.py b/app/core/employee_directory.py
 new file mode 100644
 index 0000000000000000000000000000000000000000..84f534796429a27d5d5d4af6d6bb153647e5c636
@@ -1296,27 +2761,46 @@ index 0000000000000000000000000000000000000000..84f534796429a27d5d5d4af6d6bb1536
 +            )
 +        return verified_id
 diff --git a/app/core/identity.py b/app/core/identity.py
-index 609177ea5905224239b4984152ab47da1c32c2ee..2c76c87f7bbcfac5cf2a234e6cd35c86f9ab7f60 100644
+index 609177ea5905224239b4984152ab47da1c32c2ee..0cd0305e449afb6dcb506cf83449c68255049a82 100644
 --- a/app/core/identity.py
 +++ b/app/core/identity.py
-@@ -4,0 +5 @@ from dataclasses import dataclass
+@@ -2,0 +3,2 @@ from __future__ import annotations
++from collections.abc import Callable
++from contextlib import contextmanager
+@@ -4,0 +7 @@ from dataclasses import dataclass
 +from typing import TYPE_CHECKING
-@@ -17,0 +19,3 @@ from .settings import get_settings
+@@ -17,0 +21,3 @@ from .settings import get_settings
 +if TYPE_CHECKING:
 +    from .employee_directory import ManagementScope
 +
-@@ -32,0 +37,2 @@ class Principal:
+@@ -22,0 +29,15 @@ _principal: ContextVar["Principal | None"] = ContextVar("fab_principal", default
++_refresh: ContextVar[Callable | None] = ContextVar("fab_refresh_identity", default=None)
++
++
++@contextmanager
++def live_identity(resolve):
++    token = _refresh.set(resolve)
++    try:
++        yield
++    finally:
++        _refresh.reset(token)
++
++
++def refresh_principal():
++    resolve = _refresh.get()
++    return resolve() if resolve else current_principal()
+@@ -32,0 +54,2 @@ class Principal:
 +    support_departments: tuple[str, ...] = ()
 +    management: ManagementScope | None = None
-@@ -94 +100 @@ class PrincipalContextMiddleware:
+@@ -94 +117 @@ class PrincipalContextMiddleware:
 -    def __init__(self, app):
 +    def __init__(self, app, employee_access=None):
-@@ -95,0 +102 @@ class PrincipalContextMiddleware:
+@@ -95,0 +119 @@ class PrincipalContextMiddleware:
 +        self.employee_access = employee_access
-@@ -98 +105 @@ class PrincipalContextMiddleware:
+@@ -98 +122 @@ class PrincipalContextMiddleware:
 -        if scope.get("type") != "http" or not scope.get("path", "").startswith("/api/"):
 +        if scope.get("type") != "http":
-@@ -102,0 +110,9 @@ class PrincipalContextMiddleware:
+@@ -102,0 +127,9 @@ class PrincipalContextMiddleware:
 +        if getattr(settings, "employee_login_mode", "off") != "off":
 +            if self.employee_access is None:
 +                await JSONResponse({"detail": "工号登录未配置"}, status_code=503)(scope, receive, send)
@@ -1452,6 +2936,73 @@ index 1c298ca410fbcbb777ef343ffab41f26619bee1b..a82d46e315a33d7bcf230b2cc0c83c7e
 +    return data, info
 +
 +
+diff --git a/app/demo_data/department_alarms.py b/app/demo_data/department_alarms.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..c6f886e126275bc4ee7a5deb5cde8dde0ec75b76
+--- /dev/null
++++ b/app/demo_data/department_alarms.py
+@@ -0,0 +1,61 @@
++"""Department-bound alarm source for the explicit local employee fixture."""
++
++from datetime import datetime, time, timedelta
++from typing import ClassVar
++
++from ..agent_runtime.tools.contracts import ToolSource, ToolSourceKind
++from ..tools.named_queries.contracts import NamedQuerySnapshot, named_query_scope
++from .shift_checklist import SHIFT_TZ
++
++
++def last_night():
++    now = datetime.now(SHIFT_TZ)
++    end = datetime.combine(now.date(), time(8), SHIFT_TZ)
++    if now < end:
++        end -= timedelta(days=1)
++    return end - timedelta(hours=12), end
++
++
++class DepartmentAlarms:
++    equipment: ClassVar[dict[str, tuple[str, ...]]] = {"ET": ("ET-A1",), "WET": ("WET-B1", "WET-B2")}
++
++    def __init__(self, department, window):
++        self.department = department
++        self.window = window
++
++    def fetch(self, query, principal):
++        if (
++            query.kind != "equipment_events"
++            or principal.modules != (self.department,)
++            or principal.support_departments
++        ):
++            raise PermissionError("报警查询范围不符")
++        if (
++            query.equipment_id
++            and query.equipment_id not in self.equipment[self.department]
++        ):
++            raise PermissionError("机台不属于所选部门")
++        anchor, _ = last_night()
++        records = []
++        for index, machine in enumerate(self.equipment[self.department]):
++            observed = anchor + timedelta(hours=index + 1)
++            if self.window[0] <= observed < self.window[1] and (
++                not query.equipment_id or query.equipment_id == machine
++            ):
++                records.append(
++                    {
++                        "equipment_id": machine,
++                        "event_time": observed.isoformat(),
++                        "event_type": "alarm",
++                        "duration_minutes": 5,
++                        "severity": "warning",
++                        "reason": "本地合成设备报警",
++                    }
++                )
++        source = ToolSource(
++            "mock:department-alarms/" + self.department,
++            "local-department-alarms",
++            ToolSourceKind.FAKE,
++            named_query_scope(query, principal),
++        )
++        return NamedQuerySnapshot(query, tuple(records), source)
 diff --git a/app/demo_data/employee_directory.py b/app/demo_data/employee_directory.py
 new file mode 100644
 index 0000000000000000000000000000000000000000..1908af1056a117d112897888cdbdb70c8f5082ad
@@ -2136,6 +3687,34 @@ index 0000000000000000000000000000000000000000..a7d4d314f43caa77941ca5a7c6eaa1db
 +                    (_token_key(token), self.tenant),
 +                )
 +                db.commit()
+diff --git a/app/persistence/execution_store.py b/app/persistence/execution_store.py
+index f07f6ee56cfd204d59c92277b2e4e56c6935f57a..aff1148b6b7676b23c07e9a757f2a38542302a04 100644
+--- a/app/persistence/execution_store.py
++++ b/app/persistence/execution_store.py
+@@ -4,0 +5 @@ import re
++from contextlib import nullcontext
+@@ -352 +353 @@ def _apply_trace(connection, run_id: str, trace: list[dict]) -> int:
+-def finalize_execution(run_id: str, status: str, reason: str = "") -> None:
++def finalize_execution(run_id: str, status: str, reason: str = "", *, transaction=None) -> None:
+@@ -357 +358 @@ def finalize_execution(run_id: str, status: str, reason: str = "") -> None:
+-    with db_session() as connection:
++    with (nullcontext(transaction) if transaction is not None else db_session()) as connection:
+@@ -404 +405,2 @@ def finalize_execution(run_id: str, status: str, reason: str = "") -> None:
+-        connection.commit()
++        if transaction is None:
++            connection.commit()
+@@ -638 +640 @@ class RunExecutionRecorder:
+-    def complete(self, result: dict) -> None:
++    def complete(self, result: dict, *, transaction=None) -> None:
+@@ -644,2 +646,6 @@ class RunExecutionRecorder:
+-            start_run_record(self.run_id, self.session_id, self.user_message_id, self.question, self.model)
+-        finalize_execution(result_run_id, "success")
++            if transaction is None:
++                start_run_record(self.run_id, self.session_id, self.user_message_id, self.question, self.model)
++        if transaction is None:
++            finalize_execution(result_run_id, "success")
++        else:
++            finalize_execution(result_run_id, "success", transaction=transaction)
 diff --git a/app/persistence/personnel_directory.py b/app/persistence/personnel_directory.py
 new file mode 100644
 index 0000000000000000000000000000000000000000..02b7c1f7c9038c8e62f0e0ad7230ae8843f64088
@@ -2176,6 +3755,113 @@ index 0000000000000000000000000000000000000000..02b7c1f7c9038c8e62f0e0ad7230ae88
 +                503, "PERSONNEL_UNAVAILABLE", "人员查询暂不可用，请稍后重试"
 +            ) from None
 +        return admitted_department(rows)
+diff --git a/app/persistence/tool_result_store.py b/app/persistence/tool_result_store.py
+index e0cdb2a95eb165204ad8effb69760695401d36b6..b688f512c410fa7ba0fe33cf4322249a651179bb 100644
+--- a/app/persistence/tool_result_store.py
++++ b/app/persistence/tool_result_store.py
+@@ -310 +310 @@ class ToolResultStore:
+-                if not authorize_snapshot(metadata, content):
++                if not authorize_snapshot({**metadata, "result_ref": result_ref}, content):
+diff --git a/app/skills/et-equipment-diagnostic/SKILL.md b/app/skills/et-equipment-diagnostic/SKILL.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..d5d1495a06dfc1092e2f55e94c083ab0741109fc
+--- /dev/null
++++ b/app/skills/et-equipment-diagnostic/SKILL.md
+@@ -0,0 +1,8 @@
++---
++name: et-equipment-diagnostic
++description: 通过本地模拟的受控报警来源，核对ET维护的设备报警记录、机台和班次。
++---
++
++# 设备异常排查
++
++确认查询部门和时间窗，逐项展示机台、报警时间与来源。管理员发布时配置允许使用此技能的部门。
+diff --git a/app/skills/et-equipment-diagnostic/manifest.json b/app/skills/et-equipment-diagnostic/manifest.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..cd38318d6f2849a91dd1fb528dfed225c03c8e02
+--- /dev/null
++++ b/app/skills/et-equipment-diagnostic/manifest.json
+@@ -0,0 +1,30 @@
++{
++  "schema_version": "2.0.0",
++  "version": "1.0.0",
++  "title": "设备异常排查",
++  "status": "published",
++  "process_steps": [],
++  "required_inputs": [
++    "department",
++    "time_range"
++  ],
++  "tools": [
++    {
++      "name": "get_equipment_event_timeline",
++      "version": "==1.0.0"
++    }
++  ],
++  "execution_modes": [
++    "ready"
++  ],
++  "workflow": {
++    "component_id": "department-alarm-review",
++    "version": "1.0.0"
++  },
++  "resources": [
++    {
++      "path": "SKILL.md",
++      "kind": "instructions"
++    }
++  ]
++}
+diff --git a/app/skills/wet-equipment-diagnostic/SKILL.md b/app/skills/wet-equipment-diagnostic/SKILL.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..b438d42241b81925a992f806fda9310c70cb186e
+--- /dev/null
++++ b/app/skills/wet-equipment-diagnostic/SKILL.md
+@@ -0,0 +1,8 @@
++---
++name: wet-equipment-diagnostic
++description: 通过本地模拟的受控报警来源，核对WET维护的设备报警记录、机台和班次。
++---
++
++# 设备异常排查
++
++确认查询部门和时间窗，逐项展示机台、报警时间与来源。管理员发布时配置允许使用此技能的部门。
+diff --git a/app/skills/wet-equipment-diagnostic/manifest.json b/app/skills/wet-equipment-diagnostic/manifest.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..cd38318d6f2849a91dd1fb528dfed225c03c8e02
+--- /dev/null
++++ b/app/skills/wet-equipment-diagnostic/manifest.json
+@@ -0,0 +1,30 @@
++{
++  "schema_version": "2.0.0",
++  "version": "1.0.0",
++  "title": "设备异常排查",
++  "status": "published",
++  "process_steps": [],
++  "required_inputs": [
++    "department",
++    "time_range"
++  ],
++  "tools": [
++    {
++      "name": "get_equipment_event_timeline",
++      "version": "==1.0.0"
++    }
++  ],
++  "execution_modes": [
++    "ready"
++  ],
++  "workflow": {
++    "component_id": "department-alarm-review",
++    "version": "1.0.0"
++  },
++  "resources": [
++    {
++      "path": "SKILL.md",
++      "kind": "instructions"
++    }
++  ]
++}
 diff --git a/app/telemetry/http.py b/app/telemetry/http.py
 index 155813a151644e401cd8c21d8f6a75912e74765c..bb669b77b3bc9e35d29cd8cb3f01c0efdff717ba 100644
 --- a/app/telemetry/http.py
@@ -2308,6 +3994,62 @@ index b8c125dc5a828c5a797c77084d02a67f2b6407ff..34b92355f5283f05eb2b9ca96ab648f5
 +    });
 +  } else if (adminState.token) loadOverview().then(showWorkspace).catch(() => {}); else showAuth();
 +  adminState.refreshTimer = window.setInterval(() => (employeeAdmin || adminState.token) && adminState.activeView === 'runtime' && loadOverview().catch(() => {}), 10000);
+diff --git a/frontend/static/app.js b/frontend/static/app.js
+index a70f012facee7d9e93bd3b920f08b01cc81441db..a5c18a2ecfb8877766015add17402237de28915a 100644
+--- a/frontend/static/app.js
++++ b/frontend/static/app.js
+@@ -79,0 +80 @@ const sessions = globalThis.FabSessionController.createSessionController({
++  clearChatContext: () => chat.clearChatContext(),
+@@ -89,0 +91 @@ const chat = globalThis.FabChatController.createChatController({
++  refreshConversationAccess: sessions.refreshConversationAccess,
+diff --git a/frontend/static/app/chat/controller.js b/frontend/static/app/chat/controller.js
+index dcf6503bba92c414547000e64de266555f4cf8d1..ebe8eb56fd1770e377ff08115c3f119e46a4b25f 100644
+--- a/frontend/static/app/chat/controller.js
++++ b/frontend/static/app/chat/controller.js
+@@ -9 +9 @@
+-      presenter, createConversation, loadSessionLibrary, newClientMessageId, thinkingEffort, chatDraftKey,
++      presenter, createConversation, loadSessionLibrary, refreshConversationAccess, newClientMessageId, thinkingEffort, chatDraftKey,
+@@ -55 +55 @@
+-            (item.title || item.name) + (item.dependencies_ready ? '' : '（依赖未就绪）'), item.name,
++            (item.title || item.name) + (item.owner ? ' · ' + item.owner : '') + (item.dependencies_ready ? '' : '（依赖未就绪）'), item.name,
+@@ -56,0 +57 @@
++          option.dataset.version = item.version || '';
+@@ -72 +73 @@
+-      setSelectedSkill(option?.value ? {id:option.value, title:option.textContent} : null);
++      setSelectedSkill(option?.value ? {id:option.value, title:option.textContent, version:option.dataset.version} : null);
+@@ -83,0 +85,6 @@
++  function clearChatContext() {
++    clearAnalysisAttachment();
++    setSelectedSkill(null);
++    $('#chatInput').value = '';
++    localStorage.removeItem(chatDraftKey);
++  }
+@@ -283 +290 @@
+-  async function streamAgent(message, clientMessageId, onProgress, diagnostics, effort = 'off', resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null) {
++  async function streamAgent(message, clientMessageId, onProgress, diagnostics, effort = 'off', resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null, skillVersion = null) {
+@@ -289 +296 @@
+-      else if (skillId) payload.skill_id = skillId;
++      else if (skillId) { payload.skill_id = skillId; if (skillVersion) payload.skill_version = skillVersion; }
+@@ -351,2 +358,2 @@
+-  async function sendChat(message, {clientMessageId = newClientMessageId(), isRetry = false, effort = thinkingEffort(), resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null} = {}) {
+-    const text = message.trim(); if (!text || state.streaming) return;
++  async function sendChat(message, {clientMessageId = newClientMessageId(), isRetry = false, effort = thinkingEffort(), resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null, skillVersion = null} = {}) {
++    const text = message.trim(); if (!text || state.streaming || state.conversationReadOnly) return;
+@@ -362,0 +370 @@
++        skillVersion = selectedSkill.version;
+@@ -372 +380 @@
+-      const result = await streamAgent(text, clientMessageId, event => updateLiveAnalysis(live, event), live.telemetry, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef);
++      const result = await streamAgent(text, clientMessageId, event => updateLiveAnalysis(live, event), live.telemetry, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef, skillVersion);
+@@ -377,0 +386 @@
++      if (result.department_query?.departments?.length) $('#agentMode').textContent = '当前范围：' + result.department_query.departments.join('、');
+@@ -383 +392 @@
+-        sendChat(text, {clientMessageId, isRetry:true, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef});
++        sendChat(text, {clientMessageId, isRetry:true, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef, skillVersion});
+@@ -387,0 +397 @@
++      await refreshConversationAccess?.();
+@@ -397 +407 @@
+-      renderAgentRequestError, sendChat, attachAnalysis, attachDutyCheck, clearAnalysisAttachment, bindSkillPicker,
++      renderAgentRequestError, sendChat, attachAnalysis, attachDutyCheck, clearAnalysisAttachment, clearChatContext, bindSkillPicker,
 diff --git a/frontend/static/app/chat/presenter.js b/frontend/static/app/chat/presenter.js
 index d39f8939eecd87230e3c97e9af7557eaa8ad6e3b..d9367ba1c87dab55b0aeb747225e4e605d457e8a 100644
 --- a/frontend/static/app/chat/presenter.js
@@ -2329,6 +4071,86 @@ index 9e4a6a2569a6418157b77ddd901bec517eb27845..5948024ec468125df380d7604b7107bc
 +      }
 +      throw apiError(payload, response);
 +    }
+diff --git a/frontend/static/app/sessions/controller.js b/frontend/static/app/sessions/controller.js
+index 620bd1383f31f9ef4fad185ca3623b19ddd5b38b..5a48e3d04591d502bf69b32a17bd24abadaac3bf 100644
+--- a/frontend/static/app/sessions/controller.js
++++ b/frontend/static/app/sessions/controller.js
+@@ -8 +8 @@
+-      state, $, escapeHtml, api, showToast, sourcePresenter, presenter,
++      state, $, escapeHtml, api, showToast, sourcePresenter, presenter, clearChatContext = () => {},
+@@ -27,0 +28,47 @@
++  const employeeMode = window.document?.body?.dataset.employeeLogin === 'on';
++  let refreshTimer, revision = 0;
++  function showAccess(access, profile) {
++    if (!employeeMode) return;
++    const wasLocked = state.conversationReadOnly;
++    state.conversationReadOnly = Boolean(access?.read_only);
++    if (state.conversationReadOnly && !wasLocked) clearChatContext();
++    $('#chatAccessNotice').hidden = !state.conversationReadOnly;
++    const causes = (access?.missing_departments || []).map(dept => {
++      const latest = profile?.recent?.find(grant => grant.department === dept);
++      return latest ? dept + (latest.status === 'expired' ? ' 支援已到期。' : ' 支援已撤销。') : '';
++    });
++    $('#chatAccessReason').textContent = causes.join('') + (access?.reason || '');
++    $('#chatForm').hidden = state.conversationReadOnly;
++    if (wasLocked && access && !access.read_only) showToast('权限已恢复，可以继续此对话');
++  }
++
++  async function refreshConversationAccess() {
++    if (!employeeMode || !state.sessionId) return;
++    const id = state.sessionId, current = ++revision;
++    clearTimeout(refreshTimer);
++    try {
++      const [session, profile] = await Promise.all([
++        api('/api/sessions/' + encodeURIComponent(id)), api('/api/auth/permissions'),
++      ]);
++      if (current !== revision || id !== state.sessionId) return;
++      const changed = state.conversationReadOnly !== Boolean(session.access.read_only);
++      showAccess(session.access, profile);
++      if (changed || session.access.read_only || !state.streaming) renderConversation(session.messages);
++      if ($('#sessionsView').classList.contains('active')) await loadSessionLibrary();
++      const deadlines = profile.support.map(g => g.status === 'scheduled' ? g.starts_at : g.ends_at).filter(t => t != null);
++      if (deadlines.length && current === revision) {
++        refreshTimer = setTimeout(refreshConversationAccess, Math.min(2147483647, Math.max(100, (Math.min(...deadlines) - profile.as_of) * 1000 + 30)));
++      }
++    } catch {
++      if (current !== revision || id !== state.sessionId) return;
++      showAccess({read_only:true, reason:'暂时无法核对当前权限，请稍后重新打开对话。'});
++      renderConversation([]);
++    }
++  }
++
++  if (employeeMode) {
++    window.addEventListener('focus', refreshConversationAccess);
++    $('#chatAccessProfile').onclick = () => $('#myPermissions').click();
++    $('#chatAccessNew').onclick = () => createConversation();
++  }
++
+@@ -29,0 +77 @@
++    if (employeeMode && state.sessionId) clearChatContext();
+@@ -31,0 +80 @@
++    if (employeeMode) { showAccess(null); await refreshConversationAccess(); }
+@@ -42,0 +92 @@
++        if (employeeMode) { showAccess(session.access); await refreshConversationAccess(); }
+@@ -62,0 +113 @@
++    if (employeeMode && sessionId !== state.sessionId) clearChatContext();
+@@ -65,0 +117 @@
++    if (employeeMode) { showAccess(session.access); await refreshConversationAccess(); }
+@@ -127 +179 @@
+-        return `<article class="session-library-item${active}${selected}" data-library-session-id="${escapeHtml(session.session_id)}"><input class="session-select-checkbox" type="checkbox" aria-label="选择 ${escapeHtml(session.title)}" ${selected ? 'checked' : ''}><button class="session-library-open" type="button"><strong>${escapeHtml(session.title)}</strong><span>${timestamp} · ${session.message_count} 条消息${session.model ? ` · ${escapeHtml(session.model)}` : ''}</span><small>${escapeHtml(session.last_message_preview || '空会话')}</small></button><span class="session-state${archived ? ' archived' : ''}">${archived ? '已归档' : '活跃'}</span><details class="session-item-menu"><summary title="会话操作" aria-label="会话操作"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary><div>${actions}</div></details></article>`;
++        return `<article class="session-library-item${active}${selected}" data-library-session-id="${escapeHtml(session.session_id)}"><input class="session-select-checkbox" type="checkbox" aria-label="选择 ${escapeHtml(session.title)}" ${selected ? 'checked' : ''}><button class="session-library-open" type="button"><strong>${escapeHtml(session.title)}</strong><span>${timestamp} · ${session.message_count} 条消息${session.model ? ` · ${escapeHtml(session.model)}` : ''}</span><small>${escapeHtml(session.last_message_preview || '空会话')}</small></button><span class="session-state${archived ? ' archived' : ''}">${session.access?.read_only ? '只读归档' : archived ? '已归档' : '活跃'}</span><details class="session-item-menu"><summary title="会话操作" aria-label="会话操作"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary><div>${actions}</div></details></article>`;
+@@ -139 +191 @@
+-    $('#sessionLibraryMeta').innerHTML = `<span>${session.archived_at ? '已归档' : '活跃会话'}</span><span>${session.messages.length} 条消息</span>${session.model ? `<span>${escapeHtml(session.model)}</span>` : ''}<span>创建 ${created}</span><span>更新 ${updated}</span>`;
++    $('#sessionLibraryMeta').innerHTML = `<span>${session.access?.read_only ? '只读归档' : session.archived_at ? '已归档' : '活跃会话'}</span><span>${session.messages.length} 条消息</span>${session.model ? `<span>${escapeHtml(session.model)}</span>` : ''}<span>创建 ${created}</span><span>更新 ${updated}</span>`;
+@@ -143 +195 @@
+-    $('#continueLibrarySession').textContent = session.archived_at ? '恢复并继续' : '在助手中继续';
++    $('#continueLibrarySession').textContent = session.access?.read_only ? '查看只读对话' : session.archived_at ? '恢复并继续' : '在助手中继续';
+@@ -231,0 +284,2 @@
++    if (employeeMode) clearChatContext();
++    showAccess(null);
+@@ -363 +417 @@
+-      renderConversation, createConversation, restoreConversation, sessionGroup, openSession,
++      renderConversation, createConversation, restoreConversation, sessionGroup, openSession, refreshConversationAccess,
 diff --git a/frontend/static/capabilities.js b/frontend/static/capabilities.js
 index a7644ce51c5d06c5e176f048bb7e7a1d71b17f98..95183db854688c319de277098ccd811f01afbf79 100644
 --- a/frontend/static/capabilities.js
@@ -2596,7 +4418,7 @@ index 0000000000000000000000000000000000000000..ccf9379d001222cb390fd1d87f0dbe7a
 +
 +bindMyPermissions();
 diff --git a/frontend/static/index.html b/frontend/static/index.html
-index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..3ae387ee1d86626eeb3b94de2864a47dfdc3f6df 100644
+index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..ab7b04fd9b049c9a40e8cd87a496e54ea6891bfe 100644
 --- a/frontend/static/index.html
 +++ b/frontend/static/index.html
 @@ -11 +11 @@
@@ -2609,7 +4431,13 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..3ae387ee1d86626eeb3b94de2864a47d
 +    <div class="dialog-heading"><h2 id="myPermissionsTitle">我的权限</h2><form method="dialog"><button class="plain-btn">关闭</button></form></div>
 +    <div class="dialog-body"><div id="employeeRights" aria-live="polite"></div><a href="/admin" id="myAdminLink" hidden>进入管理后台</a></div>
 +  </dialog>
-@@ -412,0 +418,2 @@
+@@ -287,0 +293,5 @@
++      <section id="chatAccessNotice" class="chat-form" aria-live="polite" hidden>
++        <strong>只读归档</strong><p id="chatAccessReason"></p>
++        <button type="button" class="plain-btn" id="chatAccessProfile">查看我的权限</button>
++        <button type="button" class="primary-btn" id="chatAccessNew">新建对话</button>
++      </section>
+@@ -412,0 +423,2 @@
 +  <script src="/static/employee-permissions.js?v=__APP_VERSION__"></script>
 +  <script src="/static/employee-login.js?v=__APP_VERSION__"></script>
 diff --git a/frontend/static/login.html b/frontend/static/login.html
