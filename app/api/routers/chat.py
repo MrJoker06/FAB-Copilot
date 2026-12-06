@@ -13,6 +13,10 @@ from .runtime import NamespaceProvider, RouterBundle
 
 @contextmanager
 def postgres_request_claim(runtime, request):
+    from ...bootstrap.conversation_access import employee, require_session
+
+    if request.session_id and employee(runtime["current_principal"]()):
+        require_session(request.session_id)
     if not request.session_id or not request.client_message_id:
         yield False
         return

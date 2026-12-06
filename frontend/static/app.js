@@ -77,6 +77,7 @@ const commonality = globalThis.FabCommonalityController.createCommonalityControl
 });
 const sessions = globalThis.FabSessionController.createSessionController({
   state, $, escapeHtml, api, showToast, sourcePresenter, presenter,
+  clearChatContext: () => chat.clearChatContext(),
   getShowView: () => layout.showView,
   getSetAgentOpen: () => layout.setAgentOpen,
 });
@@ -87,6 +88,7 @@ const chat = globalThis.FabChatController.createChatController({
   state, $, escapeHtml, api, identityHeaders, FabApiError, apiError,
   thinkingControl: globalThis.FabThinkingControl, toolLabels, presenter,
   createConversation: sessions.createConversation,
+  refreshConversationAccess: sessions.refreshConversationAccess,
   loadSessionLibrary: sessions.loadSessionLibrary,
   newClientMessageId, thinkingEffort: model.thinkingEffort,
   chatDraftKey: CHAT_DRAFT_KEY,

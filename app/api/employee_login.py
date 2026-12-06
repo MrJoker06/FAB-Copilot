@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.concurrency import run_in_threadpool
 
 from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem
-from ..core.identity import Principal, current_principal, reset_principal, set_principal
+from ..core.identity import Principal, current_principal, live_identity, reset_principal, set_principal
 from ..core.identity_contracts import IdentityClaims
 from ..persistence.employee_access import EmployeeAccess
 from ..persistence.employee_sessions import SESSION_SECONDS, EmployeeSessions
@@ -102,15 +102,21 @@ async def employee_access(app, scope, receive, send, settings, *, sources_factor
     if path in _PUBLIC:
         await app(scope, receive, send)
         return
+    cookie = request.cookies.get(COOKIE, "")
+
+    def resolve():
+        employee_id, department = sessions.resolve(cookie, request.state.employee_sources.department)
+        management, support = access.rights(employee_id)
+        modules = (department,)
+        if management.role == "super_admin":
+            modules += tuple(sorted(OPEN_DEPARTMENTS - {department}))
+        claims = IdentityClaims(sessions.tenant, employee_id, authentication_scheme="verified", modules=modules)
+        return replace(Principal.from_claims(claims), support_departments=support, management=management)
+
     try:
-        employee_id, department = await run_in_threadpool(
-            sessions.resolve,
-            request.cookies.get(COOKIE, ""),
-            request.state.employee_sources.department,
-        )
-        request.state.employee_id = employee_id
-        management, support = await run_in_threadpool(access.rights, employee_id)
-        if (path == "/admin" or path.startswith("/api/admin/")) and management.role == "engineer":
+        principal = await run_in_threadpool(resolve)
+        request.state.employee_id = principal.user_id
+        if (path == "/admin" or path.startswith("/api/admin/")) and principal.management.role == "engineer":
             raise LoginProblem(403, "ADMIN_ACCESS_DENIED", "当前工号没有平台管理权限")
     except LoginProblem as error:
         if error.code == "EMPLOYEE_LOGIN_REQUIRED" and path in {"/", "/admin"}:
@@ -121,18 +127,12 @@ async def employee_access(app, scope, receive, send, settings, *, sources_factor
             response = _problem(error)
         await response(scope, receive, send)
         return
-    modules = (department,)
-    if management.role == "super_admin":
-        modules += tuple(sorted(OPEN_DEPARTMENTS - {department}))
-    claims = IdentityClaims(sessions.tenant, employee_id, authentication_scheme="verified", modules=modules)
-    principal = replace(
-        Principal.from_claims(claims),
-        support_departments=support,
-        management=management,
-    )
     token = set_principal(principal)
     try:
-        await app(scope, receive, send)
+        from ..bootstrap.conversation_access import employee_request
+
+        with live_identity(resolve), employee_request():
+            await app(scope, receive, send)
     finally:
         reset_principal(token)
 

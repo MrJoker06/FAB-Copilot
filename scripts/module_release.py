@@ -88,7 +88,13 @@ def ownership() -> tuple[dict[str, str], list[str]]:
             raise ValueError(f"invalid MOD-003 managed member: {name}")
         result[name] = group
         groups.add(group)
-    for relative in load_spec().get("skill_assets", []):
+    spec = load_spec()
+    for member in spec.get("application_resources", []):
+        relative = _safe(member)
+        if relative.parts[:2] != ("app", "skills") or member in result or not (ROOT / relative).is_file():
+            raise ValueError(f"invalid application skill resource: {member}")
+        result[member] = "application_bundle"
+    for relative in spec.get("skill_assets", []):
         if not isinstance(relative, str):
             raise TypeError("skill asset must be a path")
         _safe(relative)

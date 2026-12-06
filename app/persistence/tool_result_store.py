@@ -307,7 +307,7 @@ class ToolResultStore:
             metadata = json.loads(row[0])
             content = json.loads(row[1])
             if authorize_snapshot is not None:
-                if not authorize_snapshot(metadata, content):
+                if not authorize_snapshot({**metadata, "result_ref": result_ref}, content):
                     raise ResultStoreError("RESULT_UNAVAILABLE")
                 self._permitted(connection, scope, permit)
             key = (

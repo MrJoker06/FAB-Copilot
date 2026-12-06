@@ -247,6 +247,21 @@ class _DefaultToolPolicy:
     def authorize(
         self, principal: object, name: str, scope: ToolScope
     ) -> PolicyDecision:
+        from .conversation_access import (
+            PROCESS_DEPARTMENTS,
+            current_turn,
+            scoped_principal,
+        )
+
+        guard = current_turn()
+        if guard is not None:
+            current = scoped_principal(guard.check(), guard.departments)
+            if not self.management.tool_allowed(name, current) or (
+                name != "search_knowledge" and (
+                    not scope.process_steps or any(PROCESS_DEPARTMENTS.get(step) not in guard.departments for step in scope.process_steps)
+                )
+            ):
+                return PolicyDecision(False, "SCOPE_DENIED", "来源不能限定本轮部门或对象。")
         if (
             name not in self._declared
             or (self.management and not self.management.tool_allowed(name, principal))
@@ -273,6 +288,27 @@ class _DefaultToolPolicy:
                 False, "SCOPE_DENIED", "This scope is not authorized."
             )
         return PolicyDecision(True)
+
+
+class _EmployeeDispatcher(ToolDispatcher):
+    async def dispatch(self, name, raw_arguments, context):
+        from .conversation_access import current_turn
+        from .duty_chat_skill import current_chat_skill
+
+        guard = current_turn()
+        guard.check()
+        result = await super().dispatch(name, raw_arguments, context)
+        if result.status.value == "succeeded":
+            claims = [{"tool": name, "version": result.tool_version, **({"department": d} if d else {})}
+                      for d in ((None,) if name == "search_knowledge" else guard.departments or (None,))]
+            if skill := current_chat_skill():
+                claims.extend({"skill": skill.package.manifest.skill_id, "version": skill.package.manifest.version,
+                               "department": d} for d in guard.departments)
+            if name == "search_knowledge" and isinstance(result.data, list):
+                from .result_access_assembly import _access_claims
+                claims.extend(_access_claims({"sources": result.data}))
+            guard.used(*claims)
+        return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -452,6 +488,13 @@ def build_default_run_tools(
                 allowed = allowed | {name}
     if any(step.tool not in route_tools for step in plan.steps):
         raise ValueError("plan contains an undeclared default capability")
+    from .conversation_access import current_turn, scoped_principal
+
+    turn = current_turn()
+    if turn is not None:
+        subject = scoped_principal(turn.check(), turn.departments)
+        needed = skill.tools if skill else {step.tool for step in plan.steps} | {"search_knowledge"}
+        allowed = frozenset(name for name in allowed if name in turn.tools and name in needed and management.tool_allowed(name, subject))
     if skill is not None:
         skill.require_current()
         if not skill.tools <= allowed:
@@ -460,7 +503,8 @@ def build_default_run_tools(
             raise DutySkillError("SKILL_DEPENDENCY_UNAVAILABLE", "所选技能的运行依赖不可用。", 409)
         skill.bind(plan, registry)
         allowed = skill.tools
-    dispatcher = ToolDispatcher(
+    dispatcher_class = _EmployeeDispatcher if turn else ToolDispatcher
+    dispatcher = dispatcher_class(
         run_id=run_id,
         registry=registry,
         policy=_DefaultToolPolicy(allowed, principal, tenant, management, skill),

@@ -290,6 +290,11 @@
           <button>查找类似异常历史 case</button>
         </div>
       </div>
+      <section id="chatAccessNotice" class="chat-form" aria-live="polite" hidden>
+        <strong>只读归档</strong><p id="chatAccessReason"></p>
+        <button type="button" class="plain-btn" id="chatAccessProfile">查看我的权限</button>
+        <button type="button" class="primary-btn" id="chatAccessNew">新建对话</button>
+      </section>
       <form id="chatForm" class="chat-form">
         <div id="chatAttachment" class="chat-attachment" hidden></div>
         <textarea id="chatInput" rows="3" maxlength="4000" placeholder="描述当班问题、设备或批次异常…" required></textarea>

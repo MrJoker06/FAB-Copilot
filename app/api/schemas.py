@@ -40,9 +40,14 @@ class ChatRequest(BaseModel):
     duty_check_ref: str | None = Field(default=None, pattern=CHECK_REFERENCE_PATTERN, max_length=45)
 
     skill_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    skill_version: str | None = Field(default=None, max_length=48, pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
+    query_departments: list[ModuleId] = Field(default_factory=list, max_length=7)
+    equipment_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
 
     @model_validator(mode="after")
     def result_cursor_requires_reference(self):
+        if self.skill_version and not self.skill_id:
+            raise ValueError("skill_version requires skill_id")
         if self.tool_result_cursor is not None and self.tool_result_ref is None:
             raise ValueError("tool_result_cursor requires tool_result_ref")
         if self.analysis_ref is not None and self.tool_result_ref is not None:

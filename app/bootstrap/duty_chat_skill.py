@@ -153,9 +153,13 @@ class DutyChatSkill:
         return _TITLE if self.package.manifest.skill_id == _SKILL else self.package.manifest.title
 
     def authorized(self):
+        from .conversation_access import current_turn, scoped_principal
+
+        guard = current_turn()
+        principal = scoped_principal(guard.check(), guard.departments) if guard else self.principal
         rules = catalog.policies()
-        return catalog.skill_allowed(self.package.manifest.skill_id, self.principal, rules) and all(
-            catalog.tool_allowed(name, self.principal, rules) for name in self.tools
+        return catalog.skill_allowed(self.package.manifest.skill_id, principal, rules) and all(
+            catalog.tool_allowed(name, principal, rules) for name in self.tools
         )
 
     def require_current(self):

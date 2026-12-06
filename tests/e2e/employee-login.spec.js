@@ -13,13 +13,14 @@ const test = base.extend({
   employeeServer: [async ({}, use) => {
     const password = randomUUID();
     const root = await mkdtemp(path.join(tmpdir(), 'fab-employee-browser-'));
-    const server = spawn('python', ['-u', 'tests/e2e/support/employee_server.py', root], {
-      windowsHide: true, env: {...process.env, FAB_MOCK_EMPLOYEE_PASSWORD: password},
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    const closed = once(server, 'close');
-    try {
-      const url = await new Promise((resolve, reject) => {
+    let closed;
+    async function start(port = '0') {
+      const server = spawn('python', ['-u', 'tests/e2e/support/employee_server.py', root, port], {
+        windowsHide: true, env: {...process.env, FAB_MOCK_EMPLOYEE_PASSWORD: password},
+        stdio: ['ignore', 'pipe', 'inherit'],
+      });
+      closed = once(server, 'close');
+      return new Promise((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error('Employee server startup timed out')), 60_000);
         createInterface({input: server.stdout}).on('line', line => {
           if (/^http:\/\/127\.0\.0\.1:\d+$/.test(line)) { clearTimeout(timeout); resolve(line); }
@@ -27,17 +28,111 @@ const test = base.extend({
         server.once('error', error => { clearTimeout(timeout); reject(error); });
         server.once('exit', code => { clearTimeout(timeout); reject(new Error('Employee server exited: ' + code)); });
       });
-      await use({url, password});
-    } finally {
+    }
+    async function stop() {
       await writeFile(path.join(root, 'stop'), '');
       const [code] = await closed;
-      await rm(root, {recursive: true, force: true, maxRetries: 4, retryDelay: 100});
       expect(code).toBe(0);
+    }
+    try {
+      const url = await start();
+      await use({url, password, restart: async () => {
+        await stop(); await rm(path.join(root, 'stop'));
+        expect(await start(new URL(url).port)).toBe(url);
+      }});
+    } finally {
+      await stop();
+      await rm(root, {recursive: true, force: true, maxRetries: 4, retryDelay: 100});
     }
   }, {scope: 'worker', timeout: 90_000}],
 });
 
 test.use({trace: 'off'});
+
+test('P3 keeps a revoked conversation read-only across restart and restores the same open session', async ({browser, employeeServer}) => {
+  const {url, password} = employeeServer;
+  const admin = await browser.newContext();
+  const staff = await browser.newContext({viewport:{width:1450,height:900}});
+  const headers = {Origin:url};
+  try {
+    for (const [context, id_no] of [[admin,'MOCK001'],[staff,'MOCK006']]) {
+      expect((await context.request.post(url + '/api/auth/login', {headers, data:{id_no,password}})).status()).toBe(200);
+    }
+    const support = url + '/api/admin/employees/MOCK006/support';
+    const grant = await (await admin.request.post(support, {headers, data:{department:'WET'}})).json();
+    const initial = await staff.request.post(url + '/api/chat', {headers, data:{message:'查 WET 昨晚的报警'}});
+    expect(initial.ok()).toBe(true);
+    const { session_id: id } = await initial.json();
+    const page = await staff.newPage();
+    await page.addInitScript(sid => localStorage.setItem('fabInsightSessionId', sid), id);
+    await page.goto(url);
+    await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+    if (!await page.locator('#chatInput').isVisible()) await page.locator('#focusAgent').click();
+    await expect(page.locator('#chatMessages')).toContainText('WET-B2');
+    expect((await admin.request.delete(support + '/' + grant.grant_id, {headers})).ok()).toBe(true);
+    // Send from the still-open composer, before any focus refresh.
+    await page.locator('#chatInput').fill('继续查询');
+    await page.locator('#sendButton').click();
+    await expect(page.locator('#chatAccessNotice')).toBeVisible();
+    await expect(page.locator('#chatInput')).toBeHidden();
+    await expect(page.locator('#chatAccessReason')).toContainText('WET');
+    await expect(page.locator('#chatMessages')).not.toContainText('WET-B2');
+    await page.locator('#chatAccessProfile').click();
+    await expect(page.locator('#employeeRights')).toContainText('已撤销');
+    await page.getByRole('button', {name:'关闭',exact:true}).click();
+    await employeeServer.restart();
+    await page.reload();
+    await expect(page.locator('#chatAccessNotice')).toBeVisible();
+    expect((await admin.request.post(support, {headers, data:{department:'WET'}})).ok()).toBe(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.locator('#chatInput')).toBeVisible();
+    await expect(page.locator('#chatMessages')).toContainText('WET-B2');
+    expect(await page.evaluate(() => localStorage.getItem('fabInsightSessionId'))).toBe(id);
+    await page.locator('#chatInput').fill('同批报警明细');
+    await page.locator('#sendButton').click();
+    await expect(page.locator('#sendButton')).toBeEnabled();
+    const view = await (await staff.request.get(url + '/api/sessions/' + id)).json();
+    expect(view.messages).toHaveLength(4);
+    expect(view.messages.at(-2).content).toBe('同批报警明细');
+    expect(view.messages.at(-1).metadata.department_query.groups[0].count).toBe(2);
+    const profile = await (await staff.request.get(url + '/api/auth/permissions')).json();
+    const active = profile.support.find(g => g.department === 'WET' && g.status === 'active');
+    expect((await admin.request.delete(support + '/' + active.grant_id, {headers})).ok()).toBe(true);
+  } finally { await staff.close(); await admin.close(); }
+});
+
+test('P3 switches the open composer at grant expiry and starts a clean conversation', async ({browser, employeeServer}) => {
+  const {url, password} = employeeServer;
+  const admin = await browser.newContext();
+  const staff = await browser.newContext({viewport:{width:1450,height:900}});
+  const headers = {Origin:url};
+  try {
+    for (const [context, id_no] of [[admin,'MOCK001'],[staff,'MOCK005']]) {
+      expect((await context.request.post(url + '/api/auth/login', {headers,data:{id_no,password}})).ok()).toBe(true);
+    }
+    const support = url + '/api/admin/employees/MOCK005/support';
+    const grant = await (await admin.request.post(support, {headers,data:{department:'WET'}})).json();
+    const result = await (await staff.request.post(url + '/api/chat', {headers,data:{message:'查 WET 昨晚的报警'}})).json();
+    const id = result.session_id;
+    const page = await staff.newPage();
+    await page.addInitScript(sid => localStorage.setItem('fabInsightSessionId', sid), id);
+    await page.goto(url);
+    await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+    if (!await page.locator('#chatInput').isVisible()) await page.locator('#focusAgent').click();
+    await expect(page.locator('#chatMessages')).toContainText('WET-B2');
+    expect((await admin.request.delete(support + '/' + grant.grant_id, {headers})).ok()).toBe(true);
+    const ends_at = new Date(Date.now() + 6500).toISOString();
+    expect((await admin.request.post(support, {headers, data:{department:'WET',ends_at}})).ok()).toBe(true);
+    const refreshed = page.waitForResponse(r => r.url().endsWith('/api/auth/permissions') && r.ok());
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await refreshed;
+    await expect(page.locator('#chatAccessNotice')).toBeVisible({timeout:12000});
+    await page.locator('#chatAccessNew').click();
+    await expect(page.locator('#chatInput')).toBeVisible();
+    await expect(page.locator('#chatMessages')).not.toContainText('WET-B2');
+    expect(await page.evaluate(() => localStorage.getItem('fabInsightSessionId'))).not.toBe(id);
+  } finally { await staff.close(); await admin.close(); }
+});
 
 test('personal administrator narrows a live session, grants and revokes WET for an ET engineer', async ({browser, employeeServer}) => {
   const {url, password} = employeeServer;

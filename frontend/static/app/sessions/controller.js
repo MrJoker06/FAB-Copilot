@@ -5,7 +5,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   function createSessionController(deps = {}) {
     const {
-      state, $, escapeHtml, api, showToast, sourcePresenter, presenter,
+      state, $, escapeHtml, api, showToast, sourcePresenter, presenter, clearChatContext = () => {},
       windowImpl = root, localStorageImpl = root.localStorage,
       requestAnimationFrameImpl = root.requestAnimationFrame,
       getShowView = () => () => {}, getSetAgentOpen = () => () => {},
@@ -25,10 +25,59 @@
     }
   }
 
+  const employeeMode = window.document?.body?.dataset.employeeLogin === 'on';
+  let refreshTimer, revision = 0;
+  function showAccess(access, profile) {
+    if (!employeeMode) return;
+    const wasLocked = state.conversationReadOnly;
+    state.conversationReadOnly = Boolean(access?.read_only);
+    if (state.conversationReadOnly && !wasLocked) clearChatContext();
+    $('#chatAccessNotice').hidden = !state.conversationReadOnly;
+    const causes = (access?.missing_departments || []).map(dept => {
+      const latest = profile?.recent?.find(grant => grant.department === dept);
+      return latest ? dept + (latest.status === 'expired' ? ' 支援已到期。' : ' 支援已撤销。') : '';
+    });
+    $('#chatAccessReason').textContent = causes.join('') + (access?.reason || '');
+    $('#chatForm').hidden = state.conversationReadOnly;
+    if (wasLocked && access && !access.read_only) showToast('权限已恢复，可以继续此对话');
+  }
+
+  async function refreshConversationAccess() {
+    if (!employeeMode || !state.sessionId) return;
+    const id = state.sessionId, current = ++revision;
+    clearTimeout(refreshTimer);
+    try {
+      const [session, profile] = await Promise.all([
+        api('/api/sessions/' + encodeURIComponent(id)), api('/api/auth/permissions'),
+      ]);
+      if (current !== revision || id !== state.sessionId) return;
+      const changed = state.conversationReadOnly !== Boolean(session.access.read_only);
+      showAccess(session.access, profile);
+      if (changed || session.access.read_only || !state.streaming) renderConversation(session.messages);
+      if ($('#sessionsView').classList.contains('active')) await loadSessionLibrary();
+      const deadlines = profile.support.map(g => g.status === 'scheduled' ? g.starts_at : g.ends_at).filter(t => t != null);
+      if (deadlines.length && current === revision) {
+        refreshTimer = setTimeout(refreshConversationAccess, Math.min(2147483647, Math.max(100, (Math.min(...deadlines) - profile.as_of) * 1000 + 30)));
+      }
+    } catch {
+      if (current !== revision || id !== state.sessionId) return;
+      showAccess({read_only:true, reason:'暂时无法核对当前权限，请稍后重新打开对话。'});
+      renderConversation([]);
+    }
+  }
+
+  if (employeeMode) {
+    window.addEventListener('focus', refreshConversationAccess);
+    $('#chatAccessProfile').onclick = () => $('#myPermissions').click();
+    $('#chatAccessNew').onclick = () => createConversation();
+  }
+
   async function createConversation(message) {
     const session = await api('/api/sessions', {method:'POST'});
+    if (employeeMode && state.sessionId) clearChatContext();
     state.sessionId = session.session_id; state.history = [];
     localStorage.setItem('fabInsightSessionId', state.sessionId);
+    if (employeeMode) { showAccess(null); await refreshConversationAccess(); }
     renderConversation([]);
     if (message) $('#chatMessages').innerHTML = welcomeMarkup(message);
     return session;
@@ -40,6 +89,7 @@
       try {
         const session = await api(`/api/sessions/${encodeURIComponent(savedSessionId)}`);
         state.sessionId = session.session_id; renderConversation(session.messages);
+        if (employeeMode) { showAccess(session.access); await refreshConversationAccess(); }
         $('#agentMode').textContent = session.messages.length ? `已恢复 · ${session.messages.length} 条消息` : 'PE / EE 值班助手';
         return;
       } catch { localStorage.removeItem('fabInsightSessionId'); }
@@ -60,9 +110,11 @@
 
   async function openSession(sessionId) {
     const session = await api(`/api/sessions/${encodeURIComponent(sessionId)}`);
+    if (employeeMode && sessionId !== state.sessionId) clearChatContext();
     state.sessionId = session.session_id;
     localStorage.setItem('fabInsightSessionId', state.sessionId);
     renderConversation(session.messages);
+    if (employeeMode) { showAccess(session.access); await refreshConversationAccess(); }
     $('#agentMode').textContent = session.messages.length ? `已恢复 · ${session.messages.length} 条消息` : 'PE / EE 值班助手';
   }
 
@@ -124,7 +176,7 @@
         const actions = archived
           ? '<button type="button" data-library-action="restore">恢复会话</button><button type="button" class="danger-action" data-library-action="delete">删除</button>'
           : '<button type="button" data-library-action="rename">重命名</button><button type="button" data-library-action="archive">归档</button><button type="button" class="danger-action" data-library-action="delete">删除</button>';
-        return `<article class="session-library-item${active}${selected}" data-library-session-id="${escapeHtml(session.session_id)}"><input class="session-select-checkbox" type="checkbox" aria-label="选择 ${escapeHtml(session.title)}" ${selected ? 'checked' : ''}><button class="session-library-open" type="button"><strong>${escapeHtml(session.title)}</strong><span>${timestamp} · ${session.message_count} 条消息${session.model ? ` · ${escapeHtml(session.model)}` : ''}</span><small>${escapeHtml(session.last_message_preview || '空会话')}</small></button><span class="session-state${archived ? ' archived' : ''}">${archived ? '已归档' : '活跃'}</span><details class="session-item-menu"><summary title="会话操作" aria-label="会话操作"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary><div>${actions}</div></details></article>`;
+        return `<article class="session-library-item${active}${selected}" data-library-session-id="${escapeHtml(session.session_id)}"><input class="session-select-checkbox" type="checkbox" aria-label="选择 ${escapeHtml(session.title)}" ${selected ? 'checked' : ''}><button class="session-library-open" type="button"><strong>${escapeHtml(session.title)}</strong><span>${timestamp} · ${session.message_count} 条消息${session.model ? ` · ${escapeHtml(session.model)}` : ''}</span><small>${escapeHtml(session.last_message_preview || '空会话')}</small></button><span class="session-state${archived ? ' archived' : ''}">${session.access?.read_only ? '只读归档' : archived ? '已归档' : '活跃'}</span><details class="session-item-menu"><summary title="会话操作" aria-label="会话操作"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary><div>${actions}</div></details></article>`;
       }).join('')}</section>`).join('') || '<p class="empty session-empty">没有匹配的历史会话</p>';
     updateSessionBatchToolbar();
   }
@@ -136,11 +188,11 @@
     $('#sessionLibraryTitle').textContent = session.title;
     const created = new Date(session.created_at).toLocaleString('zh-CN', {hour12:false});
     const updated = new Date(session.updated_at).toLocaleString('zh-CN', {hour12:false});
-    $('#sessionLibraryMeta').innerHTML = `<span>${session.archived_at ? '已归档' : '活跃会话'}</span><span>${session.messages.length} 条消息</span>${session.model ? `<span>${escapeHtml(session.model)}</span>` : ''}<span>创建 ${created}</span><span>更新 ${updated}</span>`;
+    $('#sessionLibraryMeta').innerHTML = `<span>${session.access?.read_only ? '只读归档' : session.archived_at ? '已归档' : '活跃会话'}</span><span>${session.messages.length} 条消息</span>${session.model ? `<span>${escapeHtml(session.model)}</span>` : ''}<span>创建 ${created}</span><span>更新 ${updated}</span>`;
     $('#sessionLibraryActions').hidden = false;
     $('#archiveLibrarySession').textContent = session.archived_at ? '恢复会话' : '归档';
     $('#deleteLibrarySession').hidden = false;
-    $('#continueLibrarySession').textContent = session.archived_at ? '恢复并继续' : '在助手中继续';
+    $('#continueLibrarySession').textContent = session.access?.read_only ? '查看只读对话' : session.archived_at ? '恢复并继续' : '在助手中继续';
     $('#sessionLibraryMessages').innerHTML = session.messages.map(item => {
       const assistant = item.role === 'assistant';
       const messageSources = item.metadata?.sources || [];
@@ -229,6 +281,8 @@
   }
 
   function resetConversationDraft(message = '已准备新会话。') {
+    if (employeeMode) clearChatContext();
+    showAccess(null);
     state.sessionId = null;
     state.history = [];
     localStorage.removeItem('fabInsightSessionId');
@@ -360,7 +414,7 @@
 
 
     return {
-      renderConversation, createConversation, restoreConversation, sessionGroup, openSession,
+      renderConversation, createConversation, restoreConversation, sessionGroup, openSession, refreshConversationAccess,
       filteredSessionLibrary, updateSessionBatchToolbar, setSessionBatchMode, clearSessionBatchSelection,
       renderSessionLibrary, renderSessionLibraryPreview, openSessionLibraryPreview, loadSessionLibrary,
       updateSessionRenameCount, openSessionRenameDialog, renameSelectedLibrarySession, resetConversationDraft,

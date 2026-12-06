@@ -167,6 +167,13 @@ def workflow_for(manifest):
     if manifest is None or manifest.workflow is None:
         return None
     ref = manifest.workflow
+    if ref.component_id == "department-alarm-review":
+        from .department_chat import DepartmentAlarmWorkflow
+
+        if (getattr(get_settings(), "employee_login_mode", "off") == "local_mock" and ref.version == DepartmentAlarmWorkflow.version
+                and manifest.evidence_policy is None):
+            return DepartmentAlarmWorkflow()
+        return None
     workflow = installed_workflows().get((ref.component_id, ref.version))
     if workflow is not None and manifest.evidence_policy == workflow.required_evidence_policy:
         return workflow
@@ -179,6 +186,14 @@ def tool_allowed(name, principal, rules=None):
     if rule is None:
         return name in _BUILTIN_NAMES
     return permitted(rule, capability_departments(principal))
+
+
+def tool_version(name):
+    for definition in _BUILTIN_DEFINITIONS:
+        if definition.name == name:
+            return definition.version
+    provider = plugin_tools().get(name)
+    return provider.definition.version if provider else None
 
 
 def inventory():

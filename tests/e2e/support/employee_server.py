@@ -9,10 +9,10 @@ import uvicorn
 
 
 class EmployeeTestServer(uvicorn.Server):
-    def __init__(self, stop_file: Path):
+    def __init__(self, stop_file: Path, port: int = 0):
         super().__init__(
             uvicorn.Config(
-                "app.main:app", host="127.0.0.1", port=0, log_level="warning"
+                "app.main:app", host="127.0.0.1", port=port, log_level="warning"
             )
         )
         self.stop_file = stop_file
@@ -56,7 +56,7 @@ def main():
         }
     )
     try:
-        EmployeeTestServer(root / "stop").run()
+        EmployeeTestServer(root / "stop", int(sys.argv[2]) if len(sys.argv) > 2 else 0).run()
     finally:
         logging.shutdown()
 

@@ -1,0 +1,30 @@
+{
+  "schema_version": "2.0.0",
+  "version": "1.0.0",
+  "title": "设备异常排查",
+  "status": "published",
+  "process_steps": [],
+  "required_inputs": [
+    "department",
+    "time_range"
+  ],
+  "tools": [
+    {
+      "name": "get_equipment_event_timeline",
+      "version": "==1.0.0"
+    }
+  ],
+  "execution_modes": [
+    "ready"
+  ],
+  "workflow": {
+    "component_id": "department-alarm-review",
+    "version": "1.0.0"
+  },
+  "resources": [
+    {
+      "path": "SKILL.md",
+      "kind": "instructions"
+    }
+  ]
+}

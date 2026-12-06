@@ -2,6 +2,12 @@
   "schema_version": 1,
   "cohort": "fab-module-source-cohort",
   "version": "1.0.0",
+  "application_resources": [
+    "app/skills/et-equipment-diagnostic/SKILL.md",
+    "app/skills/et-equipment-diagnostic/manifest.json",
+    "app/skills/wet-equipment-diagnostic/SKILL.md",
+    "app/skills/wet-equipment-diagnostic/manifest.json"
+  ],
   "skill_assets": [
     "manifest.json",
     "SKILL.md",

@@ -51,7 +51,12 @@ def isolated_system_environment() -> Path:
         for destination in department_paths.values():
             _backup_database(reference_database_path(REFERENCE_DEPARTMENTS, destination.name), destination)
         separate_snapshot_storage(temporary_directory, department_paths, REFERENCE_DEPARTMENTS)
+        # Keep local model fixtures reachable on hosts that have a system HTTP proxy.
+        bypass = os.getenv("no_proxy") or os.getenv("NO_PROXY") or ""
+        bypass = ",".join(filter(None, (bypass, "127.0.0.1,localhost,::1,testserver")))
         os.environ.update({
+            "NO_PROXY": bypass,
+            "no_proxy": bypass,
             "FAB_DATABASE_DIR": str(departments),
             "FAB_DATABASE_PATH": str(temporary_directory / "fab_history.db"),
             **{key: str(value) for key, value in department_paths.items()},

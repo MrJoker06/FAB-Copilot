@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -24,6 +26,21 @@ VERIFIED_IDENTITY_SCOPE_KEY = "fab.verified_identity"
 
 
 _principal: ContextVar["Principal | None"] = ContextVar("fab_principal", default=None)
+_refresh: ContextVar[Callable | None] = ContextVar("fab_refresh_identity", default=None)
+
+
+@contextmanager
+def live_identity(resolve):
+    token = _refresh.set(resolve)
+    try:
+        yield
+    finally:
+        _refresh.reset(token)
+
+
+def refresh_principal():
+    resolve = _refresh.get()
+    return resolve() if resolve else current_principal()
 
 
 @dataclass(frozen=True)

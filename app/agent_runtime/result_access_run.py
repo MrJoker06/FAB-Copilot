@@ -103,11 +103,17 @@ class ResultAccessRun:
         authorize=lambda: False,
         unavailable_reason="NO_SESSION",
         authorize_snapshot=None,
+        before_model=None,
+        snapshot_basis=None,
+        adopt_snapshot=None,
     ):
         self.session_id, self.run_id, self.principal = session_id, run_id, principal
         self.store, self.enabled, self.authorize = store, enabled, authorize
         self.unavailable_reason = unavailable_reason
         self.authorize_snapshot = authorize_snapshot
+        self.before_model = before_model
+        self.snapshot_basis = snapshot_basis
+        self.adopt_snapshot = adopt_snapshot
         self.guard = None
         self.registry = None
         self.reader = None
@@ -176,6 +182,7 @@ class ResultAccessRun:
                 enabled=self.enabled,
                 cancelled=lambda: self.closed,
                 authorize_snapshot=self.authorize_snapshot,
+                adopt_snapshot=self.adopt_snapshot,
             )
             self.dispatcher = install_result_reader(
                 registry or ToolRegistry(), self.reader
@@ -255,6 +262,8 @@ class ResultAccessRun:
             "tool": entry.tool, "source_ref": entry.source_ref,
             "queried_at": entry.queried_at, "scope": entry.scope,
         }
+        if self.snapshot_basis:
+            metadata["access_basis"] = self.snapshot_basis()
         try:
             scope_fits = _size(metadata) <= 2560
         except (TypeError, ValueError, RecursionError, UnicodeError):
@@ -529,6 +538,8 @@ def result_prompt_payload(
 
 async def stream_result_model(session, payload, progress, state=None):
     run = current_result_access() or ResultAccessRun()
+    if run.before_model:
+        run.before_model()
     clean, reserved = run.prepare_request(payload, session)
     usage = None
     try:

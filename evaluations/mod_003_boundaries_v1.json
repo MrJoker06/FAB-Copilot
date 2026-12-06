@@ -523,12 +523,22 @@
       "artifact_group": "application_bundle"
     },
     {
+      "path": "app/bootstrap/conversation_access.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
       "path": "app/bootstrap/default_coordinator_assembly.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
     },
     {
       "path": "app/bootstrap/default_tool_assembly.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
+      "path": "app/bootstrap/department_chat.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
     },
@@ -791,6 +801,11 @@
     },
     {
       "path": "app/demo_data/database.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/department_alarms.py",
       "primary_module": "simulation",
       "artifact_group": "simulation_fixtures"
     },
@@ -2477,6 +2492,7 @@
       "calls": [
         "connection.execute",
         "connection.executemany",
+        "db.execute",
         "db_session"
       ],
       "table_hints": [

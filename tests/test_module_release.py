@@ -143,7 +143,7 @@ class ModuleReleaseTests(unittest.TestCase):
 
     def _build(self, root: Path) -> Path:
         module_release.build(root, build_id="test-build")
-        self.assertEqual(module_release.verify(root)["members"], 318)
+        self.assertEqual(module_release.verify(root)["members"], 332)
         return root
 
     @staticmethod
@@ -198,7 +198,13 @@ class ModuleReleaseTests(unittest.TestCase):
             self.assertTrue((first / "verify_module_release.py").is_file())
             self.assertTrue((first / "run_module_demo.py").is_file())
             self.assertTrue((first / "module-demo-guide.md").is_file())
-            self.assertEqual(len(release["ownership"]), 318)
+            self.assertEqual(len(release["ownership"]), 332)
+            with zipfile.ZipFile(first / next(a["filename"] for a in release["archives"] if a["artifact"] == "application_bundle")) as archive:
+                for department in ("et", "wet"):
+                    for file in ("SKILL.md", "manifest.json"):
+                        member = f"app/skills/{department}-equipment-diagnostic/{file}"
+                        self.assertEqual(release["ownership"][member], "application_bundle")
+                        self.assertEqual(archive.read(member), (module_release.ROOT / member).read_bytes())
             self.assertEqual(
                 len(release["profiles"]["tool_sources"]["source_files"]), 109
             )

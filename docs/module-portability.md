@@ -14,7 +14,7 @@ MOD-025 的报表、知识、应用状态、模型接入入口和迁移成员在
 | `manufacturing_capability` | 制造工具 Handler、业务契约及明确声明的光刻 Skill 文本资源 |
 | `enterprise_adapters` | 已有数据源、检索和存储/身份适配源码；不代表真实公司接入已验收 |
 | `simulation_fixtures` | 非生产演示与模拟源码 |
-| `application_bundle` | 包根、显式装配、API、前端等应用源码 |
+| `application_bundle` | 包根、显式装配、API 等应用源码，以及本地 ET/WET 设备异常排查 Skill 的说明和清单。前端按 `frontend/` 独立交付。 |
 
 五个 ZIP 是同一版本发布组的组成部分，不能各自升级成任意版本组合。发布清单记录源码提交或显式构建 ID、各文件唯一所有者、每个 ZIP 的成员和所需版本，以及目标环境锁。共享包锚点只由一个制品拥有；选择多个 Profile 时，共用文件只安装一次。
 

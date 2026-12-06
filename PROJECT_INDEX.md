@@ -1,7 +1,7 @@
 # Fab Insight Agent
 
 - 内网手动更新从根目录 [DIFF](DIFF) 核对依赖和累计文件差异，安装、验收与回退步骤见[内网手动更新手册](docs/manual-update-guide.md)。
-- 值班工作台可在独立本机实例使用模拟工号登录，按 `ID_NO` 识别七个开放主部门。P2 已通过双平台离线验收。个人管理员按管辖范围管理资源与支援，工程师可在「我的权限」查看生效及失效记录。[登录验收](docs/reports/duty-employee-login-p1.md) · [管理与支援验收](docs/reports/duty-employee-permissions-p2.md) · [阶段清单](docs/todos/identity-security.md)
+- 值班工作台可在独立本机实例使用模拟工号登录，按 `ID_NO` 识别七个开放主部门。个人管理员按管辖范围管理资源与支援，工程师可在「我的权限」查看生效及失效记录。已用支援权限收回后，原对话只读并遮蔽对应消息；权限补齐后可继续。[登录验收](docs/reports/duty-employee-login-p1.md) · [管理与支援验收](docs/reports/duty-employee-permissions-p2.md) · [对话授权验收](docs/reports/duty-conversation-access-p3.md) · [阶段清单](docs/todos/identity-security.md)
 
 - 分类：agents
 - 简述：面向 PE / EE 值班工程师的助手；提供基础报表、SOP&历史case、Autosystem 入口，保留多制程分析、历史会话、RAG 与流式工具调用。
