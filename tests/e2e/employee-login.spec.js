@@ -1,5 +1,5 @@
 const { test: base, expect } = require('@playwright/test');
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
 const { createInterface } = require('node:readline');
@@ -48,6 +48,199 @@ const test = base.extend({
 });
 
 test.use({trace: 'off'});
+
+async function p4Login(context, server, employee) {
+  const response = await context.request.post(server.url + '/api/auth/login', {
+    headers:{Origin:server.url}, data:{id_no:employee, password:server.password},
+  });
+  expect(response.status()).toBe(200);
+}
+
+test('P4 administrator reviews MD and ZIP, registers a tool and previews the actual department catalog', async ({page, browser, employeeServer}) => {
+  const {url} = employeeServer;
+  await p4Login(page.context(), employeeServer, 'MOCK001');
+  await page.goto(url + '/admin');
+  await page.locator('[data-admin-view="abilities"]').click();
+  await page.locator('[data-ability-kind="skill"]').click();
+  const importer = page.locator('[data-import-dialog]');
+  const stage = async (name, buffer) => {
+    await page.locator('[data-import-skill]').click();
+    await importer.locator('[type=file]').setInputFiles({name, mimeType:'application/octet-stream', buffer});
+  };
+  const guide = Buffer.from('---\nname: p4-shift-guide\ndescription: 开班设备清点\n---\n\n核对当班设备。\n');
+  const card = name => page.locator('[data-ability-rows] [data-capability="' + name + '"]');
+  await stage('SKILL.md', guide);
+  await expect(importer.locator('[data-import-preview]')).toContainText('核对当班设备');
+  await importer.locator('[data-cancel-import]').click();
+  await expect(card('p4-shift-guide')).toHaveCount(0);
+  await stage('SKILL.md', guide);
+  await expect(importer.locator('[data-import-preview]')).toContainText('说明型技能');
+  await importer.locator('[name=scope]').selectOption('common');
+  await importer.getByRole('button',{name:'发布技能'}).click();
+  await expect(card('p4-shift-guide')).toContainText('可读指引');
+  await stage('invalid.zip', Buffer.from('incomplete example'));
+  await expect(importer.locator('[data-import-status]')).toContainText('校验失败');
+  await expect(importer.getByRole('button',{name:'发布技能'})).toBeDisabled();
+  await importer.locator('[data-cancel-import]').click();
+  const pack = execFileSync('python', ['-c', [
+    'import io,sys,zipfile', 'from pathlib import Path', 'root=Path("app/skills/litho-cpk-diagnostic")',
+    'out=io.BytesIO()', 'with zipfile.ZipFile(out,"w") as z:',
+    ' for p in sorted(root.rglob("*")):', '  if p.is_file(): z.write(p,p.relative_to(root))',
+    'sys.stdout.buffer.write(out.getvalue())',
+  ].join('\n')], {windowsHide:true});
+  await stage('lithography.zip', pack);
+  await expect(importer.locator('[data-import-preview]')).toContainText('references/cpk_context.md');
+  await expect(importer.locator('[data-import-preview]')).toContainText('未就绪：get_capability_trend');
+  await importer.locator('[name=scope]').selectOption('module');
+  await importer.locator('[name=owner]').fill('PH');
+  await expect(importer.locator('[data-import-status]')).toContainText('PH 缺少 get_capability_trend');
+  await importer.getByRole('button',{name:'发布技能'}).click();
+  await expect(card('litho-cpk-diagnostic')).toContainText('依赖未就绪');
+  const preview = page.locator('[data-preview-dialog]');
+  await page.locator('[data-open-preview]').click();
+  await preview.locator('select').selectOption('PH');
+  const cpk = preview.locator('[data-capability="litho-cpk-diagnostic"]');
+  await expect(cpk).toContainText('缺少工具：get_capability_trend');
+  await preview.locator('[data-close-preview]').click();
+  await page.locator('[data-ability-kind="tool"]').click();
+  await page.locator('[data-register-ability]').click();
+  const tool = page.locator('[data-ability-form]');
+  await tool.locator('[name=candidate]').selectOption('get_capability_trend');
+  await expect(tool.locator('[data-ability-details]')).toContainText('Lithography Cpk diagnostic');
+  await expect(tool.locator('[data-ability-details]')).toContainText('输出');
+  await tool.locator('[name=scope]').selectOption('module');
+  await tool.locator('[name=owner]').fill('PH');
+  await tool.getByRole('button',{name:'保存'}).click();
+  await expect(card('get_capability_trend')).toBeVisible();
+  await page.locator('[data-ability-kind="skill"]').click();
+  await page.locator('[data-open-preview]').click();
+  await preview.locator('select').selectOption('PH');
+  await expect(cpk.locator('.cap-state')).toHaveText('可使用');
+  await preview.locator('select').selectOption('ET');
+  await expect(preview.locator('[data-capability=p4-shift-guide]')).toBeVisible();
+  await expect(cpk).toHaveCount(0);
+  const engineer = await browser.newContext();
+  try {
+    await p4Login(engineer, employeeServer, 'MOCK004');
+    const desk = await engineer.newPage();
+    await desk.goto(url);
+    await desk.locator('#allFunctions summary').click();
+    await desk.locator('[data-my-capabilities]').click();
+    const directory = desk.locator('[data-my-catalog]');
+    const readable = directory.locator('[data-capability=p4-shift-guide]');
+    await readable.locator('summary').click();
+    await expect(readable).toContainText('核对当班设备');
+    await expect(readable.getByRole('button', {name:/范围使用/})).toHaveCount(0);
+    const skill = directory.locator('[data-capability=litho-cpk-diagnostic]');
+    await skill.locator('summary').click();
+    await skill.getByRole('button', {name:'references/cpk_context.md'}).click();
+    await expect(skill).toContainText('specification limits');
+    await expect(skill.getByRole('button', {name:'在 PH 范围使用'})).toBeVisible();
+  } finally { await engineer.close(); }
+});
+
+test('P4 support engineer browses cards independently, chooses scope, then loses only expired access', async ({browser, employeeServer}) => {
+  test.setTimeout(85_000);
+  const {url} = employeeServer;
+  const admin = await browser.newContext(), staff = await browser.newContext();
+  const headers = {Origin:url};
+  try {
+    await p4Login(admin, employeeServer, 'MOCK001');
+    await p4Login(staff, employeeServer, 'MOCK006');
+    const assign = async (kind, name, owner, readers=[]) => {
+      expect((await admin.request.put(url + '/api/admin/capabilities/' + kind + '/' + name, {
+        headers, data:{enabled:true, access:{owner,readers}},
+      })).ok()).toBe(true);
+    };
+    const support = url + '/api/admin/employees/MOCK006/support';
+    const grant = async seconds => {
+      const r = await admin.request.post(support, {headers,data:{department:'WET',ends_at:new Date(Date.now()+seconds*1000).toISOString()}});
+      expect(r.ok()).toBe(true); return (await r.json()).grant_id;
+    };
+    const original = await grant(180);
+    const alarm = 'get_equipment_event_timeline', et = 'et-equipment-diagnostic', wet = 'wet-equipment-diagnostic';
+    await assign('tool', alarm, 'WET',['ET']);
+    await assign('skill',et,'ET'); await assign('skill',wet,'WET');
+    await assign('skill','litho-cpk-diagnostic','PH');
+    const etConversation = await staff.request.post(url+'/api/chat', {headers,data:{message:'查 ET 昨晚的设备报警'}});
+    expect(etConversation.ok()).toBe(true);
+    const etSession = (await etConversation.json()).session_id;
+    const page = await staff.newPage();
+    page.setDefaultTimeout(8000);
+    await page.goto(url);
+    await expect(page.locator('html')).toHaveAttribute('data-app-ready','true');
+    const dialog = page.locator('[data-my-catalog]'), select = dialog.locator('[data-catalog-scope]');
+    const item = name => dialog.locator('[data-capability="' + name + '"]');
+    async function open() {
+      if (await page.locator('#allFunctions').getAttribute('open') === null) await page.locator('#allFunctions summary').click();
+      await page.locator('[data-my-capabilities]').click(); await expect(item(et)).toBeVisible();
+    }
+    await open();
+    await expect(select).toHaveValue('home'); await expect(item(wet)).toHaveCount(0);
+    await select.selectOption('all');
+    await expect(dialog.getByRole('heading',{name:'设备异常排查'})).toHaveCount(2);
+    await expect(item('litho-cpk-diagnostic')).toHaveCount(0);
+    await dialog.locator('[data-catalog-kind=tool]').click();
+    await expect(item(alarm)).toHaveCount(1); await expect(item(alarm)).toContainText('归属 WET');
+    await select.selectOption('WET'); await expect(dialog.locator('[data-catalog-status]')).toContainText('支援 · 至');
+    await dialog.locator('[data-close-catalog]').click();
+    if (!await page.locator('#chatInput').isVisible()) await page.locator('#focusAgent').click();
+    async function send(text) {
+      await expect(page.locator('#sendButton')).toBeEnabled();
+      await page.locator('#chatInput').fill(text);
+      const request = page.waitForRequest(r => r.url().endsWith('/api/chat/stream'), {timeout:8000});
+      await page.locator('#sendButton').click();
+      return (await request).postDataJSON();
+    }
+    expect((await send('查昨晚的设备报警')).query_departments).toBeUndefined();
+    const choices = page.locator('#chatScopeChoices');
+    await expect(choices.getByRole('button',{name:'ET',exact:true})).toBeVisible();
+    await choices.getByRole('button',{name:'WET',exact:true}).click();
+    await expect(choices).toContainText('当前范围：WET');
+    await send('同批报警明细');
+    await expect(page.locator('#chatMessages')).toContainText('WET-B2');
+    await expect(page.locator('#chatMessages')).not.toContainText('ET-A1');
+    await expect(page.locator('#sendButton')).toBeEnabled();
+    await open(); await select.selectOption('WET');
+    await item(wet).getByRole('button',{name:'在 WET 范围使用'}).click();
+    await expect(choices).toContainText('本次查询：WET');
+    await page.locator('[data-chat-skill]').click();
+    const picker = page.locator('[data-chat-skill-dialog]');
+    await picker.locator('select').selectOption(et);
+    await picker.getByRole('button',{name:'应用'}).click();
+    await expect(choices).toBeHidden();
+    await open(); await select.selectOption('WET');
+    await item(wet).getByRole('button',{name:'在 WET 范围使用'}).click();
+    await expect(choices).toContainText('本次查询：WET');
+    const selected = await send('昨晚设备异常排查');
+    expect([selected.query_departments,selected.skill_id,selected.skill_version]).toEqual([['WET'],wet,'1.0.0']);
+    await expect(page.locator('#chatMessages')).toContainText('WET-B1');
+    const saved = await (await staff.request.get(url+'/api/sessions/'+selected.session_id)).json();
+    expect(saved.messages.at(-1).metadata.skill_execution.id).toBe(wet);
+    await assign('skill',et,'ET',['WET']);
+    await expect(page.locator('#sendButton')).toBeEnabled();
+    await send('WET 昨晚设备异常排查');
+    await expect(choices.getByRole('button')).toHaveCount(2);
+    await choices.getByRole('button',{name:/wet-equipment-diagnostic/}).click();
+    await expect(choices).toContainText('当前范围：WET');
+    expect((await admin.request.delete(support+'/'+original,{headers})).ok()).toBe(true);
+    await grant(7);
+    await open(); await select.selectOption('WET'); await expect(item(wet)).toBeVisible();
+    await expect(select).toHaveValue('home', {timeout:16000}); await expect(item(wet)).toHaveCount(0);
+    await dialog.locator('[data-catalog-kind=tool]').click(); await expect(item(alarm)).toBeVisible();
+    await dialog.locator('[data-close-catalog]').click();
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(page.locator('#chatAccessNotice')).toBeVisible();
+    await page.evaluate(id => localStorage.setItem('fabInsightSessionId', id), etSession);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-app-ready','true');
+    if (!await page.locator('#chatInput').isVisible()) await page.locator('#focusAgent').click();
+    await expect(page.locator('#chatMessages')).toContainText('ET-A1');
+    await expect(page.locator('#chatAccessNotice')).toBeHidden();
+    await send('同批报警明细');
+    await expect(page.locator('#chatScopeChoices')).toContainText('当前范围：ET');
+  } finally { await staff.close(); await admin.close(); }
+});
 
 test('P3 keeps a revoked conversation read-only across restart and restores the same open session', async ({browser, employeeServer}) => {
   const {url, password} = employeeServer;

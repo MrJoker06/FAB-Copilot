@@ -65,7 +65,7 @@ def _installed(principal, name, *, required, rules=None):
             raise DutySkillError("CAPABILITY_DENIED", "当前身份无法使用所选技能。")
         return None
     try:
-        root = catalog.skills_root() / name
+        root = catalog.skill_path(name, rules)
         skill = None if root.is_symlink() else catalog.inspect_skill(root)
     except (OSError, SkillPackageError):
         skill = None
@@ -158,7 +158,8 @@ class DutyChatSkill:
         guard = current_turn()
         principal = scoped_principal(guard.check(), guard.departments) if guard else self.principal
         rules = catalog.policies()
-        return catalog.skill_allowed(self.package.manifest.skill_id, principal, rules) and all(
+        return (catalog.skill_path(self.package.manifest.skill_id, rules) == self.package.root
+                and catalog.skill_allowed(self.package.manifest.skill_id, principal, rules)) and all(
             catalog.tool_allowed(name, principal, rules) for name in self.tools
         )
 

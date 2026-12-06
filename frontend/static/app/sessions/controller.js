@@ -5,7 +5,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   function createSessionController(deps = {}) {
     const {
-      state, $, escapeHtml, api, showToast, sourcePresenter, presenter, clearChatContext = () => {},
+      state, $, escapeHtml, api, showToast, sourcePresenter, presenter, clearChatContext = () => {}, onConversationRendered = () => {},
       windowImpl = root, localStorageImpl = root.localStorage,
       requestAnimationFrameImpl = root.requestAnimationFrame,
       getShowView = () => () => {}, getSetAgentOpen = () => () => {},
@@ -18,6 +18,7 @@
     const setAgentOpen = (...args) => getSetAgentOpen()(...args);
   function renderConversation(messages = []) {
     const container = $('#chatMessages'); container.innerHTML = ''; state.history = [];
+    onConversationRendered(messages);
     if (!messages.length) { container.innerHTML = welcomeMarkup(); return; }
     for (const item of messages) {
       addMessage(item.role, item.content, item.metadata || {});

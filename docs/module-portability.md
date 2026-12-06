@@ -138,10 +138,12 @@ python scripts/build_portable_unit.py --verify
 
 以下描述 MOD-002 当时的结构验证，保留原结果；当前版本及阶段状态以实际清单和工作包追踪为准。`decision_core` 从 1.0.0 升至 1.0.1，仅将 `app/evidence/serialization.py` 纳入显式文件清单，以服务于 Evidence/Answer 域的等价序列化 helper；当时其余六个单元仍为 1.0.0。`python scripts/build_portable_unit.py --verify --output-dir runtime/portable/mod-002-20261022-r5` 已验证全部七个单元（含 `decision_core-1.0.1.zip`），全部新 ZIP 成员均为普通 100644 模式。该结构验证不替代当时尚未通过的 MOD-002 墙钟性能门；后续通过记录见对应报告。
 
-## 当前成员口径（2026-11-30）
+## 当前成员口径（2026-12-06）
 
-当前清单为 314 个受管应用文件加 4 份 Skill 资源，共 318 个唯一成员。tool_sources 有 109 个源码，skill_release 有 116 个源码和 4 个资源，model_transport 有 6 个源码，application_storage 有 13 个源码，memory_context 有 10 个源码。五个 Profile 的源码并集为 177，加资源共 181。Lot 相关性分析（B1～B4）的归属：`app/tools/lot_commonality/`（`sqlite_source.py` 除外）归 manufacturing_capability，`sqlite_source.py` 归 enterprise_adapters，模型精简视图 `app/core/lot_commonality_view.py` 归 platform_core，页面路由、聊天附带服务 `app/api/services/analysis_attachment.py` 与前端归 application_bundle。旧目录已退出，来源与 Tool 同组，Fake/模拟数据单独归 simulation_fixtures；共享策略和 Tool 语义描述各有唯一文件所有者。当前结果存储及接入验收见 [MOD-029 报告](reports/mod-029-tool-result-access.md)；此前规则拆分见 [MOD-031 报告](reports/mod-031-validator.md)。历史 MOD-024/MOD-030 报告保留原值，冻结 v4 参考保留旧成员身份，不能与当前 Profile 清单混用。
+P4 清单为 326 个受管应用文件加 8 份 Skill 资源，共 334 个唯一成员。ET/WET 模拟技能的四个文件随应用交付。实例中导入的 Skill 随能力库和同目录的 `skill-packages/` 一起备份与迁移。[P4 交付与验收](reports/duty-capability-cards-p4.md)
 
-光刻默认交付组合为 Skill 2.0.0 / Workflow 3.0.0 / capability-evidence 2.0.0；旧发布可通过固定 Workflow 2.1.0 使用原 1.3.0 策略。发布对象仍在进程内，必须随制品提供匹配的源码、资源和可信版本配置；回退不能只修改清单版本或删除必需策略。默认诊断使用 2.0.0，旧 1.2.0 保留为有消费者的明确版本配置。
+独立切片 tool_sources 有 109 个源码，skill_release 有 116 个源码和 4 个资源，model_transport 有 6 个源码，application_storage 有 13 个源码，memory_context 有 10 个源码。五个 Profile 的源码并集为 177，加资源共 181。Lot 相关性分析（B1～B4）的归属：`app/tools/lot_commonality/`（`sqlite_source.py` 除外）归 manufacturing_capability，`sqlite_source.py` 归 enterprise_adapters，模型精简视图 `app/core/lot_commonality_view.py` 归 platform_core，页面路由、聊天附带服务 `app/api/services/analysis_attachment.py` 与前端归 application_bundle。旧目录已退出，来源与 Tool 同组，Fake/模拟数据单独归 simulation_fixtures；共享策略和 Tool 语义描述各有唯一文件所有者。当前结果存储及接入验收见 [MOD-029 报告](reports/mod-029-tool-result-access.md)；此前规则拆分见 [MOD-031 报告](reports/mod-031-validator.md)。历史 MOD-024/MOD-030 报告保留原值，冻结 v4 参考保留旧成员身份，不能与当前 Profile 清单混用。
+
+光刻默认交付组合为 Skill 2.0.1 / Workflow 3.0.0 / capability-evidence 2.0.0；旧发布可通过固定 Workflow 2.1.0 使用原 1.3.0 策略。发布对象仍在进程内，必须随制品提供匹配的源码、资源和可信版本配置；回退不能只修改清单版本或删除必需策略。默认诊断使用 2.0.0，旧 1.2.0 保留为有消费者的明确版本配置。
 
 独立应用状态切片的真实安装、接口迁移和未验证范围见[persistence 拆分报告](reports/persistence-demo-separation.md)。默认 HTTP 仍是演示组合；安装无模拟包的状态切片不代表完整生产 HTTP 应用已经交付。

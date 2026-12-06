@@ -31,8 +31,8 @@ test('platform admin registers a common skill and can restrict it to a departmen
   await form.locator('[name=enabled]').check();
   await form.getByRole('button', {name:'保存'}).click();
   await expect(page.locator('[data-ability-rows]')).toContainText('值班排查');
-  const row = page.locator('[data-ability-rows] tr').filter({hasText:name});
-  const title = await row.locator('strong').innerText();
+  const row = page.locator(`[data-ability-rows] [data-capability="${name}"]`);
+  const title = await row.getByRole('heading').innerText();
   await page.goto('/');
   await page.locator('#allFunctions summary').click();
   await page.locator('[data-my-capabilities]').click();
@@ -49,7 +49,7 @@ test('platform admin registers a common skill and can restrict it to a departmen
   );
   await form.getByRole('button', {name:'保存'}).click();
   expect((await saved).ok()).toBe(true);
-  await expect(row.getByRole('cell', {name:'Litho', exact:true})).toBeVisible();
+  await expect(row.getByText('归属 Litho', {exact:true})).toBeVisible();
   const visible = await page.request.get('/api/capabilities');
   expect(visible.ok()).toBeTruthy();
   expect((await visible.json()).items.map(item => item.name)).not.toContain(name);

@@ -1,6 +1,6 @@
 # 值班助手公司账号认证、部门授权与历史对话开发方案
 
-**2026-12-06 已确认方案。** P1、P2、P3 已在原生 Windows 和 WSL 完成本地模拟验收。工程师可用模拟工号登录，管理员可配置支援，已有对话按实际使用的资源和当前权限决定是否可以继续。下一阶段 P4 开发 Tool/Skill 卡片目录与装配，P5 在公司环境验证账密和 Oracle 主部门来源。[P2 验收记录](reports/duty-employee-permissions-p2.md) · [P3 验收记录](reports/duty-conversation-access-p3.md) · [身份与权限 TODO](todos/identity-security.md)
+**2026-12-06 已确认方案。** P1 至 P4 已在原生 Windows 和 WSL 完成本地模拟验收。工程师可用模拟工号登录，管理员可配置支援，已有对话按实际使用的资源和当前权限决定是否可以继续。工程师可按部门浏览和选择能力，管理员可注册 Tool、预览及发布 Skill。下一阶段 P5 在公司环境验证账密和 Oracle 主部门来源。[P4 验收记录](reports/duty-capability-cards-p4.md) · [P2 验收记录](reports/duty-employee-permissions-p2.md) · [P3 验收记录](reports/duty-conversation-access-p3.md) · [身份与权限 TODO](todos/identity-security.md)
 
 ## 1. 登录和人员来源
 
@@ -102,7 +102,7 @@ FAB-Agent 自己提供常规登录页。沿用值班工作台样式，桌面和�
 
 ## 5. 实施阶段和验收标准
 
-五个阶段已通过评审，当前已完成 P1 至 P3 的本地验收。P1～P4 在 Windows 原生与 Linux/WSL 进行定向验收，仅使用合成资料、受控时钟、模拟认证和隔离数据库。每阶段记录基线与目标提交、实际命令、平台、通过/失败/跳过、可观察结果和未验证范围。完整质量门只在维护者确认稳定候选后运行。[测试策略](testing-strategy.md)
+五个阶段已通过评审，当前已完成 P1 至 P4 的本地验收。P1～P4 在 Windows 原生与 Linux/WSL 进行定向验收，仅使用合成资料、受控时钟、模拟认证和隔离数据库。每阶段记录基线与目标提交、实际命令、平台、通过/失败/跳过、可观察结果和未验证范围。完整质量门只在维护者确认稳定候选后运行。[测试策略](testing-strategy.md)
 
 ### P1 工号登录与主部门
 
@@ -141,6 +141,8 @@ Windows、WSL 上的用例、复现命令和现场边界见[P3 验收记录](rep
 | 仅浏览 WET 卡片或收到澄清后选择 ET；另一条对话实际使用 WET 专有 Skill 或受限数据 | WET 到期后重新打开，两条对话分别可继续和只读归档。核对持久化的权限依据，目录并集、未选候选、其他对话的范围均未写入。 |
 
 ### P4 卡片目录与装配
+
+**本地验收已完成。** [P4 卡片与发布记录](reports/duty-capability-cards-p4.md)记录两平台实际操作、执行结果及待现场确认的边界。
 
 **交付**：工程师和管理端卡片、按部门预览、Tool 注册与 Skill 导入草稿，接入 P2/P3 的管理和执行授权。
 

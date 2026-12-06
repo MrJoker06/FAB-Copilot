@@ -2,6 +2,10 @@
 
 当前前端源码统一在 `frontend/static/`。下文的 `app/static/` 路径和源码数量保留历史基线口径。后端可通过 `FAB_FRONTEND_DIR` 挂载独立交接目录，模块源码制品只包含后端成员。
 
+### 2026-12-06 值班能力目录与发布
+
+`frontend/static/capability-cards.js` 在权限范围内呈现工程师与管理员卡片。`app/api/capability_directory.py` 提供注册、部门预览、导入与参考资料读取。`app/skills/import_package.py` 解析标准说明与声明式清单，`app/bootstrap/skill_imports.py` 管理草稿与发布。`capability_catalog.py` 和 `duty_chat_skill.py` 从同一发布记录读取版本、依赖与执行包。实例在能力库旁的 `skill-packages/` 保存已发布内容。[P4 验收](reports/duty-capability-cards-p4.md)
+
 ### 2026-12-06 工号对话与权限恢复
 
 [对话授权](../app/bootstrap/conversation_access.py)依据服务端写入的逐条消息记录复核当前权限。[查询范围装配](../app/bootstrap/department_chat.py)选择本轮部门、工具和技能；本地模拟的 ET、WET 报警通过同一具名工具分部门查询。会话模块负责持久化，聊天和结果读取入口在发送、回读和交付时重新核对授权。前端使用会话 API 的 `access` 字段显示只读原因、打开「我的权限」或另开对话。[验收记录](reports/duty-conversation-access-p3.md)

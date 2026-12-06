@@ -15,8 +15,9 @@ from ..persistence.employee_access import ResourceAdministration
 EmployeeID = Annotated[str, Path(pattern=IDENTITY_PATTERN.pattern, max_length=64)]
 
 
-def resource_admin():
-    user = current_principal()
+def resource_admin(user=None):
+    if user is None:
+        user = current_principal()
     if user.management is None:
         return None  # The separate shared-token demo has already authenticated.
     user.management.require(())

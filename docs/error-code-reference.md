@@ -115,6 +115,9 @@ Ready/Loop 的失败传播携带错误码、分类、执行状态和建议。Leg
 | SKILL_UNAVAILABLE、SKILL_DEPENDENCY_UNAVAILABLE | 选定的 Skill 无法装配或依赖工具不可用。检查发布版本、依赖登记与授权后重新提交。聊天开始前的能力拒绝使用 CAPABILITY_DENIED。 |
 | SESSION_READ_ONLY | 对话实际使用的授权已失效，或旧记录依据不足。查看当前权限，可另开对话；权限全部恢复后原对话可继续。 |
 | QUERY_SCOPE_DENIED、QUERY_SCOPE_UNAVAILABLE | 所选部门或对象超出授权，或来源无法按要求限定范围。前者核对当前权限和机台，后者需改用支持该范围的来源。两侧比较须分别可查。 |
+| SKILL_IMPORT_INVALID、SKILL_IMPORT_TOO_LARGE | 选择符合大小限制的 UTF-8 标准说明或单技能 ZIP，按提示修正包结构与清单。 |
+| SKILL_DRAFT_NOT_FOUND、SKILL_DRAFT_LIMIT | 当前账号的草稿已关闭、到期或数量达上限。可关闭已有草稿，重新预览文件。 |
+| SKILL_DRAFT_STALE、SKILL_VERSION_CONFLICT | 登记范围或发布版本自预览后已改变时重新预览。已使用的版本号如需变更内容，应提升清单版本。 |
 | SKILL_VERSION_MISMATCH | 工号模式手动选择的技能版本缺失或与已发布版本不同。从目录重新选择同一技能。 |
 | SESSION_NOT_FOUND、IDEMPOTENCY_CONFLICT | 会话不存在/同幂等键内容冲突；检查当前会话或原请求内容，见 `app/api/services/chat.py` 与 `app/conversation/sessions.py` |
 | INVALID_CURSOR、CURSOR_QUERY_MISMATCH、CURSOR_SCOPE_MISMATCH、INVALID_PAGE_SIZE | 列表游标无效、查询/范围不一致或分页大小错误；按当前筛选重新分页，见个人知识库和会话列表入口 |

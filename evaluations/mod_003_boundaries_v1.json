@@ -663,6 +663,11 @@
       "artifact_group": "application_bundle"
     },
     {
+      "path": "app/bootstrap/skill_imports.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
       "path": "app/bootstrap/tool_definitions.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
@@ -1306,6 +1311,11 @@
     },
     {
       "path": "app/skills/loader.py",
+      "primary_module": "skills",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/skills/import_package.py",
       "primary_module": "skills",
       "artifact_group": "platform_core"
     },
@@ -2463,6 +2473,21 @@
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
+      "source_file": "app/bootstrap/skill_imports.py",
+      "imports": [
+        "sqlite3"
+      ],
+      "calls": [
+        "db.execute",
+        "sqlite3.connect"
+      ],
+      "table_hints": [
+        "skill_import_drafts",
+        "skill_import_versions"
+      ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
       "source_file": "app/bootstrap/storage_identity_assembly.py",
       "imports": [],
       "calls": [
@@ -3366,6 +3391,14 @@
         "stores": "Instance-local capability registrations and personal administrator resource audit",
         "exit_task": "Retained application-owned registration store",
         "init_effects": "Created on first administrator write. Discovery does not initialize the database."
+      },
+      {
+        "source_file": "app/bootstrap/skill_imports.py",
+        "owner": "application_bootstrap",
+        "classification": "internal-store",
+        "stores": "Instance-local Skill drafts, published versions and declarative package files",
+        "exit_task": "Retained application-owned Skill publication store",
+        "init_effects": "An administrator import creates draft and version tables in capability_directory.db. Publishing writes immutable package files and promotes the registration in one database transaction."
       }
     ]
   },
