@@ -1,17 +1,17 @@
 依赖变更
 ========
-B002（2148281）至 P4 部门能力目录与 Skill 发布源码提交 d728568。累计包含 P1 工号登录、P2 管理与支援、P3 对话持续授权，以及 Tool 大结果卸载。
+B002（2148281）至 P4 卡片尺寸与模型登记复核后的源码提交 e6ad9ed。累计包含 P1 工号登录、P2 管理与支援、P3 对话持续授权、P4 部门能力目录与 Skill 发布，以及 Tool 大结果卸载。
 
 - Python、Node/npm、包清单、锁文件及运行环境要求均无变更。Windows 和 Linux/WSL 沿用原环境，无新增离线安装组件。
 - 新增可选配置 FAB_EMPLOYEE_LOGIN_MODE（默认 off）和 FAB_INITIAL_SUPER_ADMIN_ID_NO（默认空）。local_mock 使用进程提供的测试密码，仅限本机。正式公司认证与 Oracle 驱动待 P5。
-- 应用运行 SQLite 增加登录、个人管理员、支援及审计表。在个人管理员模式下，能力库和共享资料库按变更写入资源审计，报表目录在同次保存时写入 access_audit。P3 在现有消息及独立结果库的 JSON 元数据中记录实际授权依据，沿用原表和配置。ET/WET 模拟 Skill 的说明和清单随应用交付。P4 在实例 capability_directory.db 中新增 skill_import_drafts、skill_import_versions，已发布技能存放在同目录的 skill-packages/。停服时配套备份和恢复这两处，保留原实例配置。安装与回退见手册。
+- 应用运行 SQLite 增加登录、个人管理员、支援及审计表。在个人管理员模式下，能力库和共享资料库按变更写入资源审计，报表目录在同次保存时写入 access_audit。P3 在现有消息及独立结果库的 JSON 元数据中记录实际授权依据，沿用原表和配置。ET/WET 模拟 Skill 的说明和清单随应用交付。P4 在实例 capability_directory.db 中新增 skill_import_drafts、skill_import_versions，已发布技能存放在同目录的 skill-packages/。停服时配套备份和恢复这两处，保留原实例配置。卡片样式修订仅变更前端。各现场沿用其模型运行库及配套本地配置文件，保留原管理员登记。安装与回退见手册。
 
 版本与范围
 ==========
 内网基线编号 B002，维护者于 2026-12-05 确认已安装。
 内网基线提交：2148281fc7134cfbab5a5cabd39ccfa42fcf2a2f
 开发分支：feat/pe-ee-duty-workspace
-目标源码提交：d728568a797b4df3445e363f8d93800b5ae26e7b
+目标源码提交：e6ad9ed9843ddc5fb9b0774734adaab2865013f5
 累计交付 72 个文件，新增 21 个、修改 51 个，删除和重命名均为零。覆盖应用源码、前端、配置模板和 README。
 内网实际安装版本继续使用 B002。开发验收报告、配置及现场回退步骤见 docs/manual-update-guide.md。
 
@@ -5085,36 +5085,56 @@ index a7644ce51c5d06c5e176f048bb7e7a1d71b17f98..f750c14acb146fe08399084972680b31
 +}
 diff --git a/frontend/static/capability-cards.css b/frontend/static/capability-cards.css
 new file mode 100644
-index 0000000000000000000000000000000000000000..81edb02e703f40a318c9bb0e880806cb38b251af
+index 0000000000000000000000000000000000000000..1d7a71159d91d563d3764e2baf75c7c8b8ac9152
 --- /dev/null
 +++ b/frontend/static/capability-cards.css
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,52 @@
 +.cap-catalog {width:min(940px,94vw);max-width:94vw;max-height:88vh;overflow:auto}
 +.cap-toolbar,.cap-top,.cap-meta,.cap-actions,.cap-heading-actions,.cap-choices {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
 +.cap-toolbar {padding:.3rem 0 .8rem}
-+.cap-toolbar label {display:flex;align-items:center;gap:.5rem;font-size:.85rem}
++.cap-toolbar label {display:flex;align-items:center;gap:.5rem;font-size:.85rem;white-space:nowrap}
 +.cap-toolbar select,.cap-toolbar input {max-width:100%;min-height:2.15rem;border:1px solid #b6c8cb;border-radius:5px;background:white;color:#1d3940;padding:.3rem .65rem}
 +.cap-toolbar input {flex:1 1 10rem}
-+.cap-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));align-items:start;gap:12px}
-+.cap-card {min-width:0;padding:15px;border:1px solid #cbd8da;border-radius:8px;background:white;color:#172f36;overflow-wrap:anywhere}
++.cap-grid {
++  display:grid;
++  grid-template-columns:repeat(auto-fill,min(100%,18rem));
++  grid-auto-rows:16rem;
++  align-content:start;
++  gap:12px;
++}
++.cap-card {
++  box-sizing:border-box;
++  display:grid;
++  grid-template-rows:auto minmax(0,1fr) auto;
++  gap:.65rem;
++  min-width:0;
++  min-height:0;
++  padding:15px;
++  border:1px solid #cbd8da;
++  border-radius:8px;
++  background:white;
++  color:#172f36;
++  overflow-wrap:anywhere;
++}
++.cap-content {min-height:0;overflow:auto;scrollbar-gutter:stable}
++.cap-content:focus-visible {outline:2px solid #087b89;outline-offset:-2px}
 +.cap-top {justify-content:space-between;font-size:12px}
 +.cap-type {font-weight:650;color:#38565e}
 +.cap-state {padding:3px 8px;border-radius:20px;background:#e3f2ed;color:#175a49}
 +.cap-state.muted {background:#f5eddc;color:#69501f}
-+.cap-card h3 {margin:.8rem 0 .35rem;font-size:1rem;line-height:1.35}
-+.cap-description {margin:0;color:#405860;font-size:.85rem;line-height:1.5}
-+.cap-meta {margin:.7rem 0;font-size:.75rem;color:#4a646b}
++.cap-card h3 {margin:0 0 .4rem;font-size:1rem;line-height:1.35}
++.cap-description {margin:0;color:#405860;font-size:.85rem;line-height:1.5;white-space:pre-wrap}
++.cap-meta {margin:0 0 .55rem;font-size:.75rem;color:#4a646b}
 +.cap-meta span+span {border-left:1px solid #b6c8cb;padding-left:.55rem}
 +.cap-actions {border-top:1px solid #e1e8e9;padding-top:.65rem;justify-content:space-between}
 +.cap-detail {min-width:0;max-width:100%;font-size:.82rem}
-+.cap-detail[open] {flex-basis:100%}
-+.cap-detail summary {cursor:pointer;color:#075d63;font-weight:600}
-+.cap-card pre,.cap-preview pre {font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;max-height:17rem;overflow:auto}
++.cap-card pre,.cap-preview pre {font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
++.cap-preview pre {max-height:17rem;overflow:auto}
 +.cap-card code {display:block;margin:.6rem 0;color:#365661}
 +.cap-action,.cap-choices button,.cap-toolbar button {font:inherit;font-size:.83rem;border:1px solid #a3c1c3;border-radius:5px;padding:.36rem .7rem;background:white;color:#09585a;cursor:pointer}
 +.cap-toolbar button[aria-pressed=true] {background:#075e63;color:white;border-color:#075e63}
 +.cap-action:hover,.cap-choices button:hover {background:#eaf4f2}
-+.cap-action:focus-visible,.cap-choices button:focus-visible,.cap-detail summary:focus-visible {outline:2px solid #087b89;outline-offset:2px}
++.cap-action:focus-visible,.cap-choices button:focus-visible {outline:2px solid #087b89;outline-offset:2px}
 +.cap-warning,.cap-empty {color:#665328;font-size:.85rem}
 +.cap-choices {margin:.45rem 0;font-size:.82rem}
 +.cap-preview {display:grid;gap:.6rem;font-size:.88rem}
@@ -5123,11 +5143,13 @@ index 0000000000000000000000000000000000000000..81edb02e703f40a318c9bb0e880806cb
 +@media(max-width:600px){.cap-toolbar label{flex-wrap:wrap}.cap-heading-actions{justify-content:flex-start}.cap-catalog{padding:.5rem}}
 diff --git a/frontend/static/capability-cards.js b/frontend/static/capability-cards.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..cc98b90035c5d31496a0ccfc3d3d00b3bcc916db
+index 0000000000000000000000000000000000000000..c7fe037ef0690cd9a5f711abae1ed87ca4598315
 --- /dev/null
 +++ b/frontend/static/capability-cards.js
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,145 @@
 +(() => {
++  let nextDetailId = 0;
++
 +  function node(tag, value, css) {
 +    const element = document.createElement(tag);
 +    if (value != null) element.textContent = value;
@@ -5153,17 +5175,24 @@ index 0000000000000000000000000000000000000000..cc98b90035c5d31496a0ccfc3d3d00b3
 +      node('span', status, status === '可使用' || status === '可读指引' ? 'cap-state' : 'cap-state muted'));
 +    const owner = item.owner ?? item.access?.owner;
 +    const heading = node('h3', item.title || item.name);
++    const content = node('div', null, 'cap-content');
++    content.tabIndex = 0;
++    content.setAttribute('role', 'group');
++    content.setAttribute('aria-label', heading.textContent + ' · 卡片内容');
 +    const info = node('div', null, 'cap-meta');
 +    info.append(node('span', owner ? '归属 ' + owner : '通用'),
 +      node('span', item.version ? 'v' + item.version : '说明文档'));
 +    const visible = item.visible_departments || item.access?.readers;
 +    if (visible?.length && owner) info.append(node('span', '可见 ' + visible.join('、')));
 +    if (item.groups?.length) info.append(node('span', item.groups.join('、')));
-+    card.append(top, heading, node('p', item.description, 'cap-description'), info);
-+    if (item.missing?.length) card.append(node('p', '缺少工具：' + item.missing.join('、'), 'cap-warning'));
-+    const footer = node('div', null, 'cap-actions');
-+    const details = node('details', null, 'cap-detail');
-+    details.append(node('summary', tool ? '查看接口' : '查看指引'), node('code', item.name));
++    const overview = node('div');
++    overview.append(info);
++    if (item.missing?.length) overview.append(node('p', '缺少工具：' + item.missing.join('、'), 'cap-warning'));
++    overview.append(node('p', item.description, 'cap-description'));
++    const details = node('div', null, 'cap-detail');
++    details.id = 'cap-detail-' + ++nextDetailId;
++    details.hidden = true;
++    details.append(node('code', item.name));
 +    if (tool) {
 +      details.append(node('pre', JSON.stringify({输入:item.inputSchema, 输出:item.outputSchema || '未声明'}, null, 2)));
 +    } else {
@@ -5179,12 +5208,25 @@ index 0000000000000000000000000000000000000000..cc98b90035c5d31496a0ccfc3d3d00b3
 +        details.append(button, output);
 +      }
 +    }
-+    footer.append(details);
++    content.append(heading, overview, details);
++    const footer = node('div', null, 'cap-actions');
++    const detailLabel = tool ? '查看接口' : '查看指引';
++    const toggle = action(detailLabel, () => {
++      const opening = details.hidden;
++      overview.hidden = opening;
++      details.hidden = !opening;
++      toggle.setAttribute('aria-expanded', String(opening));
++      toggle.textContent = opening ? '返回简介' : detailLabel;
++      content.scrollTop = 0;
++    });
++    toggle.setAttribute('aria-controls', details.id);
++    toggle.setAttribute('aria-expanded', 'false');
++    footer.append(toggle);
 +    if (configure) footer.append(action('查看 / 配置', () => configure(item.name)));
 +    if (use && !tool && item.chat_executable && ready) {
 +      footer.append(action(department ? '在 ' + department + ' 范围使用' : '在值班助手中使用', () => use(item, department)));
 +    }
-+    card.append(footer);
++    card.append(top, content, footer);
 +    return card;
 +  }
 +
@@ -5560,7 +5602,7 @@ index 0000000000000000000000000000000000000000..c6c3280b102ef82a971dce5350c94a92
 +</body>
 +</html>
 diff --git a/frontend/static/styles.css b/frontend/static/styles.css
-index 4b589862f983b0aca53aeb2a8d643e4aa28a761f..db37e6ff3be27cf3f334cd9d839143846253011b 100644
+index 4b589862f983b0aca53aeb2a8d643e4aa28a761f..da5f6856c6cee319cc6754ff766be28395590b4c 100644
 --- a/frontend/static/styles.css
 +++ b/frontend/static/styles.css
 @@ -51,0 +52,21 @@
@@ -5585,3 +5627,12 @@ index 4b589862f983b0aca53aeb2a8d643e4aa28a761f..db37e6ff3be27cf3f334cd9d83914384
 +  body[data-employee-login="on"] .topbar-actions { flex-wrap: wrap; }
 +  .employee-login-panel { padding: 24px; }
 +}
+@@ -539 +559,0 @@ tbody tr:hover { background: var(--surface-muted); }
+-[data-my-catalog] { width: min(600px, calc(100vw - 28px)); }
+@@ -541,6 +560,0 @@ tbody tr:hover { background: var(--surface-muted); }
+-[data-my-catalog-body] h3 { margin: 14px 0 6px; font-size: 14px; font-weight: 600; }
+-[data-my-catalog-body] h3:first-child { margin-top: 0; }
+-[data-my-catalog-body] details { padding: 10px 0; border-bottom: 1px solid var(--line); }
+-[data-my-catalog-body] summary { cursor: pointer; font-size: 14px; overflow-wrap: anywhere; }
+-[data-my-catalog-body] small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
+-[data-my-catalog-body] p { color: var(--ink-2); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
