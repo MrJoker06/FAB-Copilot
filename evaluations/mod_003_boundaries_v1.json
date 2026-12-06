@@ -378,6 +378,11 @@
       "artifact_group": "application_bundle"
     },
     {
+      "path": "app/api/employee_permissions.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
       "path": "app/api/errors.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
@@ -1086,6 +1091,11 @@
     },
     {
       "path": "app/persistence/department_schemas.py",
+      "primary_module": "persistence",
+      "artifact_group": "enterprise_adapters"
+    },
+    {
+      "path": "app/persistence/employee_access.py",
       "primary_module": "persistence",
       "artifact_group": "enterprise_adapters"
     },
@@ -2650,6 +2660,23 @@
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
+      "source_file": "app/persistence/employee_access.py",
+      "imports": [
+        "database.db_session"
+      ],
+      "calls": [
+        "db.execute",
+        "db_session"
+      ],
+      "table_hints": [
+        "employee_access_audit",
+        "employee_admin_roles",
+        "employee_support_grants",
+        "resource_access_audit"
+      ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
       "source_file": "app/persistence/employee_sessions.py",
       "imports": [
         "database.db_session"
@@ -3080,7 +3107,7 @@
         "source_file": "app/knowledge/shared_documents.py",
         "owner": "knowledge",
         "classification": "internal-store",
-        "stores": "documents (dedicated documents.db) and uploaded source files",
+        "stores": "documents, area policies and personal administrator resource audit (dedicated documents.db), plus uploaded source files",
         "init_effects": "Creates only the injected shared-document store on explicit read/upload/manage access. Recovers processing rows on startup only if its database already exists; retains disabled originals, uses fixed bound SQL and never initializes business or model databases.",
         "exit_task": "PE/EE duty workspace (retain store)"
       },
@@ -3123,6 +3150,14 @@
         "stores": "knowledge and agent application databases only",
         "init_effects": "application schemas only; no manufacturing schema, fixtures or legacy business migration",
         "exit_task": "MOD-027"
+      },
+      {
+        "source_file": "app/persistence/employee_access.py",
+        "owner": "persistence",
+        "classification": "internal-store",
+        "stores": "instance SQLite personal administrator scopes, employee support periods and permission audit",
+        "init_effects": "Authenticated bootstrap and scoped changes persist grants and audit together. Resource access changes are audited in the owning store.",
+        "exit_task": "P5"
       },
       {
         "source_file": "app/persistence/employee_sessions.py",
@@ -3312,7 +3347,7 @@
         "source_file": "app/bootstrap/capability_catalog.py",
         "owner": "application_bootstrap",
         "classification": "internal-store",
-        "stores": "Instance-local capability directory registrations",
+        "stores": "Instance-local capability registrations and personal administrator resource audit",
         "exit_task": "Retained application-owned registration store",
         "init_effects": "Created on first administrator write. Discovery does not initialize the database."
       }

@@ -39,7 +39,7 @@
       <div><strong>Fab Insight</strong><small>PE / EE 值班工作台</small></div>
     </div>
     <div class="topbar-actions">
-      <div class="employee-account" __EMPLOYEE_HIDDEN__><span id="employeeIdentity">__EMPLOYEE_ACCOUNT__</span><button type="button" id="employeeLogout">退出登录</button></div>
+      <div class="employee-account" __EMPLOYEE_HIDDEN__><button type="button" id="myPermissions" aria-haspopup="dialog" aria-label="我的权限" disabled><span id="employeeIdentity">__EMPLOYEE_ACCOUNT__</span> · 我的权限</button><button type="button" id="employeeLogout">退出登录</button></div>
       <div class="system-status"><span class="status-dot"></span><span id="systemStatus">正在连接数据源</span></div>
       <button id="mobileAgentToggle" class="mobile-agent-toggle" title="显示或隐藏值班智能助手" aria-label="显示或隐藏值班智能助手" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-assistant"/></svg></button>
       <button id="modelSettingsButton" class="model-settings-button" title="模型设置"><span aria-hidden="true"><svg class="icon"><use href="#i-model"/></svg></span><span id="activeModelLabel">模型设置</span></button>
@@ -48,6 +48,10 @@
 
   <div id="versionBanner" class="version-banner" role="status" hidden><span>Fab Insight 已更新</span><button id="reloadApp" type="button">刷新页面</button><button id="dismissVersionBanner" type="button" aria-label="稍后处理"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
 
+  <dialog id="employeePermissions" class="app-dialog" aria-labelledby="myPermissionsTitle">
+    <div class="dialog-heading"><h2 id="myPermissionsTitle">我的权限</h2><form method="dialog"><button class="plain-btn">关闭</button></form></div>
+    <div class="dialog-body"><div id="employeeRights" aria-live="polite"></div><a href="/admin" id="myAdminLink" hidden>进入管理后台</a></div>
+  </dialog>
   <div class="app-shell">
     <aside class="sidebar" aria-label="主导航">
       <button class="nav-item __ACTIVE_reports__" data-view="reports" title="基础报表" __CURRENT_reports__><span aria-hidden="true"><svg class="icon"><use href="#i-reports"/></svg></span><span>基础报表</span></button>
@@ -411,6 +415,7 @@
   <script src="/static/app/layout/controller.js?v=__APP_VERSION__" defer></script>
   <script src="/static/app/bootstrap.js?v=__APP_VERSION__" defer></script>
   <script src="/static/app.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/employee-permissions.js?v=__APP_VERSION__"></script>
   <script src="/static/employee-login.js?v=__APP_VERSION__"></script>
 </body>
 </html>

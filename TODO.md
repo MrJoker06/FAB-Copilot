@@ -6,7 +6,7 @@
 
 ## 当前安排
 
-2026-12-06 值班助手身份方案已确认。P1 的本地模拟工号登录与主部门识别已在原生 Windows 和 WSL 验收。下一项 P2 负责个人管理员和支援授权。P3 验证实际查询范围、同名技能绑定和旧对话的持续授权，P4 验证卡片去重、范围选择与澄清交互。P5 接入公司认证与 Oracle。[P1 验收](docs/reports/duty-employee-login-p1.md) · [完整开发方案](docs/duty-access-control-plan.md) · [阶段待办](docs/todos/identity-security.md#值班助手分阶段待办)
+2026-12-06 值班助手已在原生 Windows 和 WSL 验收 P1 模拟工号登录与主部门识别、P2 个人管理员与部门支援。下一项 P3 验证实际查询范围、同名技能绑定和旧对话的持续授权，P4 验证卡片去重、范围选择与澄清交互。P5 接入公司认证与 Oracle。[P2 验收](docs/reports/duty-employee-permissions-p2.md) · [完整开发方案](docs/duty-access-control-plan.md) · [阶段待办](docs/todos/identity-security.md#值班助手分阶段待办)
 
 GitHub #2 第 3 项已在 PE / EE 分支集成 Tool / Skill 注册、部门范围和 Lot 分析会话授权。Skill 目录核对依赖和说明可见性。光刻 Cpk Skill 已支持值班聊天手动指定和按意图选择，并通过本地验收。企业身份授权继续由 GitHub #3 跟踪。见[目录验收记录](docs/reports/tool-skill-directory.md)与[聊天 Skill 验收记录](docs/reports/duty-chat-skill-execution.md)。
 
@@ -29,7 +29,7 @@ GitHub #2 第 3 项已在 PE / EE 分支集成 Tool / Skill 注册、部门范�
 
 | 工作流 | 清单 | 未完成 | 当前安排 |
 | --- | --- | ---: | --- |
-| 身份与权限 | [清单](docs/todos/identity-security.md) | 7 | P1 本地模拟已验收，下一阶段 P2；公司认证与 Oracle 实测待 P5 |
+| 身份与权限 | [清单](docs/todos/identity-security.md) | 7 | P1、P2 本地模拟已验收，下一阶段 P3。公司认证与 Oracle 实测待 P5 |
 | 模型治理 | [清单](docs/todos/model-governance.md) | 4 | 企业级暂缓 |
 | RAG 与知识库 | [清单](docs/todos/rag-knowledge.md) | 7 | 企业级暂缓；RAG-024 为 OPTIONAL |
 | 企业数据 | [清单](docs/todos/enterprise-data.md) | 11 | 企业级暂缓 |

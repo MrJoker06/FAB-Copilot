@@ -8,7 +8,7 @@
   <title>Fab Insight Admin</title>
   <link rel="stylesheet" href="/static/admin.css?v=__APP_VERSION__">
 </head>
-<body>
+<body data-employee-login="__EMPLOYEE_MODE__">
   <svg class="icon-sprite" aria-hidden="true">
     <symbol id="i-runtime" viewBox="0 0 24 24"><path d="M3.5 12h3.5l2.5-6.5 5 13 2.5-6.5h3.5"/></symbol>
     <symbol id="i-model" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx=".5"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/></symbol>
@@ -30,6 +30,7 @@
     <aside class="admin-sidebar" aria-label="管理导航">
       <button class="admin-nav active" data-admin-view="runtime" type="button" aria-current="page"><span aria-hidden="true"><svg class="icon"><use href="#i-runtime"/></svg></span><span>运行状态</span></button>
       <button class="admin-nav" data-admin-view="models" type="button"><span aria-hidden="true"><svg class="icon"><use href="#i-model"/></svg></span><span>模型目录</span></button>
+      <button class="admin-nav" data-admin-view="people" type="button" hidden><span aria-hidden="true"><svg class="icon"><use href="#i-list"/></svg></span><span>人员与权限</span></button>
       <button class="admin-nav" data-admin-view="abilities" type="button"><span aria-hidden="true"><svg class="icon"><use href="#i-sliders"/></svg></span><span>工具与技能</span></button>
       <button class="admin-nav" data-admin-view="reports" type="button"><span aria-hidden="true"><svg class="icon"><use href="#i-reports"/></svg></span><span>报表目录</span></button>
       <section id="adminReportFolders" class="report-folder-sidebar" aria-label="报表文件夹" hidden><div class="folder-sidebar-actions"><button id="addReportFolder" type="button" class="quiet-button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>新建文件夹</button><button id="editReportFolder" type="button" class="quiet-button" disabled>编辑</button></div><button id="allReportFolders" type="button" class="report-folder-button active"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span>全部报表</span></button><div id="reportFolderTree"></div></section>
@@ -38,6 +39,29 @@
     </aside>
 
     <main class="admin-main">
+      <section id="peopleView" class="admin-view">
+        <div class="admin-page-heading"><div><h1>人员与权限</h1><p id="operatorScope"></p></div><a href="/">返回值班工作台</a></div>
+        <section class="admin-panel people-panel">
+          <form id="employeeSearch" class="people-search"><label for="lookupId">员工工号</label><input id="lookupId" maxlength="64" required autocomplete="off"><button class="primary-button" type="submit">查询人员</button></form>
+          <p id="peopleNotice" role="status"></p>
+          <div id="personDetails" hidden>
+            <h2 id="personIdentity"></h2>
+            <div id="personGrants"></div>
+            <form id="grantSupport" class="people-form">
+              <h3>新增业务支援</h3><label>支援部门<select id="supportDepartment" required></select></label>
+              <label>开始时间（留空立即生效）<input type="datetime-local" id="supportStart"></label>
+              <label>截止时间（可选）<input type="datetime-local" id="supportEnd"></label>
+              <button class="primary-button">授予支援</button>
+            </form>
+            <form id="manageRole" class="people-form" hidden>
+              <h3>管理员任免</h3><label>平台角色<select id="personRole"><option value="engineer">工程师</option><option value="admin">普通管理员</option><option value="super_admin">超级管理员</option></select></label>
+              <fieldset id="managedDepartments"><legend>管辖部门</legend><div id="departmentChoices"></div></fieldset>
+              <button class="quiet-button">保存管理权限</button>
+              <details id="roleHistory"><summary>最近管理权限变更</summary><ul></ul></details>
+            </form>
+          </div>
+        </section>
+      </section>
       <section id="runtimeView" class="admin-view active">
         <div class="admin-page-heading">
           <div><h1>用户运行状态</h1><p id="runtimeWindow">最近 24 小时</p></div>
@@ -219,6 +243,7 @@
   <div id="adminToast" class="admin-toast" role="status" hidden></div>
   <script src="/static/model_capabilities.js?v=__APP_VERSION__" defer></script>
   <script src="/static/capabilities.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/employee-permissions.js?v=__APP_VERSION__" defer></script>
   <script src="/static/admin.js?v=__APP_VERSION__" defer></script>
 </body>
 </html>

@@ -80,7 +80,9 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据�
 
 项目支持原生 Windows 和 Linux，WSL 也按 Linux 方式运行。需要 Python 3.11 或更高版本，依赖安装在各平台独立的虚拟环境中；无需为了启动 Windows 版本安装 WSL。
 
-在独立本机实例验证员工登录时，设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时测试密码 `FAB_MOCK_EMPLOYEE_PASSWORD`，启动后访问 `/login`。例如用 `MOCK006` 登录应显示主部门 ET。默认模式为 `off`。双平台命令、样例和适用范围见[P1 登录验证](docs/reports/duty-employee-login-p1.md)。
+在独立本机实例验证员工登录时，设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时测试密码 `FAB_MOCK_EMPLOYEE_PASSWORD`，启动后访问 `/login`。例如用 `MOCK006` 登录应显示主部门 ET。默认模式为 `off`。双平台启动命令见[P1 登录验证](docs/reports/duty-employee-login-p1.md)。
+
+试用个人管理员时，可在该实例首次登录前设置 `FAB_INITIAL_SUPER_ADMIN_ID_NO=MOCK001`。该工号验证成功后成为首位超级管理员，打开「我的权限 → 进入管理后台 → 人员与权限」即可按工号任免管理员、分配管辖部门和设置业务支援。工程师在「我的权限」查看有效期与撤销记录。[P2 操作及验收](docs/reports/duty-employee-permissions-p2.md)
 
 模型配置读取项目根目录 `.env`，也兼容项目上两级目录的 `.env`；可用 `FAB_PROJECT_ENV_FILE` / `FAB_WORKSPACE_ENV_FILE` 指定。同名变量的优先级为：进程环境变量 > 项目 `.env` > 上两级目录 `.env`。未配置模型密钥也能启动页面、报表和本地规则分析；需要调用模型时再配置密钥。例如：
 

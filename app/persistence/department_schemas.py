@@ -299,6 +299,23 @@ CREATE TABLE IF NOT EXISTS employee_login_sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_employee_login_expiry ON employee_login_sessions(expires_at);
 
+CREATE TABLE IF NOT EXISTS employee_admin_roles (
+    tenant TEXT NOT NULL, id_no TEXT NOT NULL,
+    role TEXT NOT NULL CHECK(role IN ('admin','super_admin')), departments TEXT NOT NULL,
+    PRIMARY KEY (tenant, id_no)
+);
+CREATE TABLE IF NOT EXISTS employee_support_grants (
+    grant_id INTEGER PRIMARY KEY, tenant TEXT NOT NULL, id_no TEXT NOT NULL, department TEXT NOT NULL,
+    starts_at REAL NOT NULL, ends_at REAL, granted_by TEXT NOT NULL,
+    revoked_at REAL, revoked_by TEXT, CHECK(ends_at IS NULL OR starts_at < ends_at)
+);
+CREATE INDEX IF NOT EXISTS idx_support_employee ON employee_support_grants(tenant, id_no, department, starts_at);
+CREATE TABLE IF NOT EXISTS employee_access_audit (
+    event_id INTEGER PRIMARY KEY, tenant TEXT NOT NULL, occurred_at REAL NOT NULL, actor TEXT NOT NULL,
+    action TEXT NOT NULL, subject TEXT NOT NULL, before_json TEXT, after_json TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_access_audit_subject ON employee_access_audit(tenant, subject, event_id);
+
 CREATE TABLE IF NOT EXISTS model_catalog (
     model_id TEXT PRIMARY KEY,
     display_name TEXT NOT NULL,

@@ -20,11 +20,11 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
         html = template.read_text(encoding="utf-8").replace(
             "__APP_VERSION__", runtime["APP_VERSION"]
         )
+        html = html.replace("__EMPLOYEE_MODE__", "on" if employee else "off")
         if page == "index":
             account = ""
             if employee:
                 account = f"{escape(employee.user_id)} · 主部门 {escape(employee.modules[0])}"
-            html = html.replace("__EMPLOYEE_MODE__", "on" if employee else "off")
             html = html.replace("__EMPLOYEE_ACCOUNT__", account)
             html = html.replace("__EMPLOYEE_HIDDEN__", "" if employee else "hidden")
             selected = "procedures" if view == "cases" else view
@@ -41,8 +41,9 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
         employee = deps()["current_principal"]() if getattr(request.state, "employee_id", None) else None
         return render_versioned_page("index", view, employee)
 
-    async def admin_index():
-        return render_versioned_page("admin")
+    async def admin_index(request: Request):
+        employee = deps()["current_principal"]() if getattr(request.state, "employee_id", None) else None
+        return render_versioned_page("admin", employee=employee)
 
     def health() -> dict:
         runtime = deps()

@@ -1,7 +1,8 @@
-"""Employee sign-in and the HTTP boundary for the explicitly local P1 mode."""
+"""Employee sign-in and the HTTP boundary for the explicitly local employee mode."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -9,9 +10,10 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.concurrency import run_in_threadpool
 
-from ..core.employee_directory import LoginProblem
+from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem
 from ..core.identity import Principal, current_principal, reset_principal, set_principal
 from ..core.identity_contracts import IdentityClaims
+from ..persistence.employee_access import EmployeeAccess
 from ..persistence.employee_sessions import SESSION_SECONDS, EmployeeSessions
 from ..telemetry.audit import current_request_id
 
@@ -43,6 +45,10 @@ def _problem(error: LoginProblem) -> JSONResponse:
         status_code=error.status,
         headers={"Cache-Control": "no-store"},
     )
+
+
+async def handle_access_problem(request: Request, error: LoginProblem):
+    return _problem(error)
 
 
 def _check_request(request: Request, settings) -> None:
@@ -90,6 +96,9 @@ async def employee_access(app, scope, receive, send, settings, *, sources_factor
         settings.agent_database_path, settings.enterprise_default_tenant_id
     )
     request.state.employee_sessions = sessions
+    access = EmployeeAccess(sessions.path, sessions.tenant)
+    request.state.employee_access = access
+    request.state.initial_super_admin_id = settings.initial_super_admin_id
     if path in _PUBLIC:
         await app(scope, receive, send)
         return
@@ -99,7 +108,9 @@ async def employee_access(app, scope, receive, send, settings, *, sources_factor
             request.cookies.get(COOKIE, ""),
             request.state.employee_sources.department,
         )
-        if path == "/admin" or path.startswith("/api/admin/"):
+        request.state.employee_id = employee_id
+        management, support = await run_in_threadpool(access.rights, employee_id)
+        if (path == "/admin" or path.startswith("/api/admin/")) and management.role == "engineer":
             raise LoginProblem(403, "ADMIN_ACCESS_DENIED", "当前工号没有平台管理权限")
     except LoginProblem as error:
         if error.code == "EMPLOYEE_LOGIN_REQUIRED" and path in {"/", "/admin"}:
@@ -110,14 +121,16 @@ async def employee_access(app, scope, receive, send, settings, *, sources_factor
             response = _problem(error)
         await response(scope, receive, send)
         return
-    claims = IdentityClaims(
-        sessions.tenant,
-        employee_id,
-        authentication_scheme="verified",
-        modules=(department,),
+    modules = (department,)
+    if management.role == "super_admin":
+        modules += tuple(sorted(OPEN_DEPARTMENTS - {department}))
+    claims = IdentityClaims(sessions.tenant, employee_id, authentication_scheme="verified", modules=modules)
+    principal = replace(
+        Principal.from_claims(claims),
+        support_departments=support,
+        management=management,
     )
-    request.state.employee_id = employee_id
-    token = set_principal(Principal.from_claims(claims))
+    token = set_principal(principal)
     try:
         await app(scope, receive, send)
     finally:
@@ -157,6 +170,7 @@ def create_router(frontend: Path | None) -> APIRouter:
             )
             checked_at = sessions.clock()
             department = sources.department(employee_id)
+            request.state.employee_access.bootstrap(employee_id, request.state.initial_super_admin_id)
             cookie = sessions.issue(
                 employee_id, department, checked_at, request.cookies.get(COOKIE, "")
             )

@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from functools import partial
 from typing import Annotated
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -39,7 +39,8 @@ from .api.errors import (
     personal_problem as _personal_problem,
 )
 from .api.capability_directory import create_router as create_capability_directory_router
-from .api.employee_login import create_router as create_employee_login_router, employee_access
+from .api.employee_login import create_router as create_employee_login_router, employee_access, handle_access_problem
+from .api.employee_permissions import create_router as create_employee_permissions_router
 from .api.report_directory import create_router as create_report_directory_router
 from .api.routers.shared_documents import (
     create_router as create_shared_documents_router,
@@ -75,6 +76,7 @@ from .api.runtime_dependencies import (
     system_router,
 )
 from .api.services.history import LiveHistoryReader
+from .core.employee_directory import LoginProblem
 from .demo_data.database import initialize as initialize_demo_storage
 from .demo_data.employee_directory import mock_employee_sources
 from .persistence.database import initialize as initialize_application_storage
@@ -119,6 +121,7 @@ app = create_application(
     ),
     request_audit_middleware=RequestAuditMiddleware,
 )
+app.add_exception_handler(LoginProblem, handle_access_problem)
 
 
 def error_payload(
@@ -185,6 +188,13 @@ def personal_problem(exc: PersonalKnowledgeError) -> HTTPException:
     return _personal_problem(exc)
 
 
+def platform_admin(actor: Annotated[str, Depends(current_admin)]) -> str:
+    management = getattr(current_principal(), "management", None)
+    if management is not None:
+        management.require_super()
+    return actor
+
+
 _VERSIONED_PAGE_TEMPLATES = {
     page: _FRONTEND_STATIC_DIR / f"{page}.html" for page in ("index", "admin")
 } if _FRONTEND_STATIC_DIR is not None else {}
@@ -218,7 +228,7 @@ def _register_bundles(*bundles) -> None:
 _system_routes = system_router.create_router(_router_namespace)
 _enterprise_routes = enterprise_router.create_router(_router_namespace)
 _model_routes = models_router.create_router(_router_namespace)
-_admin_routes = admin_router.create_router(_router_namespace, current_admin)
+_admin_routes = admin_router.create_router(_router_namespace, platform_admin)
 _report_routes = reports_router.create_router(_router_namespace)
 _report_directory_routes = create_report_directory_router(current_admin)
 _shared_document_routes = create_shared_documents_router(_router_namespace, current_personal_user, current_admin)
@@ -228,6 +238,7 @@ _knowledge_routes = knowledge_router.create_router(
 _lot_commonality_routes = lot_commonality_router.create_router(_router_namespace)
 
 _include_domain_router(create_employee_login_router(_FRONTEND_STATIC_DIR))
+_include_domain_router(create_employee_permissions_router(current_admin))
 _register_bundles(
     _system_routes,
     _enterprise_routes,
@@ -258,6 +269,6 @@ _include_domain_router(_session_routes.router)
 _publish_bundle(_session_routes)
 
 
-_monitor_routes = monitor_router.create_router(_router_namespace, current_admin)
+_monitor_routes = monitor_router.create_router(_router_namespace, platform_admin)
 _include_domain_router(_monitor_routes.router)
 _publish_bundle(_monitor_routes)

@@ -12,7 +12,16 @@ async function admin(page) {
 test('platform admin registers a common skill and can restrict it to a department', async ({page}) => {
   const name = 'litho-cpk-diagnostic';
   await admin(page);
-  await page.locator('[data-admin-view="abilities"]').click();
+  let release;
+  const catalogReady = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/admin/capabilities', async route => {
+    await catalogReady;
+    await route.continue();
+  }, {times:1});
+  try {
+    await page.locator('[data-admin-view="abilities"]').click();
+    await expect(page.locator('[data-register-ability]')).toBeDisabled();
+  } finally { release(); }
   await page.locator('[data-ability-kind="skill"]').click();
   await page.locator('[data-register-ability]').click();
   const form = page.locator('[data-ability-form]');

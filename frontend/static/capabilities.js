@@ -1,4 +1,5 @@
 let abilityItems = [], abilityKind = 'tool';
+let abilityRequest = 0;
 const abilityLabel = () => abilityKind === 'tool' ? '工具' : '技能';
 function renderAbilities() {
   const search = $('[data-ability-search]').value.trim().toLowerCase(), scope = $('[data-ability-filter]').value;
@@ -14,10 +15,23 @@ function renderAbilities() {
   }).join('') || '<tr><td colspan="6" class="empty-row">没有符合条件的能力</td></tr>';
 }
 async function loadAbilities() {
+  const current = ++abilityRequest;
+  const register = $('[data-register-ability]');
+  const notice = $('[data-ability-notice]');
+  register.disabled = true;
+  notice.textContent = '正在读取能力目录…';
+  abilityItems = [];
+  renderAbilities();
   try {
-    abilityItems = (await adminApi('/api/admin/capabilities')).items;
-    $('[data-ability-notice]').textContent = '';
-  } catch (error) { abilityItems = []; $('[data-ability-notice]').textContent = error.message; }
+    const result = await adminApi('/api/admin/capabilities');
+    if (current !== abilityRequest) return;
+    abilityItems = result.items;
+    register.disabled = false;
+    notice.textContent = '';
+  } catch (error) {
+    if (current !== abilityRequest) return;
+    notice.textContent = error.message;
+  }
   renderAbilities();
 }
 function bindAbilities() {

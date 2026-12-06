@@ -104,6 +104,9 @@ Ready/Loop 的失败传播携带错误码、分类、执行状态和建议。Leg
 | --- | --- |
 | VALIDATION_ERROR、HTTP_ERROR、NOT_FOUND、INTERNAL_ERROR | 请求校验、通用 HTTP、资源缺失、未捕获异常；检查参数/资源或凭 request_id 排查，见 `app/api/errors.py` |
 | ADMIN_NOT_CONFIGURED、ADMIN_AUTHENTICATION_REQUIRED、AUTHENTICATION_REQUIRED、IDENTITY_REQUIRED、INVALID_IDENTITY | 管理配置/认证/身份缺失或无效；先完成实际认证与配置，见 `app/api/dependencies.py`、`app/core/identity.py`，不自动重试 |
+| ADMIN_ACCESS_DENIED、SUPER_ADMIN_REQUIRED、ADMIN_SCOPE_DENIED | 403。当前工号没有管理角色、操作需要超级管理员，或变更前后的资源超出管辖范围。在「我的权限」核对个人管理范围。 |
+| LAST_SUPER_ADMIN、DEPARTMENT_NOT_OPEN | 平台需保留一名超级管理员（409）。分配新部门时，选择当前开放的部门（422）。 |
+| SUPPORT_IS_HOME、SUPPORT_PERIOD_INVALID、SUPPORT_PERIOD_OVERLAP、SUPPORT_NOT_FOUND | 主部门已由人员来源授予，或支援部门、起止时间无效（422）。同部门已有重叠时段时核对现有记录（409）。撤销时需提供该人员的支援编号（404）。[授权接口](../app/api/employee_permissions.py) |
 | MODEL_CAPABILITY_UNSUPPORTED、PROVIDER_NOT_CONFIGURED | 选定模型不支持所需能力或提供方缺失；选择已配置能力/检查配置，见 `app/api/services/chat.py` |
 | MODEL_NETWORK_ERROR、MODEL_UPSTREAM_ERROR、ANALYSIS_ERROR | 网络、模型上游或分析失败；保留请求编号并确认已保存状态再重发，见 `app/api/services/chat.py`、`chat_stream.py` |
 | MODEL_PUBLICATION_FAILED、MODEL_STATUS_UPDATE_FAILED、MODEL_CAPABILITIES_UPDATE_FAILED、MODEL_DELETE_FAILED、MODEL_CREDENTIAL_FAILED、MODEL_COMPATIBILITY_FAILED | 对应模型发布、状态、能力、删除、凭据及兼容配置操作失败；按具体响应纠正配置，见 `app/api/routers/admin.py`，本次不修改模型配置 |

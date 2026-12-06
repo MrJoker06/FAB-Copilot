@@ -61,15 +61,38 @@ def area_visible(owner, readers, modules):
     return owner is None or owner in modules or not set(modules).isdisjoint(json.loads(readers))
 
 
-def list_areas(*, storage_root, modules=(), admin=False):
+def _area_rule(owner, readers):
+    return {"owner": owner, "readers": json.loads(readers)} if owner is not None else None
+
+
+def _stored_rule(conn, owner):
+    if owner is None:
+        return None
+    row = conn.execute("SELECT readers FROM document_areas WHERE owner=?", (owner,)).fetchone()
+    if row is None:
+        raise PersonalKnowledgeError(404, "AREA_NOT_FOUND", "资料区不存在或不可访问")
+    return _area_rule(owner, row["readers"])
+
+
+def list_areas(*, storage_root, modules=(), admin=False, manager=None):
     with connection(storage_root) as conn:
         rows = conn.execute("SELECT owner, readers FROM document_areas ORDER BY owner").fetchall()
     return [{"owner": row["owner"], **({"readers": json.loads(row["readers"])} if admin else {})}
-            for row in rows if admin or area_visible(row["owner"], row["readers"], modules)]
+            for row in rows if (not manager or manager.allows(_area_rule(row["owner"], row["readers"])))
+            and (admin or area_visible(row["owner"], row["readers"], modules))]
 
 
-def save_area(owner, readers, *, storage_root):
+def save_area(owner, readers, *, storage_root, manager=None):
     with connection(storage_root) as conn:
+        if manager:
+            conn.execute("BEGIN IMMEDIATE")
+            old = conn.execute("SELECT readers FROM document_areas WHERE owner=?", (owner,)).fetchone()
+            previous = _area_rule(owner, old["readers"]) if old else None
+            if previous:
+                manager.require(previous)
+            proposed = {"owner": owner, "readers": readers}
+            manager.validate_new(proposed)
+            manager.record(conn, f"area/{owner}", previous, proposed)
         conn.execute("""INSERT INTO document_areas(owner,readers) VALUES (?,?)
             ON CONFLICT(owner) DO UPDATE SET readers=excluded.readers""",
             (owner, json.dumps(readers, ensure_ascii=False)))
@@ -99,7 +122,7 @@ def public_document(row, *, content=False, own=False, admin=False):
     return item
 
 
-def create_upload(principal, filename, data, kind, title, process, *, storage_root: Path, area=None, admin=False):
+def create_upload(principal, filename, data, kind, title, process, *, storage_root: Path, area=None, admin=False, manager=None):
     filename = _safe_filename(filename)
     suffix, mime = _validate_file(filename, data)
     document_id = str(uuid.uuid4())
@@ -110,6 +133,11 @@ def create_upload(principal, filename, data, kind, title, process, *, storage_ro
     timestamp = now()
     try:
         with connection(storage_root) as conn:
+            if manager:
+                conn.execute("BEGIN IMMEDIATE")
+                rule = _stored_rule(conn, area)
+                manager.require(rule)
+                manager.record(conn, f"document/{document_id}", None, {"access": rule, "enabled": True})
             conn.execute("""INSERT INTO documents(document_id,kind,title,filename,mime_type,size_bytes,
                 storage_key,tenant_id,user_id,process,status,created_at,updated_at)
                 VALUES (?,?,?,?,?,?,?,?,?,?,'processing',?,?)""",
@@ -148,13 +176,15 @@ def process_document(document_id, *, storage_root: Path):
             conn.execute("UPDATE documents SET status='failed',error_code=?,error_message=?,updated_at=? WHERE document_id=?", (code,message,now(),document_id))
 
 
-def list_documents(principal=None, *, storage_root: Path, admin=False, modules=None):
+def list_documents(principal=None, *, storage_root: Path, admin=False, modules=None, manager=None):
     if modules is None:
         modules = getattr(principal, "modules", ())
     with connection(storage_root) as conn:
         rows = conn.execute("SELECT d.document_id,kind,title,filename,mime_type,size_bytes,tenant_id,user_id,process,status,enabled,error_code,error_message,created_at,updated_at,p.owner AS area,a.readers" + _AREA_JOIN + "ORDER BY updated_at DESC,d.document_id DESC").fetchall()
     result = []
     for row in rows:
+        if manager and not manager.allows(_area_rule(row["area"], row["readers"])):
+            continue
         own = principal is not None and row["tenant_id"] == principal.tenant_id and row["user_id"] == principal.user_id
         if not admin and not area_visible(row["area"], row["readers"], modules):
             continue
@@ -163,10 +193,12 @@ def list_documents(principal=None, *, storage_root: Path, admin=False, modules=N
     return result
 
 
-def get_document(document_id, principal=None, *, storage_root: Path, admin=False, content=True):
+def get_document(document_id, principal=None, *, storage_root: Path, admin=False, content=True, manager=None):
     with connection(storage_root) as conn:
         row = conn.execute("SELECT d.*,p.owner AS area,a.readers" + _AREA_JOIN + "WHERE d.document_id=?", (document_id,)).fetchone()
     own = row is not None and principal is not None and row["tenant_id"] == principal.tenant_id and row["user_id"] == principal.user_id
+    if manager and row is not None:
+        manager.require(_area_rule(row["area"], row["readers"]))
     # A disabled document is withheld from user content/download routes, including its uploader.
     if row is None or not admin and (not area_visible(row["area"], row["readers"], getattr(principal, "modules", ()))
             or not row["enabled"] or row["status"] != "ready" and not own):
@@ -174,29 +206,43 @@ def get_document(document_id, principal=None, *, storage_root: Path, admin=False
     return public_document(row, content=content, own=own, admin=admin), row
 
 
-def update_document(document_id, changes, *, storage_root: Path):
+def update_document(document_id, changes, *, storage_root: Path, manager=None):
     with connection(storage_root) as conn:
-        row = conn.execute("SELECT * FROM documents WHERE document_id=?", (document_id,)).fetchone()
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT d.*,p.owner AS area,a.readers" + _AREA_JOIN + "WHERE d.document_id=?", (document_id,)).fetchone()
         if row is None:
             raise PersonalKnowledgeError(404, "DOCUMENT_NOT_FOUND", "共享资料不存在")
+        if manager:
+            before = _area_rule(row["area"], row["readers"])
+            after = _stored_rule(conn, changes.get("area", row["area"]))
+            manager.require(before)
+            manager.require(after)
+            manager.record(conn, f"document/{document_id}", {"access": before, "enabled": bool(row["enabled"])},
+                           {"access": after, "enabled": bool(changes.get("enabled", row["enabled"]))})
         if "area" in changes:
             place_document(conn, document_id, changes["area"], admin=True)
         values = {key: changes.get(key, row[key]) for key in ("title", "kind", "process", "enabled")}
         conn.execute("UPDATE documents SET title=?,kind=?,process=?,enabled=?,updated_at=? WHERE document_id=?",
             (values["title"],values["kind"],values["process"],int(values["enabled"]),now(),document_id))
-    return get_document(document_id, storage_root=storage_root, admin=True)[0]
+    return get_document(document_id, storage_root=storage_root, admin=True, manager=manager)[0]
 
 
-def document_file(document_id, principal=None, *, storage_root: Path, admin=False):
-    _, row = get_document(document_id, principal, storage_root=storage_root, admin=admin, content=False)
+def document_file(document_id, principal=None, *, storage_root: Path, admin=False, manager=None):
+    _, row = get_document(document_id, principal, storage_root=storage_root, admin=admin, content=False, manager=manager)
     path = _storage_path(row["storage_key"], storage_root=storage_root)
     if not path.is_file():
         raise PersonalKnowledgeError(404, "DOCUMENT_FILE_MISSING", "原始文件暂不可用")
     return path, row["filename"], row["mime_type"]
 
 
-def request_retry(document_id, *, storage_root: Path):
+def request_retry(document_id, *, storage_root: Path, manager=None):
     with connection(storage_root) as conn:
+        if manager:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT p.owner AS area,a.readers" + _AREA_JOIN + "WHERE d.document_id=?", (document_id,)).fetchone()
+            if row is None:
+                raise PersonalKnowledgeError(404, "DOCUMENT_NOT_FOUND", "共享资料不存在")
+            manager.require(_area_rule(row["area"], row["readers"]))
         changed = conn.execute("UPDATE documents SET status='processing',error_code=NULL,error_message=NULL,updated_at=? WHERE document_id=? AND status='failed'", (now(),document_id)).rowcount
         if not changed:
             raise PersonalKnowledgeError(409, "DOCUMENT_RETRY_UNAVAILABLE", "只有处理失败的资料可以重试")

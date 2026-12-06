@@ -99,13 +99,23 @@ def policies():
         }
 
 
-def save(kind, name, registration):
+def save(kind, name, registration, *, manager=None):
     path = db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute("BEGIN IMMEDIATE")
         conn.execute(
             "CREATE TABLE IF NOT EXISTS registrations(kind TEXT,name TEXT,body TEXT NOT NULL,PRIMARY KEY(kind,name))"
         )
+        if manager:
+            row = conn.execute("SELECT body FROM registrations WHERE kind=? AND name=?", (kind, name)).fetchone()
+            previous = json.loads(row[0]) if row else None
+            if previous is None and kind == "tool" and name in _BUILTIN_NAMES:
+                previous = {"access": None, "enabled": True, "groups": []}
+            if previous is not None:
+                manager.require(previous["access"])
+            manager.validate_new(registration["access"])
+            manager.record(conn, f"{kind}/{name}", previous, registration)
         conn.execute(
             "INSERT OR REPLACE INTO registrations VALUES (?,?,?)",
             (kind, name, json.dumps(registration, ensure_ascii=False)),
@@ -121,10 +131,14 @@ def permitted(rule, modules):
     )
 
 
+def capability_departments(principal):
+    return (*getattr(principal, "modules", ()), *getattr(principal, "support_departments", ()))
+
+
 def skill_allowed(name, principal, rules=None):
     rules = policies() if rules is None else rules
     rule = rules.get(("skill", name))
-    return rule is not None and permitted(rule, getattr(principal, "modules", ()))
+    return rule is not None and permitted(rule, capability_departments(principal))
 
 
 def skills_root():
@@ -164,7 +178,7 @@ def tool_allowed(name, principal, rules=None):
     rule = rules.get(("tool", name))
     if rule is None:
         return name in _BUILTIN_NAMES
-    return permitted(rule, getattr(principal, "modules", ()))
+    return permitted(rule, capability_departments(principal))
 
 
 def inventory():
@@ -217,7 +231,7 @@ def inventory():
     return entries
 
 
-def directory(principal, *, admin=False):
+def directory(principal, *, admin=False, manager=None):
     entries, rules = inventory(), policies()
     result = []
     for (kind, name), data in entries.items():
@@ -225,10 +239,12 @@ def directory(principal, *, admin=False):
         registered = rule is not None or data["builtin"]
         if rule is None:
             rule = {"access": None, "enabled": data["builtin"], "groups": []}
+        if manager and registered and not manager.allows(rule["access"]):
+            continue
         if not admin and (
             data.get("availability_issue")
             or not registered
-            or not permitted(rule, getattr(principal, "modules", ()))
+            or not permitted(rule, capability_departments(principal))
         ):
             continue
         missing = []

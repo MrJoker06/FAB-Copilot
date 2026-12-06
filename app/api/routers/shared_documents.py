@@ -13,6 +13,7 @@ from ...core.settings import PROJECT_DIR
 from ...knowledge import shared_documents as store
 from ...personal_knowledge_runtime.contracts import PersonalKnowledgeError
 from ..schemas import FolderAccess, ModuleId, ModulePreview
+from ..employee_permissions import resource_admin
 from .runtime import NamespaceProvider, RouterBundle
 
 
@@ -85,7 +86,7 @@ def create_router(deps: NamespaceProvider, current_personal_user, current_admin)
                 if len(data) > limit:
                     raise deps()["http_problem"](413, "FILE_TOO_LARGE", "文件超过上传大小限制", False)
                 principal = deps()["current_principal"]()
-                document_id = await run_in_threadpool(invoke, store.create_upload, principal, file.filename, data, metadata.kind, metadata.title, metadata.process, area=area, admin=admin)
+                document_id = await run_in_threadpool(invoke, store.create_upload, principal, file.filename, data, metadata.kind, metadata.title, metadata.process, area=area, admin=admin, manager=resource_admin() if admin else None)
             finally:
                 await file.close()
             background_tasks.add_task(store.process_document, document_id, storage_root=shared_documents_root())
@@ -108,33 +109,38 @@ def create_router(deps: NamespaceProvider, current_personal_user, current_admin)
 
     @router.get("/api/admin/shared-documents")
     def admin_documents(_: Annotated[str, Depends(current_admin)]):
-        return {"items": invoke(store.list_documents, admin=True), "areas": invoke(store.list_areas, admin=True)}
+        manager = resource_admin()
+        return {"items": invoke(store.list_documents, admin=True, manager=manager),
+                "areas": invoke(store.list_areas, admin=True, manager=manager)}
 
     @router.put("/api/admin/shared-document-areas")
     def configure_area(request: FolderAccess, _: Annotated[str, Depends(current_admin)]):
-        return invoke(store.save_area, request.owner, request.readers)
+        return invoke(store.save_area, request.owner, request.readers, manager=resource_admin())
 
     @router.post("/api/admin/shared-document-areas/preview")
     def preview_areas(request: ModulePreview, _: Annotated[str, Depends(current_admin)]):
+        manager = resource_admin()
+        if manager:
+            manager.scope.require(request.modules)
         return {"items": invoke(store.list_documents, modules=request.modules),
                 "areas": invoke(store.list_areas, modules=request.modules)}
 
     @router.get("/api/admin/shared-documents/{document_id}")
     def admin_document(document_id: str, _: Annotated[str, Depends(current_admin)]):
-        return invoke(store.get_document, document_id, admin=True)[0]
+        return invoke(store.get_document, document_id, admin=True, manager=resource_admin())[0]
 
     @router.patch("/api/admin/shared-documents/{document_id}")
     def edit(document_id: str, request: SharedDocumentPatch, _: Annotated[str, Depends(current_admin)]):
-        return invoke(store.update_document, document_id, request.model_dump(exclude_unset=True))
+        return invoke(store.update_document, document_id, request.model_dump(exclude_unset=True), manager=resource_admin())
 
     @router.get("/api/admin/shared-documents/{document_id}/file")
     def admin_download(document_id: str, _: Annotated[str, Depends(current_admin)]):
-        path, filename, mime = invoke(store.document_file, document_id, admin=True)
+        path, filename, mime = invoke(store.document_file, document_id, admin=True, manager=resource_admin())
         return FileResponse(path,filename=filename,media_type=mime,headers={"X-Content-Type-Options":"nosniff"})
 
     @router.post("/api/admin/shared-documents/{document_id}/retry", status_code=202)
     def retry(document_id: str, background_tasks: BackgroundTasks, _: Annotated[str, Depends(current_admin)]):
-        invoke(store.request_retry, document_id)
+        invoke(store.request_retry, document_id, manager=resource_admin())
         background_tasks.add_task(store.process_document, document_id, storage_root=shared_documents_root())
         return {"document_id":document_id,"status":"processing"}
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from contextvars import ContextVar, Token
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from starlette.responses import JSONResponse
 
@@ -14,6 +15,9 @@ from .identity_contracts import (
     valid_identifier,
 )
 from .settings import get_settings
+
+if TYPE_CHECKING:
+    from .employee_directory import ManagementScope
 
 
 VERIFIED_IDENTITY_SCOPE_KEY = "fab.verified_identity"
@@ -30,6 +34,8 @@ class Principal:
     authentication_scheme: str = "demo"
 
     modules: tuple[str, ...] = ()  # Populated only by a trusted identity provider.
+    support_departments: tuple[str, ...] = ()
+    management: ManagementScope | None = None
 
     @classmethod
     def from_claims(cls, claims: IdentityClaims) -> "Principal":

@@ -10,10 +10,12 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from ..core.identity import current_principal
 from ..core.settings import PROJECT_DIR
+from ..core.employee_directory import LoginProblem
+from .employee_permissions import resource_admin
 from .routers.runtime import RouterBundle
 from .schemas import FolderAccess, ModulePreview
 
@@ -115,18 +117,107 @@ def directory_path() -> Path:
     return path if path.is_absolute() else PROJECT_DIR / path
 
 
-def read_directory() -> ReportDirectory:
+def _read_saved_directory():
     path = directory_path()
     if path.exists():
-        return ReportDirectory.model_validate_json(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        history = payload.pop("access_audit", []) if isinstance(payload, dict) else []
+        if not isinstance(history, list):
+            raise ValueError("Invalid report access history")
+        return ReportDirectory.model_validate(payload), history
     seed = PROJECT_DIR / "display_mock_data/catalog.json"
     items = json.loads(seed.read_text(encoding="utf-8")).get("reports", []) if seed.is_file() else []
-    return ReportDirectory(reports=[ReportLink(**{key: item[key] for key in ("id", "title", "url", "description", "object", "updated_at") if key in item}, sort_order=index) for index, item in enumerate(items)])
+    return ReportDirectory(reports=[ReportLink(**{key: item[key] for key in ("id", "title", "url", "description", "object", "updated_at") if key in item}, sort_order=index) for index, item in enumerate(items)]), []
 
 
-def save_directory(request: ReportDirectory) -> ReportDirectory:
+def read_directory() -> ReportDirectory:
+    directory, _ = _read_saved_directory()
+    return directory
+
+
+def _folder_paths(directory):
+    folders = {f.id: f for f in directory.folders}
+    paths = {None: ()}
+    for folder in directory.folders:
+        chain = []
+        current = folder
+        while current:
+            chain.append(current)
+            current = folders.get(current.parent_id)
+        paths[folder.id] = tuple(reversed(chain))
+    return paths
+
+
+def _folder_rules(chain):
+    rules = [f.access.model_dump() for f in chain if f.access is not None]
+    return rules or [None]
+
+
+def _managed_directory(directory, manager):
+    if manager is None or manager.scope.role == "super_admin":
+        return directory
+    paths = _folder_paths(directory)
+    manageable = {key for key, chain in paths.items() if all(manager.allows(rule) for rule in _folder_rules(chain))}
+    # Include ancestors needed to display and round-trip an editable folder.
+    ancestors = {f.id for key in manageable for f in paths[key]}
+    return directory.model_copy(update={
+        "folders": [f for f in directory.folders if f.id in ancestors],
+        "reports": [r for r in directory.reports if r.folder_id in manageable],
+    })
+
+
+def _merge_managed_directory(previous, proposed, manager):
+    view = _managed_directory(previous, manager)
+    merged = proposed.model_dump()
+    for field in ("folders", "reports"):
+        visible = {item.id for item in getattr(view, field)}
+        hidden = [item for item in getattr(previous, field) if item.id not in visible]
+        supplied = {item.id for item in getattr(proposed, field)}
+        if any(item.id in supplied for item in hidden):
+            raise LoginProblem(403, "ADMIN_SCOPE_DENIED", "目录包含管辖范围以外的项目，请刷新")
+        merged[field].extend(item.model_dump() for item in hidden)
+    try:
+        return ReportDirectory.model_validate(merged)
+    except ValidationError:
+        raise LoginProblem(409, "REPORT_DIRECTORY_CONFLICT", "变更与已保存的目录层级冲突，请刷新") from None
+
+
+def _authorize_changes(previous, proposed, manager):
+    def lineage(item, paths):
+        if item is None:
+            return ()
+        return paths[item.id if isinstance(item, ReportFolder) else item.folder_id]
+
+    def access_state(item, rules):
+        if item is None:
+            return None
+        return {"rules": rules, "enabled": getattr(item, "enabled", True)}
+
+    old_paths, new_paths = _folder_paths(previous), _folder_paths(proposed)
+    events = []
+    for field in ("folders", "reports"):
+        old = {i.id: i for i in getattr(previous, field)}
+        new = {i.id: i for i in getattr(proposed, field)}
+        for key in sorted(old.keys() | new.keys()):
+            before, after = old.get(key), new.get(key)
+            old_chain, new_chain = lineage(before, old_paths), lineage(after, new_paths)
+            if before == after and old_chain == new_chain:
+                continue
+            old_rules = _folder_rules(old_chain) if before else []
+            new_rules = _folder_rules(new_chain) if after else []
+            for rule in old_rules:
+                manager.require(rule)
+            for rule in new_rules:
+                manager.validate_new(rule)
+            old_state, new_state = access_state(before, old_rules), access_state(after, new_rules)
+            if old_state != new_state:
+                events.append(manager.event(f"{field}/{key}", old_state, new_state))
+    return events
+
+
+def save_directory(request: ReportDirectory, *, manager=None) -> ReportDirectory:
     with _LOCK:
-        previous = read_directory()
+        previous, history = _read_saved_directory()
         if previous.revision != request.revision:
             raise HTTPException(409, detail={"error_code": "REPORT_DIRECTORY_CONFLICT", "message": "目录已被更新，请刷新后重新编辑。", "retryable": False})
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -135,24 +226,32 @@ def save_directory(request: ReportDirectory) -> ReportDirectory:
         for folder in request.folders:
             if folder.id in old_folders and "access" not in folder.model_fields_set:
                 folder.access = old_folders[folder.id].access
+        if manager:
+            request = _merge_managed_directory(previous, request, manager)
+            events = _authorize_changes(previous, request, manager)
         old = {item.id: item for item in previous.reports}
         for item in request.reports:
             before = old.get(item.id)
             item.updated_at = before.updated_at if before and before.model_dump(exclude={"updated_at"}) == item.model_dump(exclude={"updated_at"}) else now
         saved = request.model_copy(update={"revision": previous.revision + 1})
         path = directory_path()
+        stored = saved.model_dump()
+        if manager:
+            history.extend(events)
+        if history:
+            stored["access_audit"] = history
         path.parent.mkdir(parents=True, exist_ok=True)
         descriptor, raw = tempfile.mkstemp(prefix=".report-directory-", suffix=".tmp", dir=path.parent)
         temporary = Path(raw)
         try:
             with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as target:
-                target.write(saved.model_dump_json(indent=2) + "\n")
+                target.write(json.dumps(stored, ensure_ascii=False, indent=2) + "\n")
                 target.flush()
                 os.fsync(target.fileno())
             os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
-        return saved
+        return _managed_directory(saved, manager)
 
 
 def visible_reports(directory: ReportDirectory, modules: set[str]) -> dict:
@@ -191,16 +290,19 @@ def create_router(current_admin) -> RouterBundle:
 
     @router.post("/api/admin/report-directory/preview")
     def preview_directory(request: ModulePreview, _: Annotated[str, Depends(current_admin)]):
+        manager = resource_admin()
+        if manager:
+            manager.scope.require(request.modules)
         return visible_reports(load_directory(), set(request.modules))
 
     @router.get("/api/admin/report-directory")
     def admin_directory(_: Annotated[str, Depends(current_admin)]):
-        return load_directory().model_dump()
+        return _managed_directory(load_directory(), resource_admin()).model_dump()
 
     @router.put("/api/admin/report-directory")
     def update_directory(request: ReportDirectory, _: Annotated[str, Depends(current_admin)]):
         try:
-            return save_directory(request).model_dump()
+            return save_directory(request, manager=resource_admin()).model_dump()
         except (OSError, ValueError):
             raise unavailable() from None
 

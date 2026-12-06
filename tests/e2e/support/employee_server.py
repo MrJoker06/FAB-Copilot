@@ -39,6 +39,7 @@ def main():
             "FAB_PROJECT_ENV_FILE": str(root / "absent"),
             "FAB_WORKSPACE_ENV_FILE": str(root / "absent"),
             "FAB_EMPLOYEE_LOGIN_MODE": "local_mock",
+            "FAB_INITIAL_SUPER_ADMIN_ID_NO": "MOCK001",
             "FAB_MOCK_EMPLOYEE_PASSWORD": password,
             "FAB_GIT_COMMIT": "unversioned",
             "FAB_DATABASE_DIR": str(root / "departments"),

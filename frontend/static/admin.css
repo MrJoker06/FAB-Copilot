@@ -368,6 +368,19 @@ p[data-ability-notice] { margin: 0 0 12px; color: var(--muted); font-size: 13px;
 .shared-document-preview p { margin: 0; font-size: 13px; }
 .shared-document-error { color: var(--danger); }
 
+.admin-nav[hidden], #peopleView [hidden] { display: none; }
+.people-panel { max-width: 920px; padding: 20px 24px; }
+.people-search, .people-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.people-form { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.people-form h3 { flex-basis: 100%; margin: 0; }
+.people-form label { display: grid; gap: 4px; }
+.people-form fieldset { min-width: 0; border: 1px solid var(--line); }
+#departmentChoices { display: flex; flex-wrap: wrap; gap: 10px; }
+#departmentChoices label { display: inline-flex; align-items: center; }
+#departmentChoices input { width: auto; min-height: 0; }
+#personGrants li { margin: 6px 0; }
+#personGrants button { margin-left: 10px; }
+
 @media (max-width: 760px) {
   .admin-shell { grid-template-columns: 58px minmax(0, 1fr); }
 }

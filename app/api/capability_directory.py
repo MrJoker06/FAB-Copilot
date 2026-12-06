@@ -9,6 +9,7 @@ from app.bootstrap import capability_catalog as catalog
 from app.core.identity import current_principal
 
 from .routers.runtime import RouterBundle
+from .employee_permissions import resource_admin
 from .schemas import FolderAccess
 
 
@@ -26,7 +27,7 @@ def create_router(current_admin):
 
     @router.get("/api/admin/capabilities")
     def manage(_: Annotated[str, Depends(current_admin)]):
-        return {"items": catalog.directory(current_principal(), admin=True)}
+        return {"items": catalog.directory(current_principal(), admin=True, manager=resource_admin())}
 
     @router.put("/api/admin/capabilities/{kind}/{name}")
     def register(
@@ -40,7 +41,7 @@ def create_router(current_admin):
             raise HTTPException(404, "找不到已部署的工具或技能")
         if body.enabled and installed.get("availability_issue"):
             raise HTTPException(409, "技能包校验失败或当前版本未发布，无法启用")
-        catalog.save(kind, name, body.model_dump())
+        catalog.save(kind, name, body.model_dump(), manager=resource_admin())
         return {"registered": True}
 
     @router.get("/api/capabilities")

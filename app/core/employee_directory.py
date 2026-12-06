@@ -19,6 +19,33 @@ class LoginProblem(Exception):
         self.detail = detail
 
 
+@dataclass(frozen=True)
+class ManagementScope:
+    role: str = "engineer"
+    departments: tuple[str, ...] = ()
+
+    def covers(self, departments) -> bool:
+        return self.role == "super_admin" or (
+            self.role == "admin" and bool(self.departments)
+            and set(departments).issubset(self.departments)
+        )
+
+    def require(self, departments) -> None:
+        if not self.covers(departments):
+            raise LoginProblem(403, "ADMIN_SCOPE_DENIED", "操作涉及管辖范围以外的部门")
+
+    def require_super(self) -> None:
+        if self.role != "super_admin":
+            raise LoginProblem(403, "SUPER_ADMIN_REQUIRED", "此操作需要超级管理员权限")
+
+
+def access_departments(access):
+    """The common area affects every open department, including on removal."""
+    if access is None:
+        return OPEN_DEPARTMENTS
+    return frozenset((access["owner"], *access["readers"]))
+
+
 def login_required() -> LoginProblem:
     return LoginProblem(401, "EMPLOYEE_LOGIN_REQUIRED", "请重新登录值班工作台")
 

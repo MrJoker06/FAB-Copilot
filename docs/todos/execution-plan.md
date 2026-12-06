@@ -4,7 +4,7 @@
 
 ## 当前安排
 
-2026-12-06 值班助手公司账号与部门授权方案已确认。P1 已在 Windows 和 WSL 验收模拟登录与主部门识别。下一项为 P2 个人管理员与支援授权，随后是 P3 对话持续授权、P4 卡片装配、P5 内网联调。P3 为建议的首个本地试点。[P1 验收](../reports/duty-employee-login-p1.md) · [阶段状态](identity-security.md#值班助手分阶段待办)
+2026-12-06 值班助手 P1 模拟登录与主部门识别、P2 个人管理员与支援授权已在 Windows 和 WSL 验收。下一项 P3 负责对话持续授权，是建议的首个本地试点。P4 负责卡片装配，P5 负责内网联调。[P2 验收](../reports/duty-employee-permissions-p2.md) · [阶段状态](identity-security.md#值班助手分阶段待办)
 
 2026-11-18 用户确认：后续持续以 PE / EE 值班助手为最高优先级。GitHub #1 收尾已完成，提交 `0dbbcf6`，实现和验证见[报告](../reports/issue-1-error-standardization.md)。MOD-025 按 a→b→c→d→e 实施，接入和回归结果见[实施报告](../reports/mod-025-adapter-integration.md)。后续队列须结合值班需求确认，不自动激活其他 MOD、企业接入、Live 或 #2/#3。
 
