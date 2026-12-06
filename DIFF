@@ -1,23 +1,24 @@
 依赖变更
 ========
-B002（2148281）至 P4 卡片尺寸与模型登记复核后的源码提交 e6ad9ed。累计包含 P1 工号登录、P2 管理与支援、P3 对话持续授权、P4 部门能力目录与 Skill 发布，以及 Tool 大结果卸载。
-
-- Python、Node/npm、包清单、锁文件及运行环境要求均无变更。Windows 和 Linux/WSL 沿用原环境，无新增离线安装组件。
-- 新增可选配置 FAB_EMPLOYEE_LOGIN_MODE（默认 off）和 FAB_INITIAL_SUPER_ADMIN_ID_NO（默认空）。local_mock 使用进程提供的测试密码，仅限本机。正式公司认证与 Oracle 驱动待 P5。
-- 应用运行 SQLite 增加登录、个人管理员、支援及审计表。在个人管理员模式下，能力库和共享资料库按变更写入资源审计，报表目录在同次保存时写入 access_audit。P3 在现有消息及独立结果库的 JSON 元数据中记录实际授权依据，沿用原表和配置。ET/WET 模拟 Skill 的说明和清单随应用交付。P4 在实例 capability_directory.db 中新增 skill_import_drafts、skill_import_versions，已发布技能存放在同目录的 skill-packages/。停服时配套备份和恢复这两处，保留原实例配置。卡片样式修订仅变更前端。各现场沿用其模型运行库及配套本地配置文件，保留原管理员登记。安装与回退见手册。
+B002（2148281）至全公司实名超级管理员源码提交 3faedcc。累计包含 Tool 大结果卸载、P1 工号登录、P2 管理与支援、P3 对话持续授权及 P4 能力目录与 Skill 发布。
+- Python 和 Node/npm 包清单、锁文件、运行平台及 MOD-024 环境锁均无变更。Windows 和 Linux/WSL 沿用原环境，无新增离线安装组件。
+- 可选配置 FAB_EMPLOYEE_LOGIN_MODE（默认 off）、FAB_INITIAL_SUPER_ADMIN_ID_NO（默认空）。local_mock 使用进程提供的测试密码，仅限本机。首位负责人可来自任一经过认证且人员表匹配的部门。之后由实名超级管理员任命，沿用现有角色表和会话库。公司认证与 Oracle 驱动待 P5。
+- 累计存储变更包括员工登录、管理员、支援及审计。会话和独立结果库以现有 JSON 元数据登记授权依据。P4 在 capability_directory.db 中增加 Skill 导入和发布记录，发布文件位于相邻 skill-packages/。停服时配套备份。升级须沿用原模型运行库、本地模型能力配置、用户选择及凭据路径。
 
 版本与范围
 ==========
 内网基线编号 B002，维护者于 2026-12-05 确认已安装。
 内网基线提交：2148281fc7134cfbab5a5cabd39ccfa42fcf2a2f
 开发分支：feat/pe-ee-duty-workspace
-目标源码提交：e6ad9ed9843ddc5fb9b0774734adaab2865013f5
-累计交付 72 个文件，新增 21 个、修改 51 个，删除和重命名均为零。覆盖应用源码、前端、配置模板和 README。
-内网实际安装版本继续使用 B002。开发验收报告、配置及现场回退步骤见 docs/manual-update-guide.md。
+目标源码提交：3faedccee073497598884a1da256004e4bc90395
+累计交付 76 个文件，新增 21 个、修改 55 个，删除和重命名均为零。
+其中 72 个为应用、前端、配置模板和 README。另有 3 个模块包构建输入（scripts/module_release.py 及 MOD-003、MOD-024 两份清单）和 1 份仓库交付约定 AGENTS.md。
+开发文档、测试及浏览器测试启动脚本单独维护。内网实际安装版本仍为 B002。随附 docs/manual-update-guide.md 记录适用范围、安装、现场配置、验收和回退。
 
 文件清单
 ========
 M  .env.example
+M  AGENTS.md
 M  README.md
 M  app/agent_runtime/execution/loop_dispatch.py
 M  app/agent_runtime/execution/loop_model_call.py
@@ -73,6 +74,8 @@ A  app/skills/import_package.py
 A  app/skills/wet-equipment-diagnostic/SKILL.md
 A  app/skills/wet-equipment-diagnostic/manifest.json
 M  app/telemetry/http.py
+M  evaluations/mod_003_boundaries_v1.json
+M  evaluations/mod_024_release_v1.json
 M  frontend/static/admin.css
 M  frontend/static/admin.html
 M  frontend/static/admin.js
@@ -89,29 +92,45 @@ A  frontend/static/employee-permissions.js
 M  frontend/static/index.html
 A  frontend/static/login.html
 M  frontend/static/styles.css
+M  scripts/module_release.py
 
 累计逐行差异
 ============
 下方为两端 Git 树直接比较的零行上下文补丁。
 
 diff --git a/.env.example b/.env.example
-index 9c63f39e616ec8046487f7462ee59ba558d93a18..174514c20998fe1efa350634e1d502ac96c6c444 100644
+index 9c63f39e616ec8046487f7462ee59ba558d93a18..9838f295278a615c615b3a6f54895750622f60f8 100644
 --- a/.env.example
 +++ b/.env.example
-@@ -35,0 +36,5 @@ FAB_REQUIRE_VERIFIED_IDENTITY=false
+@@ -35,0 +36,6 @@ FAB_REQUIRE_VERIFIED_IDENTITY=false
 +# Explicit local employee login. Set FAB_MOCK_EMPLOYEE_PASSWORD in the process
 +# environment for local_mock; use only a disposable test value on loopback.
 +FAB_EMPLOYEE_LOGIN_MODE=off
-+# Optional one-time bootstrap after this ID_NO passes employee sign-in.
++# Optional first super admin for a tenant with no super admin. Any confirmed
++# employee ID_NO is eligible, including employees outside the business departments.
 +FAB_INITIAL_SUPER_ADMIN_ID_NO=
+diff --git a/AGENTS.md b/AGENTS.md
+index c433757971bcc3a6fed4787edef6959f34024b64..6247946fbd236a3db23ad940837f17830ce74570 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -22,0 +23 @@ FAB-Agent 的产品重心是 PE / EE 值班工程师助手，后续优化优先
++- 调整 Tool/Skill 卡片时，保留既有登记、部门可见性和操作入口。开发、升级和更新预览时，保留已登记模型（含本地 Qwen）的标识、连接配置、发布状态和能力声明，包括思考方言、默认与可选档位。删减、停用、重置或覆盖这些配置须由维护者明确授权。切换实例后，同时核对管理端登记和工程师可选清单；需要在隔离预览恢复条目时，只登记缺失模型的公开配置，凭据与用户偏好留在原实例。
+@@ -34,0 +36 @@ FAB-Agent 的产品重心是 PE / EE 值班工程师助手，后续优化优先
++10. 默认保留现有依赖及版本。优先使用标准库和项目已有能力，仅在功能确有需要、安全修复或兼容性要求下新增或更新依赖。必要变更应说明原因、旧版和新版、传递依赖影响，并按实际范围验证目标平台和离线安装。清单和锁文件随必要变更同步更新。
+@@ -80,0 +83,5 @@ git diff --check
++- 在开发分支根目录维护 `DIFF`。每次形成包含可交付变更的目标版本后，用 Git 直接比较最后一次经现场确认的内网版本与本地目标版本，刷新累计净差异。记录两端版本及文件的新增、修改、删除和重命名，文本文件保留实际逐行差异，二进制文件标出交付路径。现场验收通过后才推进内网基线。基线未确认时，单独标记参考范围。
++- `DIFF` 的比较起点使用固定基线编号（`B001` 起）和完整 Git 提交号。首次现场核对前沿用已登记的参考基线。提交、合并或推送开发改动只影响交付目标，计算时始终按登记的基线提交直接比较，不能把分支名、远程跟踪指针或上一次推送当作比较起点。
++- 维护者确认现场实际验收的交付版本后，在手动更新手册登记版本、日期和验收范围。同一版本补记确认状态；换到另一版本时分配下一基线编号，保留旧编号与提交的对应关系。从新基线重新计算到当时最新交付目标的净差异，仍未安装的改动继续列入。
++- `DIFF` 开头记录依赖变化，覆盖包清单、锁文件、运行环境与内网需要安装的组件。逐项写明名称、增删或旧版到新版、适用平台及离线安装要求。检查后无变化时明确记录。
++- `docs/manual-update-guide.md` 记录配置与数据影响、安装、验收和回退步骤，并引用根目录 `DIFF` 的累计文件差异。开发端验证和现场安装分别记录。
 diff --git a/README.md b/README.md
-index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..f26fc5daaa82a2210c57fc6db6bc86c4ba9f462f 100644
+index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..16f9fd8e4948040abc0ba3f49dd07ae1715ddf87 100644
 --- a/README.md
 +++ b/README.md
 @@ -82,0 +83,8 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据
 +在独立本机实例验证员工登录时，设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时测试密码 `FAB_MOCK_EMPLOYEE_PASSWORD`，启动后访问 `/login`。例如用 `MOCK006` 登录应显示主部门 ET。默认模式为 `off`。双平台启动命令见[P1 登录验证](docs/reports/duty-employee-login-p1.md)。
 +
-+试用个人管理员时，可在该实例首次登录前设置 `FAB_INITIAL_SUPER_ADMIN_ID_NO=MOCK001`。该工号验证成功后成为首位超级管理员，打开「我的权限 → 进入管理后台 → 人员与权限」即可按工号任免管理员、分配管辖部门和设置业务支援。工程师在「我的权限」查看有效期与撤销记录。[P2 操作及验收](docs/reports/duty-employee-permissions-p2.md)
++部署维护者用 `FAB_INITIAL_SUPER_ADMIN_ID_NO` 指定首位平台负责人的工号。本机可设为 `MOCK014`，其主部门是 MFG。当该实例的租户尚无超级管理员时，此人用本人账密登录并匹配到唯一、有效的人员记录后获任。之后由实名超级管理员在「我的权限 → 进入管理后台 → 人员与权限」查询全公司任一在职工号，选择「超级管理员」并保存。交接时先任命接手人，再撤下原负责人。部门业务准入、普通管理员管辖范围及支援仍使用七个开放部门。工程师在「我的权限」查看有效期与撤销记录。[P2 操作及验收](docs/reports/duty-employee-permissions-p2.md)
 +
 +本地试用对话授权时，给 `MOCK006` 开通 WET 支援。新对话输入「查昨晚的设备报警」，确认 WET 后可以查看逐条机台记录。在另一条对话明确查询 ET，然后撤销 WET 支援。第一条对话显示只读归档，可从输入区查看权限或新建对话；ET 对话仍可继续。重新授予 WET 后，可在原对话继续追问。[P3 范围与验收](docs/reports/duty-conversation-access-p3.md)
 +
@@ -626,7 +645,7 @@ index a46a7e44f35bcb332bf9faab985942383e5d53e8..b0bbde4d040e42a4e6584fc94bce639e
 +                if self.adopt_snapshot is not None:
 +                    self.adopt_snapshot(data)
 diff --git a/app/api/capability_directory.py b/app/api/capability_directory.py
-index e108ea8e32193c53e82f472bc94f0bb8e55419fb..9ffa86f9321577db9e14c8e899297cc26903bf30 100644
+index e108ea8e32193c53e82f472bc94f0bb8e55419fb..4b981a6260234e4b29f2f5973d143a02eafbdcdb 100644
 --- a/app/api/capability_directory.py
 +++ b/app/api/capability_directory.py
 @@ -5 +5 @@ from typing import Annotated, Literal
@@ -673,7 +692,7 @@ index e108ea8e32193c53e82f472bc94f0bb8e55419fb..9ffa86f9321577db9e14c8e899297cc2
 @@ -43 +73 @@ def create_router(current_admin):
 -        catalog.save(kind, name, body.model_dump())
 +        catalog.save(kind, name, body.model_dump(), manager=resource_admin())
-@@ -45,0 +76,49 @@ def create_router(current_admin):
+@@ -45,0 +76,51 @@ def create_router(current_admin):
 +    @router.post("/api/admin/skill-imports")
 +    async def stage(
 +        request: Request,
@@ -718,12 +737,14 @@ index e108ea8e32193c53e82f472bc94f0bb8e55419fb..9ffa86f9321577db9e14c8e899297cc2
 +        if department == "all":
 +            return available
 +        if department == "home":
++            if user.main_department is not None:
++                return [user.main_department] if user.main_department in user.modules else []
 +            return list(user.modules[:1])
 +        if department not in available:
 +            raise LoginProblem(403, "QUERY_SCOPE_DENIED", "该部门不在当前业务权限内。")
 +        return [department]
 +
-@@ -47,2 +126,43 @@ def create_router(current_admin):
+@@ -47,2 +128,43 @@ def create_router(current_admin):
 -    def visible():
 -        return {"items": catalog.directory(current_principal())}
 +    def visible(request: Request, department: str = "all"):
@@ -731,12 +752,12 @@ index e108ea8e32193c53e82f472bc94f0bb8e55419fb..9ffa86f9321577db9e14c8e899297cc2
 +        profile = None
 +        if hasattr(request.state, "employee_access"):
 +            profile = request.state.employee_access.profile(
-+                user.user_id, user.modules[0]
++                user.user_id, user.main_department
 +            )
 +        return {
 +            "items": catalog.directory(user, departments=scope(user, department)),
 +            "departments": list(dict.fromkeys(catalog.capability_departments(user))),
-+            "home": next(iter(user.modules), None),
++            "home": next(iter(scope(user, "home")), None),
 +            "as_of": profile["as_of"] if profile else None,
 +            "support": [
 +                {k: g[k] for k in ("department", "status", "starts_at", "ends_at")}
@@ -785,10 +806,10 @@ index bc661bf90924b3ec80515c1e1a37b5d2452d93e0..caddaa13b0194cb4d47c81f00d910158
 +    configured_token = settings.admin_api_token
 diff --git a/app/api/employee_login.py b/app/api/employee_login.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..9e473afb2c313150054dd58e90dae3b9829463a5
+index 0000000000000000000000000000000000000000..5c40cc7ee9e5d3212cb25beee048b90edc1fdd06
 --- /dev/null
 +++ b/app/api/employee_login.py
-@@ -0,0 +1,218 @@
+@@ -0,0 +1,231 @@
 +"""Employee sign-in and the HTTP boundary for the explicitly local employee mode."""
 +
 +from __future__ import annotations
@@ -801,7 +822,7 @@ index 0000000000000000000000000000000000000000..9e473afb2c313150054dd58e90dae3b9
 +from pydantic import BaseModel, ConfigDict, Field, SecretStr
 +from starlette.concurrency import run_in_threadpool
 +
-+from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem
++from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem, require_department_access
 +from ..core.identity import Principal, current_principal, live_identity, reset_principal, set_principal
 +from ..core.identity_contracts import IdentityClaims
 +from ..persistence.employee_access import EmployeeAccess
@@ -898,11 +919,22 @@ index 0000000000000000000000000000000000000000..9e473afb2c313150054dd58e90dae3b9
 +    def resolve():
 +        employee_id, department = sessions.resolve(cookie, request.state.employee_sources.department)
 +        management, support = access.rights(employee_id)
-+        modules = (department,)
++        try:
++            require_department_access(department, management.role)
++        except LoginProblem:
++            sessions.revoke(cookie)
++            raise
 +        if management.role == "super_admin":
-+            modules += tuple(sorted(OPEN_DEPARTMENTS - {department}))
++            modules = tuple(sorted(OPEN_DEPARTMENTS, key=lambda d: (d != department, d)))
++        else:
++            modules = (department,)
 +        claims = IdentityClaims(sessions.tenant, employee_id, authentication_scheme="verified", modules=modules)
-+        return replace(Principal.from_claims(claims), support_departments=support, management=management)
++        return replace(
++            Principal.from_claims(claims),
++            support_departments=support,
++            management=management,
++            main_department=department,
++        )
 +
 +    try:
 +        principal = await run_in_threadpool(resolve)
@@ -961,7 +993,9 @@ index 0000000000000000000000000000000000000000..9e473afb2c313150054dd58e90dae3b9
 +            )
 +            checked_at = sessions.clock()
 +            department = sources.department(employee_id)
-+            request.state.employee_access.bootstrap(employee_id, request.state.initial_super_admin_id)
++            request.state.employee_access.admit_login(
++                employee_id, department, request.state.initial_super_admin_id
++            )
 +            cookie = sessions.issue(
 +                employee_id, department, checked_at, request.cookies.get(COOKIE, "")
 +            )
@@ -988,7 +1022,7 @@ index 0000000000000000000000000000000000000000..9e473afb2c313150054dd58e90dae3b9
 +        require_mode(request)
 +        principal = current_principal()
 +        return JSONResponse(
-+            {"id_no": principal.user_id, "main_department": principal.modules[0]},
++            {"id_no": principal.user_id, "main_department": principal.main_department},
 +            headers={"Cache-Control": "no-store"},
 +        )
 +
@@ -1009,10 +1043,10 @@ index 0000000000000000000000000000000000000000..9e473afb2c313150054dd58e90dae3b9
 +    return router
 diff --git a/app/api/employee_permissions.py b/app/api/employee_permissions.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..2aa777db7b4b6a518f90e82a5a4772c0a96c0986
+index 0000000000000000000000000000000000000000..bc9a3884e4526135edec0c3111ee2aea6062f0fb
 --- /dev/null
 +++ b/app/api/employee_permissions.py
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,121 @@
 +"""Personal permission summaries and scoped employee administration."""
 +
 +from typing import Annotated, Literal
@@ -1021,7 +1055,7 @@ index 0000000000000000000000000000000000000000..2aa777db7b4b6a518f90e82a5a4772c0
 +from fastapi.responses import JSONResponse
 +from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 +
-+from ..core.employee_directory import LoginProblem
++from ..core.employee_directory import LoginProblem, require_department_access
 +from ..core.identity import current_principal
 +from ..core.identity_contracts import IDENTITY_PATTERN
 +from ..persistence.employee_access import ResourceAdministration
@@ -1070,7 +1104,7 @@ index 0000000000000000000000000000000000000000..2aa777db7b4b6a518f90e82a5a4772c0
 +    def mine(request: Request):
 +        user = current_principal()
 +        return JSONResponse(
-+            request.state.employee_access.profile(user.user_id, user.modules[0]),
++            request.state.employee_access.profile(user.user_id, user.main_department),
 +            headers={"Cache-Control": "no-store"},
 +        )
 +
@@ -1096,7 +1130,8 @@ index 0000000000000000000000000000000000000000..2aa777db7b4b6a518f90e82a5a4772c0
 +    ):
 +        current_principal().management.require_super()
 +        if body.role != "engineer":
-+            request.state.employee_sources.department(id_no)
++            department = request.state.employee_sources.department(id_no)
++            require_department_access(department, body.role)
 +        return request.state.employee_access.set_role(
 +            actor, id_no, body.role, body.departments
 +        )
@@ -1110,6 +1145,7 @@ index 0000000000000000000000000000000000000000..2aa777db7b4b6a518f90e82a5a4772c0
 +    ):
 +        current_principal().management.require({body.department})
 +        home = request.state.employee_sources.department(id_no)
++        require_department_access(home)
 +        if home == body.department:
 +            raise LoginProblem(
 +                422, "SUPPORT_IS_HOME", "主部门由人员来源提供，无需支援授权"
@@ -1369,7 +1405,7 @@ index cd6619bc9dafe2c23f898541c161abfa9e86742c..1c109873ef42ccc9d29ab1e0ead587b5
 -        invoke(store.request_retry, document_id)
 +        invoke(store.request_retry, document_id, manager=resource_admin())
 diff --git a/app/api/routers/system.py b/app/api/routers/system.py
-index 23e118a9a16a61bf83fc5112bb52de25e08caec7..c05a74a416065e4e932f2fc96979780f8809ffff 100644
+index 23e118a9a16a61bf83fc5112bb52de25e08caec7..a152d0eafbac7c75b782920717216962cd9ec470 100644
 --- a/app/api/routers/system.py
 +++ b/app/api/routers/system.py
 @@ -2,0 +3 @@ from __future__ import annotations
@@ -1385,7 +1421,7 @@ index 23e118a9a16a61bf83fc5112bb52de25e08caec7..c05a74a416065e4e932f2fc96979780f
 @@ -22,0 +25,5 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
 +            account = ""
 +            if employee:
-+                account = f"{escape(employee.user_id)} · 主部门 {escape(employee.modules[0])}"
++                account = f"{escape(employee.user_id)} · 主部门 {escape(employee.main_department)}"
 +            html = html.replace("__EMPLOYEE_ACCOUNT__", account)
 +            html = html.replace("__EMPLOYEE_HIDDEN__", "" if employee else "hidden")
 @@ -33,2 +40,3 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
@@ -3205,10 +3241,10 @@ index ee41ca4c2a2eb8be1e9ede6c9380d8a93eef03cf..e0b97071230d37fcc5d2410977810380
 +            connection.commit()
 diff --git a/app/core/employee_directory.py b/app/core/employee_directory.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..84f534796429a27d5d5d4af6d6bb153647e5c636
+index 0000000000000000000000000000000000000000..ef038925abe70d34b92ae06f239d2db30da1e729
 --- /dev/null
 +++ b/app/core/employee_directory.py
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,100 @@
 +"""Server-side employee admission. The personnel table supplies no credentials."""
 +
 +from __future__ import annotations
@@ -3261,7 +3297,7 @@ index 0000000000000000000000000000000000000000..84f534796429a27d5d5d4af6d6bb1536
 +    return LoginProblem(401, "EMPLOYEE_LOGIN_REQUIRED", "请重新登录值班工作台")
 +
 +
-+def admitted_department(rows) -> str:
++def personnel_department(rows) -> str:
 +    if not rows:
 +        raise LoginProblem(
 +            403, "EMPLOYEE_NOT_LISTED", "人员表未匹配到该工号，请联系管理员核对"
@@ -3276,11 +3312,14 @@ index 0000000000000000000000000000000000000000..84f534796429a27d5d5d4af6d6bb1536
 +        raise LoginProblem(
 +            403, "EMPLOYEE_DEPARTMENT_MISSING", "人员表缺少主部门，请联系管理员核对"
 +        )
-+    if department not in OPEN_DEPARTMENTS:
++    return department
++
++
++def require_department_access(department: str, role: str = "engineer") -> None:
++    if department not in OPEN_DEPARTMENTS and role != "super_admin":
 +        raise LoginProblem(
 +            403, "EMPLOYEE_DEPARTMENT_CLOSED", "该主部门尚未开放值班工作台"
 +        )
-+    return department
 +
 +
 +@dataclass(frozen=True)
@@ -3307,7 +3346,7 @@ index 0000000000000000000000000000000000000000..84f534796429a27d5d5d4af6d6bb1536
 +            )
 +        return verified_id
 diff --git a/app/core/identity.py b/app/core/identity.py
-index 609177ea5905224239b4984152ab47da1c32c2ee..0cd0305e449afb6dcb506cf83449c68255049a82 100644
+index 609177ea5905224239b4984152ab47da1c32c2ee..f2a35bde09add07fee91367627b1796808a71bc7 100644
 --- a/app/core/identity.py
 +++ b/app/core/identity.py
 @@ -2,0 +3,2 @@ from __future__ import annotations
@@ -3335,18 +3374,20 @@ index 609177ea5905224239b4984152ab47da1c32c2ee..0cd0305e449afb6dcb506cf83449c682
 +def refresh_principal():
 +    resolve = _refresh.get()
 +    return resolve() if resolve else current_principal()
-@@ -32,0 +54,2 @@ class Principal:
+@@ -32,0 +54,4 @@ class Principal:
 +    support_departments: tuple[str, ...] = ()
 +    management: ManagementScope | None = None
-@@ -94 +117 @@ class PrincipalContextMiddleware:
++    # The personnel record can name a department outside the enabled business modules.
++    main_department: str | None = None
+@@ -94 +119 @@ class PrincipalContextMiddleware:
 -    def __init__(self, app):
 +    def __init__(self, app, employee_access=None):
-@@ -95,0 +119 @@ class PrincipalContextMiddleware:
+@@ -95,0 +121 @@ class PrincipalContextMiddleware:
 +        self.employee_access = employee_access
-@@ -98 +122 @@ class PrincipalContextMiddleware:
+@@ -98 +124 @@ class PrincipalContextMiddleware:
 -        if scope.get("type") != "http" or not scope.get("path", "").startswith("/api/"):
 +        if scope.get("type") != "http":
-@@ -102,0 +127,9 @@ class PrincipalContextMiddleware:
+@@ -102,0 +129,9 @@ class PrincipalContextMiddleware:
 +        if getattr(settings, "employee_login_mode", "off") != "off":
 +            if self.employee_access is None:
 +                await JSONResponse({"detail": "工号登录未配置"}, status_code=503)(scope, receive, send)
@@ -3551,10 +3592,10 @@ index 0000000000000000000000000000000000000000..c6f886e126275bc4ee7a5deb5cde8dde
 +        return NamedQuerySnapshot(query, tuple(records), source)
 diff --git a/app/demo_data/employee_directory.py b/app/demo_data/employee_directory.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..1908af1056a117d112897888cdbdb70c8f5082ad
+index 0000000000000000000000000000000000000000..a8085e2dbe8fa7bc77b2f4719dd2f0ff5e3eae15
 --- /dev/null
 +++ b/app/demo_data/employee_directory.py
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,65 @@
 +"""Offline credentials and a separate, synthetic personnel table for P1."""
 +
 +from __future__ import annotations
@@ -3568,7 +3609,7 @@ index 0000000000000000000000000000000000000000..1908af1056a117d112897888cdbdb70c
 +from ..persistence.personnel_directory import PersonnelQuery
 +
 +
-+# PE, EE in each row. MFG has no approved access to the workbench.
++# PE and EE fixtures for the enabled business departments.
 +EMPLOYEES = (
 +    ("EPI", "MOCK001", "MOCK002"),
 +    ("PH", "MOCK003", "MOCK004"),
@@ -3578,7 +3619,7 @@ index 0000000000000000000000000000000000000000..1908af1056a117d112897888cdbdb70c
 +    ("WET", "MOCK011", "MOCK012"),
 +    ("CP", "MOCK015", "MOCK016"),
 +)
-+_CREDENTIAL_IDS = frozenset(f"MOCK{number:03}" for number in range(1, 17)) | {
++_CREDENTIAL_IDS = frozenset(f"MOCK{number:03}" for number in range(1, 19)) | {
 +    "000042",
 +    "MOCK-CONFLICT",
 +    "MOCK-BLANK",
@@ -3603,6 +3644,8 @@ index 0000000000000000000000000000000000000000..1908af1056a117d112897888cdbdb70c
 +            [
 +                ("000042", "PH"),
 +                ("MOCK014", "MFG"),
++                ("MOCK017", "MFG"),
++                ("MOCK018", "IT"),
 +                ("MOCK-BLANK", None),
 +                ("MOCK-CONFLICT", "ET"),
 +                ("MOCK-CONFLICT", "WET"),
@@ -3801,10 +3844,10 @@ index 14392cb95c9b593974637e3bf43ff8e376db774d..d724dfaa2916b666d1303b8417e042ba
 +
 diff --git a/app/persistence/employee_access.py b/app/persistence/employee_access.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..bab2711078d8f5c63afac48cee5abbdb82ff4904
+index 0000000000000000000000000000000000000000..b33d40709bc7347968a8de33a5d55f545ce76310
 --- /dev/null
 +++ b/app/persistence/employee_access.py
-@@ -0,0 +1,313 @@
+@@ -0,0 +1,309 @@
 +"""Per-tenant personal administrators and time-bounded business support."""
 +
 +from __future__ import annotations
@@ -3819,6 +3862,7 @@ index 0000000000000000000000000000000000000000..bab2711078d8f5c63afac48cee5abbdb
 +    LoginProblem,
 +    ManagementScope,
 +    access_departments,
++    require_department_access,
 +)
 +from .database import db_session
 +
@@ -3917,30 +3961,24 @@ index 0000000000000000000000000000000000000000..bab2711078d8f5c63afac48cee5abbdb
 +            ),
 +        )
 +
-+    def bootstrap(self, employee, configured_id):
-+        # Called only after password verification and admission by the personnel source.
-+        if employee != configured_id:
-+            return
++    def admit_login(self, employee, department, configured_id):
++        # Both the employee ID and department have been verified by their sources.
 +        with db_session(self.path) as db, db:
-+            db.execute("BEGIN IMMEDIATE")
-+            if db.execute(
-+                "SELECT 1 FROM employee_admin_roles WHERE tenant=? AND role='super_admin'",
-+                (self.tenant,),
-+            ).fetchone():
-+                return
-+            db.execute(
-+                "INSERT INTO employee_admin_roles VALUES (?,?,'super_admin','[]')",
-+                (self.tenant, employee),
-+            )
-+            self._audit(
-+                db,
-+                employee,
-+                "bootstrap",
-+                employee,
-+                None,
-+                asdict(self._scope(db, employee)),
-+                time.time(),
-+            )
++            if configured_id and employee == configured_id:
++                db.execute("BEGIN IMMEDIATE")
++                if not db.execute(
++                    "SELECT 1 FROM employee_admin_roles WHERE tenant=? AND role='super_admin'",
++                    (self.tenant,),
++                ).fetchone():
++                    db.execute(
++                        "INSERT INTO employee_admin_roles VALUES (?,?,'super_admin','[]')",
++                        (self.tenant, employee),
++                    )
++                    self._audit(
++                        db, employee, "bootstrap", employee, None,
++                        asdict(self._scope(db, employee)), time.time(),
++                    )
++            require_department_access(department, self._scope(db, employee).role)
 +
 +    def rights(self, employee):
 +        with db_session(self.path) as db, db:
@@ -4073,6 +4111,7 @@ index 0000000000000000000000000000000000000000..bab2711078d8f5c63afac48cee5abbdb
 +            visible = self._scope(db, manager) if manager is not None else None
 +            if visible is not None:
 +                visible.require(())
++                require_department_access(department, visible.role)
 +            rows = db.execute(
 +                f"SELECT {_GRANT_FIELDS} FROM employee_support_grants WHERE tenant=? AND id_no=? "
 +                "ORDER BY starts_at DESC, grant_id DESC",
@@ -4263,7 +4302,7 @@ index f07f6ee56cfd204d59c92277b2e4e56c6935f57a..aff1148b6b7676b23c07e9a757f2a385
 +            finalize_execution(result_run_id, "success", transaction=transaction)
 diff --git a/app/persistence/personnel_directory.py b/app/persistence/personnel_directory.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..02b7c1f7c9038c8e62f0e0ad7230ae8843f64088
+index 0000000000000000000000000000000000000000..11b5921fd47fa6c58736bcade0f6f777918a8d92
 --- /dev/null
 +++ b/app/persistence/personnel_directory.py
 @@ -0,0 +1,34 @@
@@ -4274,7 +4313,7 @@ index 0000000000000000000000000000000000000000..02b7c1f7c9038c8e62f0e0ad7230ae88
 +import re
 +from contextlib import closing
 +
-+from ..core.employee_directory import LoginProblem, admitted_department
++from ..core.employee_directory import LoginProblem, personnel_department
 +
 +
 +class PersonnelQuery:
@@ -4300,7 +4339,7 @@ index 0000000000000000000000000000000000000000..02b7c1f7c9038c8e62f0e0ad7230ae88
 +            raise LoginProblem(
 +                503, "PERSONNEL_UNAVAILABLE", "人员查询暂不可用，请稍后重试"
 +            ) from None
-+        return admitted_department(rows)
++        return personnel_department(rows)
 diff --git a/app/persistence/tool_result_store.py b/app/persistence/tool_result_store.py
 index e0cdb2a95eb165204ad8effb69760695401d36b6..b688f512c410fa7ba0fe33cf4322249a651179bb 100644
 --- a/app/persistence/tool_result_store.py
@@ -4559,6 +4598,216 @@ index 155813a151644e401cd8c21d8f6a75912e74765c..bb669b77b3bc9e35d29cd8cb3f01c0ef
 @@ -133 +136 @@ class RequestAuditMiddleware:
 -                    full_content={"error_message": str(exc), "traceback": traceback.format_exc()},
 +                    full_content=None if auth_request else {"error_message": str(exc), "traceback": traceback.format_exc()},
+diff --git a/evaluations/mod_003_boundaries_v1.json b/evaluations/mod_003_boundaries_v1.json
+index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..9ee17b159979fbb2d2cb32a32199ac28f2904b0f 100644
+--- a/evaluations/mod_003_boundaries_v1.json
++++ b/evaluations/mod_003_boundaries_v1.json
+@@ -374,0 +375,10 @@
++    {
++      "path": "app/api/employee_login.py",
++      "primary_module": "application_bootstrap",
++      "artifact_group": "application_bundle"
++    },
++    {
++      "path": "app/api/employee_permissions.py",
++      "primary_module": "application_bootstrap",
++      "artifact_group": "application_bundle"
++    },
+@@ -514,0 +525,5 @@
++    {
++      "path": "app/bootstrap/conversation_access.py",
++      "primary_module": "application_bootstrap",
++      "artifact_group": "application_bundle"
++    },
+@@ -524,0 +540,5 @@
++    {
++      "path": "app/bootstrap/department_chat.py",
++      "primary_module": "application_bootstrap",
++      "artifact_group": "application_bundle"
++    },
+@@ -644,0 +665,5 @@
++    {
++      "path": "app/bootstrap/skill_imports.py",
++      "primary_module": "application_bootstrap",
++      "artifact_group": "application_bundle"
++    },
+@@ -694,0 +720,5 @@
++    {
++      "path": "app/core/employee_directory.py",
++      "primary_module": "core_contracts_configuration",
++      "artifact_group": "platform_core"
++    },
+@@ -781,0 +812,10 @@
++    {
++      "path": "app/demo_data/department_alarms.py",
++      "primary_module": "simulation",
++      "artifact_group": "simulation_fixtures"
++    },
++    {
++      "path": "app/demo_data/employee_directory.py",
++      "primary_module": "simulation",
++      "artifact_group": "simulation_fixtures"
++    },
+@@ -1076,0 +1117,10 @@
++    {
++      "path": "app/persistence/employee_access.py",
++      "primary_module": "persistence",
++      "artifact_group": "enterprise_adapters"
++    },
++    {
++      "path": "app/persistence/employee_sessions.py",
++      "primary_module": "persistence",
++      "artifact_group": "enterprise_adapters"
++    },
+@@ -1086,0 +1137,5 @@
++    {
++      "path": "app/persistence/personnel_directory.py",
++      "primary_module": "persistence",
++      "artifact_group": "enterprise_adapters"
++    },
+@@ -1261,0 +1317,5 @@
++    {
++      "path": "app/skills/import_package.py",
++      "primary_module": "skills",
++      "artifact_group": "platform_core"
++    },
+@@ -2414,0 +2475,15 @@
++    {
++      "source_file": "app/bootstrap/skill_imports.py",
++      "imports": [
++        "sqlite3"
++      ],
++      "calls": [
++        "db.execute",
++        "sqlite3.connect"
++      ],
++      "table_hints": [
++        "skill_import_drafts",
++        "skill_import_versions"
++      ],
++      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
++    },
+@@ -2444,0 +2520 @@
++        "db.execute",
+@@ -2510,0 +2587,15 @@
++    {
++      "source_file": "app/demo_data/employee_directory.py",
++      "imports": [
++        "sqlite3"
++      ],
++      "calls": [
++        "connection.execute",
++        "connection.executemany",
++        "sqlite3.connect"
++      ],
++      "table_hints": [
++        "employees"
++      ],
++      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
++    },
+@@ -2611,0 +2703,31 @@
++    {
++      "source_file": "app/persistence/employee_access.py",
++      "imports": [
++        "database.db_session"
++      ],
++      "calls": [
++        "db.execute",
++        "db_session"
++      ],
++      "table_hints": [
++        "employee_access_audit",
++        "employee_admin_roles",
++        "employee_support_grants",
++        "resource_access_audit"
++      ],
++      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
++    },
++    {
++      "source_file": "app/persistence/employee_sessions.py",
++      "imports": [
++        "database.db_session"
++      ],
++      "calls": [
++        "db.execute",
++        "db_session"
++      ],
++      "table_hints": [
++        "employee_login_sessions"
++      ],
++      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
++    },
+@@ -2652,0 +2775,9 @@
++    {
++      "source_file": "app/persistence/personnel_directory.py",
++      "imports": [],
++      "calls": [
++        "cursor.execute"
++      ],
++      "table_hints": [],
++      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
++    },
+@@ -2999,0 +3131,8 @@
++      {
++        "source_file": "app/demo_data/employee_directory.py",
++        "owner": "simulation",
++        "classification": "demo-init",
++        "stores": "in-memory synthetic employee directory",
++        "init_effects": "Each explicit mock lookup builds an isolated fixture table and switches the connection to query-only.",
++        "exit_task": "P5"
++      },
+@@ -3012 +3151 @@
+-        "stores": "documents (dedicated documents.db) and uploaded source files",
++        "stores": "documents, area policies and personal administrator resource audit (dedicated documents.db), plus uploaded source files",
+@@ -3055,0 +3195,16 @@
++      {
++        "source_file": "app/persistence/employee_access.py",
++        "owner": "persistence",
++        "classification": "internal-store",
++        "stores": "instance SQLite personal administrator scopes, employee support periods and permission audit",
++        "init_effects": "Authenticated bootstrap and scoped changes persist grants and audit together. Resource access changes are audited in the owning store.",
++        "exit_task": "P5"
++      },
++      {
++        "source_file": "app/persistence/employee_sessions.py",
++        "owner": "persistence",
++        "classification": "internal-store",
++        "stores": "instance SQLite employee login sessions",
++        "init_effects": "An admitted login rotates an opaque session. Protected requests refresh membership on expiry and logout deletes the session.",
++        "exit_task": "P5"
++      },
+@@ -3071,0 +3227,8 @@
++      {
++        "source_file": "app/persistence/personnel_directory.py",
++        "owner": "persistence",
++        "classification": "business-read",
++        "stores": "read-only employee main department by ID_NO",
++        "init_effects": "One bound SELECT through the configured connection. No personnel writes; P1 uses an offline fixture.",
++        "exit_task": "P5"
++      },
+@@ -3228 +3391 @@
+-        "stores": "Instance-local capability directory registrations",
++        "stores": "Instance-local capability registrations and personal administrator resource audit",
+@@ -3230,0 +3394,8 @@
++      },
++      {
++        "source_file": "app/bootstrap/skill_imports.py",
++        "owner": "application_bootstrap",
++        "classification": "internal-store",
++        "stores": "Instance-local Skill drafts, published versions and declarative package files",
++        "exit_task": "Retained application-owned Skill publication store",
++        "init_effects": "An administrator import creates draft and version tables in capability_directory.db. Publishing writes immutable package files and promotes the registration in one database transaction."
+diff --git a/evaluations/mod_024_release_v1.json b/evaluations/mod_024_release_v1.json
+index ea57ffe3b84fd4efec41b52daa490855fc987372..d97a1e8e90b38323bc0373eceff32d0fc490ee28 100644
+--- a/evaluations/mod_024_release_v1.json
++++ b/evaluations/mod_024_release_v1.json
+@@ -4,0 +5,6 @@
++  "application_resources": [
++    "app/skills/et-equipment-diagnostic/SKILL.md",
++    "app/skills/et-equipment-diagnostic/manifest.json",
++    "app/skills/wet-equipment-diagnostic/SKILL.md",
++    "app/skills/wet-equipment-diagnostic/manifest.json"
++  ],
 diff --git a/frontend/static/admin.css b/frontend/static/admin.css
 index dcc1b0227c59c79762d8faa620dd8de889859603..7af4f89d6b4761a5a0a8096c0a5cd688731f21bd 100644
 --- a/frontend/static/admin.css
@@ -5370,10 +5619,10 @@ index 0000000000000000000000000000000000000000..8bbd25d21d0db096997155b2ed85d992
 +})();
 diff --git a/frontend/static/employee-permissions.js b/frontend/static/employee-permissions.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..ccf9379d001222cb390fd1d87f0dbe7a93e28d2a
+index 0000000000000000000000000000000000000000..b67d4d7cbfef4554ba1a4472f1257a27939ea206
 --- /dev/null
 +++ b/frontend/static/employee-permissions.js
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,161 @@
 +const employeeRoleNames = {engineer: '工程师', admin: '普通管理员', super_admin: '超级管理员'};
 +
 +function employeeGrantText(grant) {
@@ -5461,6 +5710,7 @@ index 0000000000000000000000000000000000000000..ccf9379d001222cb390fd1d87f0dbe7a
 +    nav.hidden = ['runtime', 'models'].includes(name) ? !superAdmin : name !== 'people' && !managed.length;
 +  }
 +  $('#operatorScope').textContent = self.id_no + ' · ' + managementLabel(self.management);
++  if (superAdmin) $('#lookupId').placeholder = '输入任一在职员工工号';
 +  const notice = $('#peopleNotice');
 +  let selected;
 +  let sequence = 0;
@@ -5481,14 +5731,17 @@ index 0000000000000000000000000000000000000000..ccf9379d001222cb390fd1d87f0dbe7a
 +    const profile = await adminApi(path(id));
 +    if (current !== sequence) return;
 +    selected = profile;
-+    $('#personIdentity').textContent = profile.id_no + ' · 主部门 ' + profile.main_department;
++    const openDepartment = self.open_departments.includes(profile.main_department);
++    $('#personIdentity').textContent = profile.id_no + ' · 主部门 ' + profile.main_department +
++      (openDepartment ? '' : ' · 该部门尚未开放业务，可按工号任命超级管理员');
 +    showGrantLists($('#personGrants'), profile, grantId => change('/support/' + grantId, 'DELETE'));
 +    const departments = managed.filter(d => d !== profile.main_department);
 +    $('#supportDepartment').replaceChildren(...departments.map(d => new Option(d, d)));
 +    $('#grantSupport').reset();
-+    $('#grantSupport').hidden = !departments.length;
++    $('#grantSupport').hidden = !openDepartment || !departments.length;
 +    $('#manageRole').hidden = !superAdmin;
 +    if (superAdmin) {
++      $('#personRole option[value=admin]').disabled = !openDepartment;
 +      $('#personRole').value = profile.management.role;
 +      selectRole();
 +      const history = profile.role_history;
@@ -5636,3 +5889,16 @@ index 4b589862f983b0aca53aeb2a8d643e4aa28a761f..da5f6856c6cee319cc6754ff766be283
 -[data-my-catalog-body] summary { cursor: pointer; font-size: 14px; overflow-wrap: anywhere; }
 -[data-my-catalog-body] small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
 -[data-my-catalog-body] p { color: var(--ink-2); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+diff --git a/scripts/module_release.py b/scripts/module_release.py
+index e38990f3415c4f345264673167784b77b1e3976c..7eea3deac2ee66e5ac8c45318e73f1403f800a40 100644
+--- a/scripts/module_release.py
++++ b/scripts/module_release.py
+@@ -91 +91,7 @@ def ownership() -> tuple[dict[str, str], list[str]]:
+-    for relative in load_spec().get("skill_assets", []):
++    spec = load_spec()
++    for member in spec.get("application_resources", []):
++        relative = _safe(member)
++        if relative.parts[:2] != ("app", "skills") or member in result or not (ROOT / relative).is_file():
++            raise ValueError(f"invalid application skill resource: {member}")
++        result[member] = "application_bundle"
++    for relative in spec.get("skill_assets", []):
