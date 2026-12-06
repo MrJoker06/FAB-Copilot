@@ -20,6 +20,7 @@ FAB-Agent 的产品重心是 PE / EE 值班工程师助手，后续优化优先�
 - 涉及跨模块设计、状态、权限、持久化或外部副作用时，先读 [解耦总方案](docs/architecture-modularization-master-plan.md) 与 [当前结构](docs/current-project-structure.md)，再按符号查实际实现。
 - 继续计划任务时，核对 [TODO](TODO.md)、[模块化追踪](docs/todos/modularization.md) 和 [执行计划](docs/todos/execution-plan.md)；涉及验证时读 [测试策略](docs/testing-strategy.md)，涉及交付时读 [模块搬迁说明](docs/module-portability.md)。历史报告保留当时结论，不能直接当成当前状态。
 - 用户当前的明确指令优先；“只分析”“先列出”“不要修改”限定本轮动作，不能顺势开始开发。
+- 调整 Tool/Skill 卡片时，保留既有登记、部门可见性和操作入口。开发、升级和更新预览时，保留已登记模型（含本地 Qwen）的标识、连接配置、发布状态和能力声明，包括思考方言、默认与可选档位。删减、停用、重置或覆盖这些配置须由维护者明确授权。切换实例后，同时核对管理端登记和工程师可选清单；需要在隔离预览恢复条目时，只登记缺失模型的公开配置，凭据与用户偏好留在原实例。
 
 ## 任务与设计
 

@@ -56,6 +56,125 @@ async function p4Login(context, server, employee) {
   expect(response.status()).toBe(200);
 }
 
+test('catalog cards keep their size while browsing long descriptions and references', async ({page, employeeServer}) => {
+  const {url} = employeeServer;
+  await p4Login(page.context(), employeeServer, 'MOCK001');
+  const headers = {Origin:url};
+  const id = 'long-shift-card';
+  const doc = '---\nname: ' + id + '\ndescription: ' + '核对交接班时间和设备状态。'.repeat(65) +
+    '说明末尾\n---\n\n' + '本班记录需逐项核对。\n'.repeat(70) + '指引末尾';
+  const staged = await page.request.post(url + '/api/admin/skill-imports?filename=SKILL.md', {headers, data:Buffer.from(doc)});
+  expect(staged.status()).toBe(200);
+  const published = await page.request.post(url + '/api/admin/skill-imports/' + (await staged.json()).draft_id + '/publish',
+    {headers, data:{access:null, enabled:true}});
+  expect(published.status()).toBe(200);
+  const dimensions = element => {
+    const rect = element.getBoundingClientRect();
+    return [rect.width, rect.height];
+  };
+  async function checkGrid(grid, size) {
+    const cards = grid.locator('[data-capability]');
+    await expect(cards.first()).toBeVisible();
+    for (const card of await cards.all()) expect(await card.evaluate(dimensions)).toEqual(size);
+  }
+  await page.goto(url + '/admin');
+  await page.locator('[data-admin-view=abilities]').click();
+  const admin = page.locator('[data-ability-rows]');
+  const tool = admin.locator('[data-capability=get_process_capability]');
+  await expect(tool).toBeVisible();
+  const size = await tool.evaluate(dimensions);
+  await checkGrid(admin, size);
+  await tool.getByRole('button', {name:'查看接口'}).click();
+  await expect(tool.locator('.cap-detail')).toContainText('输入');
+  expect(await tool.evaluate(dimensions)).toEqual(size);
+  await page.locator('[data-ability-kind=skill]').click();
+  const card = admin.locator('[data-capability=' + id + ']');
+  await page.locator('[data-ability-search]').fill(id);
+  await expect(admin.locator('[data-capability]')).toHaveCount(1);
+  expect(await card.evaluate(dimensions)).toEqual(size);
+  const content = card.locator('.cap-content');
+  const footer = card.locator('.cap-actions');
+  const initialFooter = await footer.boundingBox();
+  async function readToEnd() {
+    await content.focus();
+    await content.press('End');
+    await expect.poll(() => content.evaluate(el => el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2)).toBe(true);
+    expect(await footer.boundingBox()).toEqual(initialFooter);
+    expect(await card.evaluate(dimensions)).toEqual(size);
+  }
+  await readToEnd();
+  await card.getByRole('button', {name:'查看指引'}).click();
+  await expect(card.getByRole('button', {name:'返回简介'})).toHaveAttribute('aria-expanded','true');
+  await expect(content).toContainText('指引末尾');
+  await readToEnd();
+  await page.locator('[data-open-preview]').click();
+  const preview = page.locator('[data-preview-items]');
+  await expect(preview.locator('[data-capability=' + id + ']')).toBeVisible();
+  await checkGrid(preview, size);
+  await page.locator('[data-close-preview]').click();
+  await page.goto(url);
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready','true');
+  await page.locator('#allFunctions summary').click();
+  await page.locator('[data-my-capabilities]').click();
+  const employee = page.locator('[data-my-catalog-body]');
+  await expect(employee.locator('[data-capability=' + id + ']')).toBeVisible();
+  await checkGrid(employee, size);
+  await page.locator('[data-catalog-kind=tool]').click();
+  await expect(employee.locator('[data-capability=get_process_capability]')).toBeVisible();
+  await checkGrid(employee, size);
+  await page.setViewportSize({width:320,height:760});
+  const narrow = await employee.locator('[data-capability]').first().evaluate(dimensions);
+  expect(narrow[1]).toBe(size[1]);
+  expect(narrow[0]).toBeLessThanOrEqual(await employee.evaluate(el => el.clientWidth));
+  await checkGrid(employee, narrow);
+  expect(await employee.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
+test('local Qwen registration retains the baseline capabilities and engineer choices across restart', async ({page, employeeServer}) => {
+  test.setTimeout(60000);
+  const {url} = employeeServer;
+  const id = 'qwen38-27b-q4km';
+  const capabilities = {streaming:true, tool_calls:true, thinking:true, native_multimodal:false,
+    reasoning_dialect:'qwen', thinking_effort:'xhigh', thinking_effort_options:['low','medium','xhigh']};
+  await p4Login(page.context(), employeeServer, 'MOCK001');
+  const endpoint = url + '/api/admin/models';
+  const existing = await (await page.request.get(endpoint)).json();
+  const definition = {model_id:id, display_name:'Local Qwen3.8-27B', provider:'openai-compatible',
+    provider_model:'Qwen3.8-27B-Q4_K_M', base_url:'http://127.0.0.1:8080/v1', capabilities};
+  expect((await page.request.post(endpoint, {headers:{Origin:url}, data:definition})).status()).toBe(201);
+  await employeeServer.restart();
+  const models = await (await page.request.get(endpoint)).json();
+  expect(models.filter(model => model.model_id !== id)).toEqual(existing);
+  const qwen = models.find(model => model.model_id === id);
+  expect(qwen).toMatchObject({...definition, status:'published', config_source:'local_file'});
+  expect(qwen.capabilities).toEqual(capabilities);
+  await page.goto(url+'/admin');
+  await page.locator('[data-admin-view=models]').click();
+  await page.locator('#modelCatalogBody [data-action=capabilities][data-model-id="' + id + '"]').click();
+  for (const key of ['Streaming','ToolCalls','Thinking','ThinkingLow','ThinkingMedium','ThinkingXhigh']) {
+    await expect(page.locator('#edit' + key)).toBeChecked();
+  }
+  await expect(page.locator('#editNativeMultimodal')).not.toBeChecked();
+  await expect(page.locator('#editThinkingHigh')).not.toBeChecked();
+  await expect(page.locator('#editThinkingEffort')).toHaveValue('xhigh');
+  await expect(page.locator('#editReasoningDialect')).toHaveValue('qwen');
+  await p4Login(page.context(), employeeServer, 'MOCK010');
+  await page.goto(url);
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready','true');
+  await page.locator('#modelSettingsButton').click();
+  await page.locator('#modelSelect').selectOption(id);
+  await page.locator('#saveModelSettings').click();
+  await expect(page.locator('#modelDialog')).toBeHidden();
+  const effort = page.locator('#thinkingEffort');
+  await expect(effort).toBeEnabled();
+  await expect(effort).toHaveValue('off');
+  expect(await effort.locator('option').evaluateAll(items => items.map(i => i.value))).toEqual(['off','low','medium','xhigh']);
+  for (const value of ['low','medium','xhigh','off']) {
+    await effort.selectOption(value);
+    await expect(effort).toHaveValue(value);
+  }
+});
+
 test('P4 administrator reviews MD and ZIP, registers a tool and previews the actual department catalog', async ({page, browser, employeeServer}) => {
   const {url} = employeeServer;
   await p4Login(page.context(), employeeServer, 'MOCK001');
@@ -128,11 +247,11 @@ test('P4 administrator reviews MD and ZIP, registers a tool and previews the act
     await desk.locator('[data-my-capabilities]').click();
     const directory = desk.locator('[data-my-catalog]');
     const readable = directory.locator('[data-capability=p4-shift-guide]');
-    await readable.locator('summary').click();
+    await readable.getByRole('button', {name:'查看指引'}).click();
     await expect(readable).toContainText('核对当班设备');
     await expect(readable.getByRole('button', {name:/范围使用/})).toHaveCount(0);
     const skill = directory.locator('[data-capability=litho-cpk-diagnostic]');
-    await skill.locator('summary').click();
+    await skill.getByRole('button', {name:'查看指引'}).click();
     await skill.getByRole('button', {name:'references/cpk_context.md'}).click();
     await expect(skill).toContainText('specification limits');
     await expect(skill.getByRole('button', {name:'在 PH 范围使用'})).toBeVisible();

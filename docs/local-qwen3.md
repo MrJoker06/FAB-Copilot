@@ -110,7 +110,7 @@ FAB_CHAT_TEMPLATE_COMPAT=merge-system
 
 该变量由 `Settings.chat_template_compat` 读取，并在模型网关（`app/model_gateway/gateway.py`）发送请求前合并 system 消息；直接调用 `streaming.stream_completion` 不再读取该变量。
 
-注意：**`base_url` 与模型名以数据库 `model_catalog` 为准**，`.env` 只提供 api_key。
+已发布模型的地址、名称与能力从运行库 `model_catalog` 读取。同一模型编号存在本地模型文件条目时，以该文件中配置的字段为准。
 `ensure_model_catalog()` 只在首次建库时按当时的 `.env` 种子两条内置模型
 （`deepseekv4-flash` / `deepseekv4-pro`），之后不会再改。因此已有数据库需要显式处理。
 
@@ -152,10 +152,12 @@ Invoke-RestMethod "http://127.0.0.1:8899/api/admin/models" -Method Post -Headers
 
 ### 方式二：复用内置条目
 
-启动时加 `--alias deepseek-v4-flash`，并把目录里的地址改成本地：
+仅在维护者明确选定隔离实例的 `deepseekv4-flash` 作为本地别名时，启动参数加 `--alias deepseek-v4-flash`。核实运行库与该条目的原地址后，将原地址绑定到 `:previous_url`，本地服务地址绑定到 `:local_url`。在同一事务中检查影响行数为 1 后提交，回退时使用保存的原地址。
 
-```powershell
-.\.venv\Scripts\python.exe -c "import sqlite3;c=sqlite3.connect(r'runtime\local\data\departments\ai_operations.db');c.execute(\"UPDATE model_catalog SET base_url='http://127.0.0.1:8080/v1'\");c.commit();print(c.total_changes)"
+```sql
+UPDATE model_catalog
+SET base_url = :local_url
+WHERE model_id = 'deepseekv4-flash' AND base_url = :previous_url;
 ```
 
 ## 启动应用
@@ -294,6 +296,10 @@ FAB_MODEL_API_KEY__QWEN38_27B_Q4KM=another-local-key
 `reasoning_effort`。
 
 ### 本地模型文件
+
+B002 的常规发布登记为 `qwen38-27b-q4km`，启用 Streaming、Tool calls 和 Thinking，使用 Qwen 方言，默认 `xhigh`，可选 `low / medium / xhigh`。B002 聊天界面首次切换到该模型时显示「关闭」，工程师可手动选择已登记的档位。已核对的本机登记关闭原生多模态。下方 JSON 展示另行加载视觉投影并登记多模态的配置。现场以管理员实际保存的能力声明为准。
+
+跨版本升级需同时沿用实例运行库与本地模型配置文件。运行库存放发布状态和用户选择，本地文件提供同编号模型的连接与能力字段。若新建隔离预览后目录只显示内置模型，先核对两处路径。在确认缺少指定模型时，用上方发布接口按原登记恢复该条目，再分别核对管理端「编辑能力」和工程师端可选清单。单纯恢复登记无需调用推理或兼容性探针。
 
 本地 llama-server 模型的目录信息可以单独放在
 `runtime/local/local_models.json`（`FAB_LOCAL_MODELS_PATH` 可改路径）。管理端发布

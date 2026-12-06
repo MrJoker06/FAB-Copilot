@@ -40,7 +40,7 @@ test('platform admin registers a common skill and can restrict it to a departmen
   await page.goto('/admin');
   await page.locator('[data-admin-view="abilities"]').click();
   await page.locator('[data-ability-kind="skill"]').click();
-  await row.locator('button').click();
+  await row.getByRole('button', {name:'查看 / 配置'}).click();
   await form.locator('[name=scope]').selectOption('module');
   await form.locator('[name=owner]').fill('Litho');
   const saved = page.waitForResponse(response =>

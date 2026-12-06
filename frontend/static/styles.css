@@ -557,14 +557,7 @@ tbody tr:hover { background: var(--surface-muted); }
 
 .settings-dialog, .app-dialog { width: min(460px, calc(100vw - 28px)); max-height: calc(100vh - 40px); padding: 0; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--surface); box-shadow: var(--shadow-lg); }
 .app-dialog { width: min(600px, calc(100vw - 28px)); }
-[data-my-catalog] { width: min(600px, calc(100vw - 28px)); }
 [data-my-catalog-body] { max-height: 65vh; overflow-y: auto; }
-[data-my-catalog-body] h3 { margin: 14px 0 6px; font-size: 14px; font-weight: 600; }
-[data-my-catalog-body] h3:first-child { margin-top: 0; }
-[data-my-catalog-body] details { padding: 10px 0; border-bottom: 1px solid var(--line); }
-[data-my-catalog-body] summary { cursor: pointer; font-size: 14px; overflow-wrap: anywhere; }
-[data-my-catalog-body] small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
-[data-my-catalog-body] p { color: var(--ink-2); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .settings-dialog::backdrop, .app-dialog::backdrop { background: rgba(15, 23, 42, .45); }
 .dialog-heading { min-height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 12px 20px; border-bottom: 1px solid var(--line); }
 .dialog-heading h2 { margin: 0; font-size: 16px; font-weight: 600; }

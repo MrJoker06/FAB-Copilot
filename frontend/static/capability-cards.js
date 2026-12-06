@@ -1,4 +1,6 @@
 (() => {
+  let nextDetailId = 0;
+
   function node(tag, value, css) {
     const element = document.createElement(tag);
     if (value != null) element.textContent = value;
@@ -24,17 +26,24 @@
       node('span', status, status === '可使用' || status === '可读指引' ? 'cap-state' : 'cap-state muted'));
     const owner = item.owner ?? item.access?.owner;
     const heading = node('h3', item.title || item.name);
+    const content = node('div', null, 'cap-content');
+    content.tabIndex = 0;
+    content.setAttribute('role', 'group');
+    content.setAttribute('aria-label', heading.textContent + ' · 卡片内容');
     const info = node('div', null, 'cap-meta');
     info.append(node('span', owner ? '归属 ' + owner : '通用'),
       node('span', item.version ? 'v' + item.version : '说明文档'));
     const visible = item.visible_departments || item.access?.readers;
     if (visible?.length && owner) info.append(node('span', '可见 ' + visible.join('、')));
     if (item.groups?.length) info.append(node('span', item.groups.join('、')));
-    card.append(top, heading, node('p', item.description, 'cap-description'), info);
-    if (item.missing?.length) card.append(node('p', '缺少工具：' + item.missing.join('、'), 'cap-warning'));
-    const footer = node('div', null, 'cap-actions');
-    const details = node('details', null, 'cap-detail');
-    details.append(node('summary', tool ? '查看接口' : '查看指引'), node('code', item.name));
+    const overview = node('div');
+    overview.append(info);
+    if (item.missing?.length) overview.append(node('p', '缺少工具：' + item.missing.join('、'), 'cap-warning'));
+    overview.append(node('p', item.description, 'cap-description'));
+    const details = node('div', null, 'cap-detail');
+    details.id = 'cap-detail-' + ++nextDetailId;
+    details.hidden = true;
+    details.append(node('code', item.name));
     if (tool) {
       details.append(node('pre', JSON.stringify({输入:item.inputSchema, 输出:item.outputSchema || '未声明'}, null, 2)));
     } else {
@@ -50,12 +59,25 @@
         details.append(button, output);
       }
     }
-    footer.append(details);
+    content.append(heading, overview, details);
+    const footer = node('div', null, 'cap-actions');
+    const detailLabel = tool ? '查看接口' : '查看指引';
+    const toggle = action(detailLabel, () => {
+      const opening = details.hidden;
+      overview.hidden = opening;
+      details.hidden = !opening;
+      toggle.setAttribute('aria-expanded', String(opening));
+      toggle.textContent = opening ? '返回简介' : detailLabel;
+      content.scrollTop = 0;
+    });
+    toggle.setAttribute('aria-controls', details.id);
+    toggle.setAttribute('aria-expanded', 'false');
+    footer.append(toggle);
     if (configure) footer.append(action('查看 / 配置', () => configure(item.name)));
     if (use && !tool && item.chat_executable && ready) {
       footer.append(action(department ? '在 ' + department + ' 范围使用' : '在值班助手中使用', () => use(item, department)));
     }
-    card.append(footer);
+    card.append(top, content, footer);
     return card;
   }
 
