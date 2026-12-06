@@ -1,18 +1,18 @@
 依赖变更
 ========
-B002（2148281）至 P3 对话持续授权与恢复源码提交 73b7efa。累计包含 P1 工号登录、P2 管理与支援以及 Tool 大结果卸载。
+B002（2148281）至 P4 部门能力目录与 Skill 发布源码提交 d728568。累计包含 P1 工号登录、P2 管理与支援、P3 对话持续授权，以及 Tool 大结果卸载。
 
 - Python、Node/npm、包清单、锁文件及运行环境要求均无变更。Windows 和 Linux/WSL 沿用原环境，无新增离线安装组件。
 - 新增可选配置 FAB_EMPLOYEE_LOGIN_MODE（默认 off）和 FAB_INITIAL_SUPER_ADMIN_ID_NO（默认空）。local_mock 使用进程提供的测试密码，仅限本机。正式公司认证与 Oracle 驱动待 P5。
-- 应用运行 SQLite 增加登录、个人管理员、支援及审计表。在个人管理员模式下，能力库和共享资料库按变更写入资源审计，报表目录在同次保存时写入 access_audit。P3 在现有消息及独立结果库的 JSON 元数据中记录实际授权依据，沿用原表和配置。ET/WET 模拟 Skill 的说明和清单随应用交付。备份、安装与回退见手册。
+- 应用运行 SQLite 增加登录、个人管理员、支援及审计表。在个人管理员模式下，能力库和共享资料库按变更写入资源审计，报表目录在同次保存时写入 access_audit。P3 在现有消息及独立结果库的 JSON 元数据中记录实际授权依据，沿用原表和配置。ET/WET 模拟 Skill 的说明和清单随应用交付。P4 在实例 capability_directory.db 中新增 skill_import_drafts、skill_import_versions，已发布技能存放在同目录的 skill-packages/。停服时配套备份和恢复这两处，保留原实例配置。安装与回退见手册。
 
 版本与范围
 ==========
 内网基线编号 B002，维护者于 2026-12-05 确认已安装。
 内网基线提交：2148281fc7134cfbab5a5cabd39ccfa42fcf2a2f
 开发分支：feat/pe-ee-duty-workspace
-目标源码提交：73b7efad35d48be526eca6bbf5b751193293afaa
-累计交付 68 个文件，新增 17 个、修改 51 个，删除和重命名均为零。覆盖应用源码、前端、配置模板和 README。
+目标源码提交：d728568a797b4df3445e363f8d93800b5ae26e7b
+累计交付 72 个文件，新增 21 个、修改 51 个，删除和重命名均为零。覆盖应用源码、前端、配置模板和 README。
 内网实际安装版本继续使用 B002。开发验收报告、配置及现场回退步骤见 docs/manual-update-guide.md。
 
 文件清单
@@ -51,6 +51,7 @@ A  app/bootstrap/department_chat.py
 M  app/bootstrap/duty_chat_skill.py
 M  app/bootstrap/lot_commonality_assembly.py
 M  app/bootstrap/result_access_assembly.py
+A  app/bootstrap/skill_imports.py
 M  app/conversation/sessions.py
 A  app/core/employee_directory.py
 M  app/core/identity.py
@@ -68,6 +69,7 @@ A  app/persistence/personnel_directory.py
 M  app/persistence/tool_result_store.py
 A  app/skills/et-equipment-diagnostic/SKILL.md
 A  app/skills/et-equipment-diagnostic/manifest.json
+A  app/skills/import_package.py
 A  app/skills/wet-equipment-diagnostic/SKILL.md
 A  app/skills/wet-equipment-diagnostic/manifest.json
 M  app/telemetry/http.py
@@ -80,6 +82,8 @@ M  frontend/static/app/chat/presenter.js
 M  frontend/static/app/core/api.js
 M  frontend/static/app/sessions/controller.js
 M  frontend/static/capabilities.js
+A  frontend/static/capability-cards.css
+A  frontend/static/capability-cards.js
 A  frontend/static/employee-login.js
 A  frontend/static/employee-permissions.js
 M  frontend/static/index.html
@@ -101,15 +105,17 @@ index 9c63f39e616ec8046487f7462ee59ba558d93a18..174514c20998fe1efa350634e1d502ac
 +# Optional one-time bootstrap after this ID_NO passes employee sign-in.
 +FAB_INITIAL_SUPER_ADMIN_ID_NO=
 diff --git a/README.md b/README.md
-index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..d12ffedf255719e5007d10ac96296e39278b9d26 100644
+index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..f26fc5daaa82a2210c57fc6db6bc86c4ba9f462f 100644
 --- a/README.md
 +++ b/README.md
-@@ -82,0 +83,6 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据
+@@ -82,0 +83,8 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据
 +在独立本机实例验证员工登录时，设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时测试密码 `FAB_MOCK_EMPLOYEE_PASSWORD`，启动后访问 `/login`。例如用 `MOCK006` 登录应显示主部门 ET。默认模式为 `off`。双平台启动命令见[P1 登录验证](docs/reports/duty-employee-login-p1.md)。
 +
 +试用个人管理员时，可在该实例首次登录前设置 `FAB_INITIAL_SUPER_ADMIN_ID_NO=MOCK001`。该工号验证成功后成为首位超级管理员，打开「我的权限 → 进入管理后台 → 人员与权限」即可按工号任免管理员、分配管辖部门和设置业务支援。工程师在「我的权限」查看有效期与撤销记录。[P2 操作及验收](docs/reports/duty-employee-permissions-p2.md)
 +
 +本地试用对话授权时，给 `MOCK006` 开通 WET 支援。新对话输入「查昨晚的设备报警」，确认 WET 后可以查看逐条机台记录。在另一条对话明确查询 ET，然后撤销 WET 支援。第一条对话显示只读归档，可从输入区查看权限或新建对话；ET 对话仍可继续。重新授予 WET 后，可在原对话继续追问。[P3 范围与验收](docs/reports/duty-conversation-access-p3.md)
++
++工程师在「所有功能 → 工具与技能」查看主部门、支援部门或全部可用的卡片。点击「在 WET 范围使用」会打开新对话并带入该技能、版本和 WET 范围。管理员在「工具与技能」登记已部署的 Tool，或导入标准 `SKILL.md` 和含参考资料的单技能 ZIP。先核对草稿、开放部门和缺少的依赖，再发布。按部门预览可检查工程师看到的状态。[操作与验收](docs/reports/duty-capability-cards-p4.md)
 +
 diff --git a/app/agent_runtime/execution/loop_dispatch.py b/app/agent_runtime/execution/loop_dispatch.py
 index 81c1c1770453020eda3da5d65be53a3fcaa19ebd..97d57492acc55e1856cea1679139d45058b3f78b 100644
@@ -620,17 +626,149 @@ index a46a7e44f35bcb332bf9faab985942383e5d53e8..b0bbde4d040e42a4e6584fc94bce639e
 +                if self.adopt_snapshot is not None:
 +                    self.adopt_snapshot(data)
 diff --git a/app/api/capability_directory.py b/app/api/capability_directory.py
-index e108ea8e32193c53e82f472bc94f0bb8e55419fb..642aa6c0fbfd42add47d2d38dea2ed255ed8259e 100644
+index e108ea8e32193c53e82f472bc94f0bb8e55419fb..9ffa86f9321577db9e14c8e899297cc26903bf30 100644
 --- a/app/api/capability_directory.py
 +++ b/app/api/capability_directory.py
-@@ -11,0 +12 @@ from .routers.runtime import RouterBundle
+@@ -5 +5 @@ from typing import Annotated, Literal
+-from fastapi import APIRouter, Depends, HTTPException
++from fastapi import APIRouter, Depends, HTTPException, Query, Request
+@@ -6,0 +7 @@ from pydantic import BaseModel, ConfigDict, Field
++from starlette.concurrency import run_in_threadpool
+@@ -9 +10,6 @@ from app.bootstrap import capability_catalog as catalog
+-from app.core.identity import current_principal
++from app.bootstrap import skill_imports
++from app.core.employee_directory import OPEN_DEPARTMENTS, LoginProblem
++from app.core.identity import current_principal, refresh_principal
++from app.skills.contracts import SkillPackageError
++from app.skills.import_package import UPLOAD_LIMIT, read_upload
++from app.skills.resources import read_resource_text
+@@ -10,0 +17 @@ from app.core.identity import current_principal
 +from .employee_permissions import resource_admin
-@@ -29 +30 @@ def create_router(current_admin):
+@@ -29 +36,24 @@ def create_router(current_admin):
 -        return {"items": catalog.directory(current_principal(), admin=True)}
-+        return {"items": catalog.directory(current_principal(), admin=True, manager=resource_admin())}
-@@ -43 +44 @@ def create_router(current_admin):
++        manager = resource_admin()
++        allowed = sorted(
++            d for d in OPEN_DEPARTMENTS if manager is None or manager.scope.covers([d])
++        )
++        return {
++            "items": catalog.directory(
++                current_principal(), admin=True, manager=manager
++            ),
++            "departments": allowed,
++        }
++
++    @router.get("/api/admin/capabilities/preview")
++    def preview(department: str, _: Annotated[str, Depends(current_admin)]):
++        manager = resource_admin()
++        if manager:
++            manager.scope.require([department])
++        if department not in OPEN_DEPARTMENTS:
++            raise LoginProblem(422, "DEPARTMENT_NOT_OPEN", "请选择已开放的部门")
++        return {
++            "department": department,
++            "items": catalog.directory(
++                current_principal(), departments=[department], preview=True
++            ),
++        }
+@@ -43 +73 @@ def create_router(current_admin):
 -        catalog.save(kind, name, body.model_dump())
 +        catalog.save(kind, name, body.model_dump(), manager=resource_admin())
+@@ -45,0 +76,49 @@ def create_router(current_admin):
++    @router.post("/api/admin/skill-imports")
++    async def stage(
++        request: Request,
++        filename: Annotated[str, Query(max_length=180)],
++        _: Annotated[str, Depends(current_admin)],
++    ):
++        resource_admin()
++        data = bytearray()
++        async for chunk in request.stream():
++            if len(data) + len(chunk) > UPLOAD_LIMIT:
++                raise LoginProblem(
++                    413, "SKILL_IMPORT_TOO_LARGE", "文件超过技能导入大小上限。"
++                )
++            data.extend(chunk)
++        try:
++            package = await run_in_threadpool(read_upload, filename, bytes(data))
++        except SkillPackageError as exc:
++            raise LoginProblem(
++                422, "SKILL_IMPORT_INVALID", f"技能文件校验失败（{exc.code}）。{exc}"
++            ) from None
++        principal = refresh_principal()
++        return await run_in_threadpool(
++            skill_imports.stage, package, principal, resource_admin(principal)
++        )
++
++    @router.delete("/api/admin/skill-imports/{key}")
++    def discard(key: str, _: Annotated[str, Depends(current_admin)]):
++        resource_admin()
++        skill_imports.discard(key, current_principal())
++        return {"discarded": True}
++
++    @router.post("/api/admin/skill-imports/{key}/publish")
++    def publish(
++        key: str, body: Registration, _: Annotated[str, Depends(current_admin)]
++    ):
++        return skill_imports.publish(
++            key, current_principal(), body.model_dump(), resource_admin()
++        )
++
++    def scope(user, department):
++        available = list(dict.fromkeys(catalog.capability_departments(user)))
++        if department == "all":
++            return available
++        if department == "home":
++            return list(user.modules[:1])
++        if department not in available:
++            raise LoginProblem(403, "QUERY_SCOPE_DENIED", "该部门不在当前业务权限内。")
++        return [department]
++
+@@ -47,2 +126,43 @@ def create_router(current_admin):
+-    def visible():
+-        return {"items": catalog.directory(current_principal())}
++    def visible(request: Request, department: str = "all"):
++        user = current_principal()
++        profile = None
++        if hasattr(request.state, "employee_access"):
++            profile = request.state.employee_access.profile(
++                user.user_id, user.modules[0]
++            )
++        return {
++            "items": catalog.directory(user, departments=scope(user, department)),
++            "departments": list(dict.fromkeys(catalog.capability_departments(user))),
++            "home": next(iter(user.modules), None),
++            "as_of": profile["as_of"] if profile else None,
++            "support": [
++                {k: g[k] for k in ("department", "status", "starts_at", "ends_at")}
++                for g in profile["support"]
++            ]
++            if profile
++            else [],
++        }
++
++    @router.get("/api/capabilities/skill/{name}/resource")
++    def read_resource(name: str, path: str, department: str = "all"):
++        user = current_principal()
++        rules = catalog.policies()
++        visible = catalog.directory(
++            user, departments=scope(user, department), rules=rules
++        )
++        entry = next(
++            (i for i in visible if i["kind"] == "skill" and i["name"] == name), None
++        )
++        if (
++            not entry
++            or not entry["dependencies_ready"]
++            or path not in entry.get("resources", ())
++        ):
++            raise HTTPException(404, "技能参考资料不可用")
++        try:
++            return {
++                "path": path,
++                "text": read_resource_text(catalog.skill_path(name, rules), path),
++            }
++        except (OSError, SkillPackageError):
++            raise HTTPException(404, "技能参考资料不可用") from None
 diff --git a/app/api/dependencies.py b/app/api/dependencies.py
 index bc661bf90924b3ec80515c1e1a37b5d2452d93e0..caddaa13b0194cb4d47c81f00d9101589efdfe3e 100644
 --- a/app/api/dependencies.py
@@ -871,10 +1009,10 @@ index 0000000000000000000000000000000000000000..9e473afb2c313150054dd58e90dae3b9
 +    return router
 diff --git a/app/api/employee_permissions.py b/app/api/employee_permissions.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..9fb899843657a7c5722bcd21de9c9e4bdac4ee1e
+index 0000000000000000000000000000000000000000..2aa777db7b4b6a518f90e82a5a4772c0a96c0986
 --- /dev/null
 +++ b/app/api/employee_permissions.py
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,119 @@
 +"""Personal permission summaries and scoped employee administration."""
 +
 +from typing import Annotated, Literal
@@ -892,8 +1030,9 @@ index 0000000000000000000000000000000000000000..9fb899843657a7c5722bcd21de9c9e4b
 +EmployeeID = Annotated[str, Path(pattern=IDENTITY_PATTERN.pattern, max_length=64)]
 +
 +
-+def resource_admin():
-+    user = current_principal()
++def resource_admin(user=None):
++    if user is None:
++        user = current_principal()
 +    if user.management is None:
 +        return None  # The separate shared-token demo has already authenticated.
 +    user.management.require(())
@@ -1494,33 +1633,60 @@ index 19d48dae3d336c746cfd630e6b9d9a284d3a61dd..7face3414cba43187fd91e779eee7e91
 +                activity_finished = True
 +                yield runtime["_stream_line"]("error", detail=exc.detail, error=runtime["error_payload"](exc.code, exc.detail, False))
 diff --git a/app/bootstrap/capability_catalog.py b/app/bootstrap/capability_catalog.py
-index 80064de8561a6484eb115fd69d9d4b5d31761e03..173127ed2298159b4b8ecae3ded7127e11daca4c 100644
+index 80064de8561a6484eb115fd69d9d4b5d31761e03..a542040afa7113af32cdadb67d8d3abcfeaa9f3b 100644
 --- a/app/bootstrap/capability_catalog.py
 +++ b/app/bootstrap/capability_catalog.py
-@@ -102 +102 @@ def policies():
+@@ -102 +102,30 @@ def policies():
 -def save(kind, name, registration):
++def registration_in(conn, kind, name):
++    conn.execute(
++        "CREATE TABLE IF NOT EXISTS registrations(kind TEXT,name TEXT,body TEXT NOT NULL,PRIMARY KEY(kind,name))"
++    )
++    row = conn.execute(
++        "SELECT body FROM registrations WHERE kind=? AND name=?", (kind, name)
++    ).fetchone()
++    return json.loads(row[0]) if row else None
++
++
++def write_registration(conn, kind, name, registration, manager, *, release=None):
++    previous = registration_in(conn, kind, name)
++    if previous is None and kind == "tool" and name in _BUILTIN_NAMES:
++        previous = {"access": None, "enabled": True, "groups": []}
++    updated = dict(registration)
++    package = release or (previous or {}).get("release")
++    if package:
++        updated["release"] = package
++    if manager:
++        if previous is not None:
++            manager.require(previous["access"])
++        manager.validate_new(updated["access"])
++        manager.record(conn, f"{kind}/{name}", previous, updated)
++    conn.execute(
++        "INSERT OR REPLACE INTO registrations VALUES (?,?,?)",
++        (kind, name, json.dumps(updated, ensure_ascii=False)),
++    )
++
++
 +def save(kind, name, registration, *, manager=None):
-@@ -105,0 +106 @@ def save(kind, name, registration):
+@@ -106,7 +135,2 @@ def save(kind, name, registration):
+-        conn.execute(
+-            "CREATE TABLE IF NOT EXISTS registrations(kind TEXT,name TEXT,body TEXT NOT NULL,PRIMARY KEY(kind,name))"
+-        )
+-        conn.execute(
+-            "INSERT OR REPLACE INTO registrations VALUES (?,?,?)",
+-            (kind, name, json.dumps(registration, ensure_ascii=False)),
+-        )
 +        conn.execute("BEGIN IMMEDIATE")
-@@ -108,0 +110,9 @@ def save(kind, name, registration):
-+        if manager:
-+            row = conn.execute("SELECT body FROM registrations WHERE kind=? AND name=?", (kind, name)).fetchone()
-+            previous = json.loads(row[0]) if row else None
-+            if previous is None and kind == "tool" and name in _BUILTIN_NAMES:
-+                previous = {"access": None, "enabled": True, "groups": []}
-+            if previous is not None:
-+                manager.require(previous["access"])
-+            manager.validate_new(registration["access"])
-+            manager.record(conn, f"{kind}/{name}", previous, registration)
-@@ -123,0 +134,4 @@ def permitted(rule, modules):
++        write_registration(conn, kind, name, registration, manager)
+@@ -123,0 +148,4 @@ def permitted(rule, modules):
 +def capability_departments(principal):
 +    return (*getattr(principal, "modules", ()), *getattr(principal, "support_departments", ()))
 +
 +
-@@ -127 +141 @@ def skill_allowed(name, principal, rules=None):
+@@ -127 +155 @@ def skill_allowed(name, principal, rules=None):
 -    return rule is not None and permitted(rule, getattr(principal, "modules", ()))
 +    return rule is not None and permitted(rule, capability_departments(principal))
-@@ -155,0 +170,7 @@ def workflow_for(manifest):
+@@ -155,0 +184,7 @@ def workflow_for(manifest):
 +    if ref.component_id == "department-alarm-review":
 +        from .department_chat import DepartmentAlarmWorkflow
 +
@@ -1528,7 +1694,7 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..173127ed2298159b4b8ecae3ded7127e
 +                and manifest.evidence_policy is None):
 +            return DepartmentAlarmWorkflow()
 +        return None
-@@ -167 +188,9 @@ def tool_allowed(name, principal, rules=None):
+@@ -167 +202,42 @@ def tool_allowed(name, principal, rules=None):
 -    return permitted(rule, getattr(principal, "modules", ()))
 +    return permitted(rule, capability_departments(principal))
 +
@@ -1539,15 +1705,205 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..173127ed2298159b4b8ecae3ded7127e
 +            return definition.version
 +    provider = plugin_tools().get(name)
 +    return provider.definition.version if provider else None
-@@ -220 +249 @@ def inventory():
++
++
++def skill_path(name, rules):
++    release = rules.get(("skill", name), {}).get("release")
++    if release:
++        from uuid import UUID
++
++        return db_path().parent / "skill-packages" / UUID(hex=release).hex / name
++    return (skills_root() / name).absolute()
++
++
++def skill_details(skill):
++    manifest = skill.manifest
++    return {
++        "name": skill.document.name,
++        "description": skill.document.description,
++        "title": manifest.title if manifest else skill.document.name,
++        "version": manifest.version if manifest else None,
++        "instructions": skill.document.body,
++        "workflow": bool(manifest and manifest.workflow),
++        "chat_executable": bool(
++            manifest
++            and manifest.status == "published"
++            and "ready" in manifest.execution_modes
++            and workflow_for(manifest)
++        ),
++        "availability_issue": manifest.status
++        if manifest and manifest.status != "published"
++        else None,
++        "requires": {t.name: t.version for t in manifest.tools} if manifest else {},
++        "required_inputs": list(manifest.required_inputs) if manifest else [],
++        "builtin": False,
++    }
+@@ -170 +246,2 @@ def tool_allowed(name, principal, rules=None):
+-def inventory():
++def inventory(rules=None):
++    rules = policies() if rules is None else rules
+@@ -181,3 +258,9 @@ def inventory():
+-    root = skills_root()
+-    for file in sorted(root.glob("*/SKILL.md")):
+-        if file.parent.is_symlink() or file.is_symlink():
++    names = {p.parent.name for p in skills_root().glob("*/SKILL.md")}
++    names.update(
++        name
++        for (kind, name), rule in rules.items()
++        if kind == "skill" and rule.get("release")
++    )
++    for name in sorted(names):
++        path = skill_path(name, rules)
++        if path.is_symlink() or (path / "SKILL.md").is_symlink():
+@@ -186,3 +269,22 @@ def inventory():
+-            skill = inspect_skill(file.parent)
+-        except SkillPackageError as exc:
+-            name = file.parent.name
++            skill = inspect_skill(path)
++            data = skill_details(skill)
++            if rules.get(("skill", name), {}).get("release"):
++                data["resources"] = sorted(
++                    p.relative_to(path).as_posix()
++                    for p in path.rglob("*")
++                    if p.is_file()
++                    and not p.is_symlink()
++                    and p.name not in {"manifest.json", "SKILL.md"}
++                )
++            else:
++                data["resources"] = (
++                    [
++                        r.path
++                        for r in skill.manifest.resources
++                        if r.kind != "instructions"
++                    ]
++                    if skill.manifest
++                    else []
++                )
++            entries["skill", name] = data
++        except (OSError, SkillPackageError) as exc:
+@@ -193 +295 @@ def inventory():
+-                "availability_issue": exc.code,
++                "availability_issue": getattr(exc, "code", "package_unavailable"),
+@@ -195,22 +296,0 @@ def inventory():
+-            continue
+-        manifest = skill.manifest
+-        name = skill.document.name
+-        if ("skill", name) in entries:
+-            raise ValueError("duplicate installed skill")
+-        entries["skill", name] = {
+-            "name": name,
+-            "description": skill.document.description,
+-            "title": manifest.title if manifest else name,
+-            "version": manifest.version if manifest else None,
+-            "instructions": skill.instructions,
+-            "workflow": bool(manifest and manifest.workflow),
+-            "chat_executable": bool(
+-                manifest and manifest.status == "published"
+-                and "ready" in manifest.execution_modes and workflow_for(manifest)
+-            ),
+-            "availability_issue": manifest.status
+-            if manifest and manifest.status != "published"
+-            else None,
+-            "requires": {t.name: t.version for t in manifest.tools} if manifest else {},
+-            "builtin": False,
+-        }
+@@ -220,2 +300,31 @@ def inventory():
 -def directory(principal, *, admin=False):
-+def directory(principal, *, admin=False, manager=None):
-@@ -227,0 +257,2 @@ def directory(principal, *, admin=False):
+-    entries, rules = inventory(), policies()
++def missing_dependencies(data, entries, rules, departments=None):
++    missing = []
++    for name, version in data.get("requires", {}).items():
++        definition = entries.get(("tool", name))
++        rule = rules.get(("tool", name))
++        enabled = (
++            bool(definition and definition["builtin"])
++            if rule is None
++            else (
++                rule["enabled"] if departments is None else permitted(rule, departments)
++            )
++        )
++        if (
++            not definition
++            or not enabled
++            or not parse_version_requirement(version).matches(definition["version"])
++        ):
++            missing.append(name)
++    return missing
++
++
++def directory(
++    principal, *, admin=False, manager=None, departments=None, preview=False, rules=None
++):
++    rules = policies() if rules is None else rules
++    entries = inventory(rules)
++    scope = list(
++        dict.fromkeys(
++            capability_departments(principal) if departments is None else departments
++        )
++    )
+@@ -227,0 +337,2 @@ def directory(principal, *, admin=False):
 +        if manager and registered and not manager.allows(rule["access"]):
 +            continue
-@@ -231 +262 @@ def directory(principal, *, admin=False):
+@@ -231 +342 @@ def directory(principal, *, admin=False):
 -            or not permitted(rule, getattr(principal, "modules", ()))
-+            or not permitted(rule, capability_departments(principal))
++            or not permitted(rule, scope)
+@@ -234,25 +345 @@ def directory(principal, *, admin=False):
+-        missing = []
+-        for tool_name, version in data.get("requires", {}).items():
+-            tool = entries.get(("tool", tool_name))
+-            tool_rule = rules.get(("tool", tool_name))
+-            if admin:
+-                enabled = (
+-                    tool_rule["enabled"]
+-                    if tool_rule
+-                    else bool(tool and tool["builtin"])
+-                )
+-            else:
+-                enabled = tool_allowed(tool_name, principal, rules)
+-            if (
+-                not tool
+-                or not enabled
+-                or not parse_version_requirement(version).matches(tool["version"])
+-            ):
+-                missing.append(tool_name)
+-        item = dict(
+-            data,
+-            kind=kind,
+-            registered=registered,
+-            groups=rule["groups"],
+-            missing=missing,
+-        )
++        item = dict(data, kind=kind, registered=registered, groups=rule["groups"])
+@@ -260 +347,5 @@ def directory(principal, *, admin=False):
+-            item.update(rule)
++            item.update(
++                access=rule["access"],
++                enabled=rule["enabled"],
++                missing=missing_dependencies(data, entries, rules),
++            )
+@@ -262,5 +353,11 @@ def directory(principal, *, admin=False):
+-            item.pop("missing")
+-            item.pop("requires", None)
+-            item["owner"] = rule["access"]["owner"] if rule["access"] else None
+-            item["dependencies_ready"] = not missing
+-            if missing:
++            visible = [d for d in scope if permitted(rule, [d])]
++            gaps = {d: missing_dependencies(data, entries, rules, [d]) for d in visible}
++            ready = [d for d, missing in gaps.items() if not missing]
++            missing = missing_dependencies(data, entries, rules, scope)
++            item.update(
++                owner=rule["access"]["owner"] if rule["access"] else None,
++                visible_departments=visible,
++                ready_departments=ready,
++                dependencies_ready=bool(ready) if visible else not missing,
++            )
++            if kind == "skill" and not item["dependencies_ready"]:
+@@ -267,0 +365,5 @@ def directory(principal, *, admin=False):
++                item.pop("resources", None)
++            if preview:
++                item["missing"] = missing
++            else:
++                item.pop("requires", None)
 diff --git a/app/bootstrap/conversation_access.py b/app/bootstrap/conversation_access.py
 new file mode 100644
 index 0000000000000000000000000000000000000000..88b2983a0f58daf44ec133f71910ac39cf4e1e6e
@@ -2441,18 +2797,22 @@ index 0000000000000000000000000000000000000000..f5b1acb1494d755f5295336056541498
 +    result["answer"] = "\n".join(lines)
 +    return result
 diff --git a/app/bootstrap/duty_chat_skill.py b/app/bootstrap/duty_chat_skill.py
-index 68456d1caa70b7802de5db842e0d429deb49d6fe..d02b73983bdf60b804e6fcc39b1ee6dce58c9f03 100644
+index 68456d1caa70b7802de5db842e0d429deb49d6fe..e08606036fd0f258a9c23c118ee3919f9c81656a 100644
 --- a/app/bootstrap/duty_chat_skill.py
 +++ b/app/bootstrap/duty_chat_skill.py
+@@ -68 +68 @@ def _installed(principal, name, *, required, rules=None):
+-        root = catalog.skills_root() / name
++        root = catalog.skill_path(name, rules)
 @@ -155,0 +156,4 @@ class DutyChatSkill:
 +        from .conversation_access import current_turn, scoped_principal
 +
 +        guard = current_turn()
 +        principal = scoped_principal(guard.check(), guard.departments) if guard else self.principal
-@@ -157,2 +161,2 @@ class DutyChatSkill:
+@@ -157,2 +161,3 @@ class DutyChatSkill:
 -        return catalog.skill_allowed(self.package.manifest.skill_id, self.principal, rules) and all(
 -            catalog.tool_allowed(name, self.principal, rules) for name in self.tools
-+        return catalog.skill_allowed(self.package.manifest.skill_id, principal, rules) and all(
++        return (catalog.skill_path(self.package.manifest.skill_id, rules) == self.package.root
++                and catalog.skill_allowed(self.package.manifest.skill_id, principal, rules)) and all(
 +            catalog.tool_allowed(name, principal, rules) for name in self.tools
 diff --git a/app/bootstrap/lot_commonality_assembly.py b/app/bootstrap/lot_commonality_assembly.py
 index 0d319b6c09c0d69a8f2cb60365e00c821d72fcc4..f4ff566bdc817ff5485f6aa3f2f1a8793e1152ae 100644
@@ -2548,6 +2908,192 @@ index 25c67ec8adbb6f67a329e0dc827b1e8b651e6706..539c77dcf43b46c4f24d61f1061cf3f3
 +        before_model=guard.check if guard else None,
 +        snapshot_basis=(lambda: {"version": 1, "claims": list(guard.claims)}) if guard else None,
 +        adopt_snapshot=adopt_snapshot if guard else None,
+diff --git a/app/bootstrap/skill_imports.py b/app/bootstrap/skill_imports.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..86e3094b0fcbb250cf2ecae94343f77142a2e208
+--- /dev/null
++++ b/app/bootstrap/skill_imports.py
+@@ -0,0 +1,180 @@
++"""Review and publish declarative Skill files in the instance, alongside its capability directory."""
++
++from __future__ import annotations
++
++import json
++import shutil
++import sqlite3
++import time
++from contextlib import closing
++from uuid import uuid4
++
++from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem
++from ..skills.resources import read_resource_text
++from . import capability_catalog as catalog
++
++
++def _database():
++    path = catalog.db_path()
++    path.parent.mkdir(parents=True, exist_ok=True)
++    db = sqlite3.connect(path)
++    db.row_factory = sqlite3.Row
++    db.execute(
++        "CREATE TABLE IF NOT EXISTS skill_import_drafts (id TEXT PRIMARY KEY, tenant TEXT, actor TEXT,"
++        " name TEXT, version TEXT, files TEXT, previous TEXT, expires REAL)"
++    )
++    db.execute(
++        "CREATE TABLE IF NOT EXISTS skill_import_versions (name TEXT, version TEXT, release TEXT,"
++        " PRIMARY KEY(name,version))"
++    )
++    return db
++
++
++def stage(package, principal, manager):
++    name = package.document.name
++    data = catalog.skill_details(package)
++    rules = catalog.policies()
++    entries = catalog.inventory(rules)
++    with closing(_database()) as db, db:
++        db.execute("BEGIN IMMEDIATE")
++        previous = catalog.registration_in(db, "skill", name)
++        if manager and previous:
++            manager.require(previous["access"])
++        now = time.time()
++        db.execute("DELETE FROM skill_import_drafts WHERE expires<=?", (now,))
++        who = (principal.tenant_id, principal.user_id)
++        pending = db.execute(
++            "SELECT count(*) FROM skill_import_drafts WHERE tenant=? AND actor=?", who
++        ).fetchone()[0]
++        if pending >= 12:
++            raise LoginProblem(
++                409,
++                "SKILL_DRAFT_LIMIT",
++                "待发布草稿已满，请先关闭已有草稿，或待其到期后再试。",
++            )
++        draft = uuid4().hex
++        db.execute(
++            "INSERT INTO skill_import_drafts VALUES (?,?,?,?,?,?,?,?)",
++            (
++                draft,
++                *who,
++                name,
++                data["version"],
++                json.dumps(package.files, ensure_ascii=False),
++                json.dumps(previous, sort_keys=True),
++                now + 3600,
++            ),
++        )
++    return {
++        **data,
++        "draft_id": draft,
++        "files": sorted(package.files),
++        "missing": catalog.missing_dependencies(data, entries, rules),
++        "department_missing": {
++            dept: catalog.missing_dependencies(data, entries, rules, [dept])
++            for dept in sorted(OPEN_DEPARTMENTS)
++            if manager is None or manager.scope.covers([dept])
++        },
++        "access": previous["access"] if previous else None,
++        "groups": previous["groups"] if previous else [],
++        "previously_registered": previous is not None,
++    }
++
++
++def _draft(db, key, principal):
++    row = db.execute(
++        "SELECT * FROM skill_import_drafts WHERE id=? AND tenant=? AND actor=? AND expires>?",
++        (key, principal.tenant_id, principal.user_id, time.time()),
++    ).fetchone()
++    if row is None:
++        raise LoginProblem(
++            404,
++            "SKILL_DRAFT_NOT_FOUND",
++            "草稿已过期、已关闭或不可访问，请重新选择文件。",
++        )
++    return row
++
++
++def discard(key, principal):
++    with closing(_database()) as db, db:
++        db.execute("BEGIN IMMEDIATE")
++        _draft(db, key, principal)
++        db.execute(
++            "DELETE FROM skill_import_drafts WHERE id=? AND tenant=? AND actor=?",
++            (key, principal.tenant_id, principal.user_id),
++        )
++
++
++def _same_files(root, files):
++    existing = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
++    return existing == files.keys() and all(
++        read_resource_text(root, path) == text for path, text in files.items()
++    )
++
++
++def publish(key, principal, registration, manager):
++    created = None
++    try:
++        with closing(_database()) as db, db:
++            db.execute("BEGIN IMMEDIATE")
++            draft = _draft(db, key, principal)
++            name, version = draft["name"], draft["version"]
++            previous = catalog.registration_in(db, "skill", name)
++            if manager:
++                if previous:
++                    manager.require(previous["access"])
++                manager.validate_new(registration["access"])
++            if previous != json.loads(draft["previous"]):
++                raise LoginProblem(
++                    409,
++                    "SKILL_DRAFT_STALE",
++                    "已发布技能或开放范围已有更新，请重新预览。",
++                )
++            files = json.loads(draft["files"])
++            release = None
++            storage = catalog.db_path().parent / "skill-packages"
++            if version:
++                historical = db.execute(
++                    "SELECT release FROM skill_import_versions WHERE name=? AND version=?",
++                    (name, version),
++                ).fetchone()
++                bundled = catalog.skills_root() / name
++                if historical:
++                    release = historical[0]
++                    check = storage / release / name
++                elif (bundled / "manifest.json").is_file() and catalog.inspect_skill(
++                    bundled
++                ).manifest.version == version:
++                    check = bundled
++                else:
++                    check = None
++                if check is not None and not _same_files(check, files):
++                    raise LoginProblem(
++                        409,
++                        "SKILL_VERSION_CONFLICT",
++                        "该技能版本已有不同内容，请为变更使用新的版本号。",
++                    )
++            if release is None:
++                release = uuid4().hex
++                destination = storage / release
++                destination.mkdir(parents=True, exist_ok=False)
++                created = destination
++                root = destination / name
++                for relative, content in files.items():
++                    path = root / relative
++                    path.parent.mkdir(parents=True, exist_ok=True)
++                    path.write_bytes(content.encode("utf-8"))
++                if version:
++                    db.execute(
++                        "INSERT INTO skill_import_versions VALUES (?,?,?)",
++                        (name, version, release),
++                    )
++            catalog.write_registration(
++                db, "skill", name, registration, manager, release=release
++            )
++            db.execute("DELETE FROM skill_import_drafts WHERE id=?", (key,))
++        return {"registered": True, "name": name, "version": version}
++    except BaseException:
++        if created:
++            shutil.rmtree(created)
++        raise
 diff --git a/app/conversation/sessions.py b/app/conversation/sessions.py
 index ee41ca4c2a2eb8be1e9ede6c9380d8a93eef03cf..e0b97071230d37fcc5d2410977810380649058ce 100644
 --- a/app/conversation/sessions.py
@@ -3812,6 +4358,128 @@ index 0000000000000000000000000000000000000000..cd38318d6f2849a91dd1fb528dfed225
 +    }
 +  ]
 +}
+diff --git a/app/skills/import_package.py b/app/skills/import_package.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a16840fa9f096e277faf9a0d610e9ea5ce91597
+--- /dev/null
++++ b/app/skills/import_package.py
+@@ -0,0 +1,116 @@
++"""Read one declarative Skill upload into bounded text resources, without extracting a ZIP."""
++
++from __future__ import annotations
++
++import io
++import stat
++import zipfile
++import zlib
++from dataclasses import dataclass
++from pathlib import PurePosixPath
++
++from .contracts import SkillManifest, SkillPackageError
++from .frontmatter import SkillDocument, parse_skill_document
++from .manifest import parse_manifest
++from .resources import (
++    AGGREGATE_LIMIT,
++    MANIFEST_LIMIT,
++    RESOURCE_LIMIT,
++    validate_resource_path,
++)
++
++UPLOAD_LIMIT = AGGREGATE_LIMIT + MANIFEST_LIMIT
++_TEXT = {".md", ".txt", ".json", ".csv"}
++
++
++@dataclass(frozen=True)
++class ImportedSkill:
++    document: SkillDocument
++    manifest: SkillManifest | None
++    files: dict[str, str]
++
++
++def invalid(detail):
++    return SkillPackageError("invalid_skill_import", detail)
++
++
++def _members(data):
++    entries = {}
++    seen = {}
++    size = 0
++    with zipfile.ZipFile(io.BytesIO(data)) as archive:
++        if len(archive.infolist()) > 128:
++            raise invalid("包内条目超过上限")
++        for item in archive.infolist():
++            name = (
++                item.orig_filename.removesuffix("/")
++                if item.is_dir()
++                else item.orig_filename
++            )
++            parts = validate_resource_path(name)
++            mode = stat.S_IFMT(item.external_attr >> 16)
++            if mode not in (0, stat.S_IFREG, stat.S_IFDIR) or item.flag_bits & 1:
++                raise invalid("仅支持未加密的普通文本文件和目录")
++            for depth in range(1, len(parts) + 1):
++                part = "/".join(parts[:depth])
++                is_dir = depth < len(parts) or item.is_dir()
++                key = part.casefold()
++                if key in seen and (seen[key] != (part, is_dir) or not is_dir):
++                    raise invalid("包内文件名重复或与目录冲突")
++                seen[key] = part, is_dir
++            if item.is_dir():
++                continue
++            size += item.file_size
++            if (
++                item.file_size > RESOURCE_LIMIT
++                or size > AGGREGATE_LIMIT
++                or len(entries) >= 64
++            ):
++                raise invalid("包内文件数量或文本大小超过上限")
++            if item.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
++                raise invalid("不支持该 ZIP 压缩方式")
++            entries[name] = archive.read(item).decode("utf-8-sig")
++    roots = [name for name in entries if name.rsplit("/", 1)[-1] == "SKILL.md"]
++    if len(roots) != 1 or roots[0].count("/") > 1:
++        raise invalid("请选择只包含一个 SKILL.md 的技能包")
++    prefix = roots[0].removesuffix("SKILL.md")
++    if prefix and any(
++        path != prefix[:-1] and not path.startswith(prefix) for path, _ in seen.values()
++    ):
++        raise invalid("压缩包包含技能目录以外的文件")
++    return {key.removeprefix(prefix): value for key, value in entries.items()}
++
++
++def read_upload(filename: str, data: bytes) -> ImportedSkill:
++    suffix = PurePosixPath(filename).suffix.lower()
++    if not data or len(data) > UPLOAD_LIMIT:
++        raise invalid("上传为空或超过大小上限")
++    try:
++        if suffix == ".md" and len(data) <= RESOURCE_LIMIT:
++            files = {"SKILL.md": data.decode("utf-8-sig")}
++        elif suffix == ".zip":
++            files = _members(data)
++        else:
++            raise invalid("请选择 SKILL.md 或单个技能 ZIP")
++    except (UnicodeError, zipfile.BadZipFile, zlib.error, EOFError) as exc:
++        raise invalid("无法读取 UTF-8 文本或完整 ZIP") from exc
++    for path, text in files.items():
++        if path not in ("SKILL.md", "manifest.json") and not (
++            path.startswith(("references/", "assets/", "scenarios/"))
++            and PurePosixPath(path).suffix.lower() in _TEXT
++        ):
++            raise invalid("技能包仅接受说明、清单及文本参考资料")
++        if "\x00" in text:
++            raise invalid("文件包含非文本内容")
++    document = parse_skill_document(files["SKILL.md"])
++    validate_resource_path(document.name)
++    manifest = None
++    if "manifest.json" in files:
++        if len(files["manifest.json"].encode()) > MANIFEST_LIMIT:
++            raise invalid("执行清单超过大小上限")
++        manifest = parse_manifest(files["manifest.json"], document=document)
++        if manifest.skill_id != document.name or manifest.status != "published":
++            raise invalid("执行清单与技能标识不一致或版本未发布")
++        if any(resource.path not in files for resource in manifest.resources):
++            raise invalid("执行清单声明的资源缺失")
++    return ImportedSkill(document, manifest, files)
 diff --git a/app/skills/wet-equipment-diagnostic/SKILL.md b/app/skills/wet-equipment-diagnostic/SKILL.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..b438d42241b81925a992f806fda9310c70cb186e
@@ -3910,15 +4578,17 @@ index dcc1b0227c59c79762d8faa620dd8de889859603..7af4f89d6b4761a5a0a8096c0a5cd688
 +#personGrants button { margin-left: 10px; }
 +
 diff --git a/frontend/static/admin.html b/frontend/static/admin.html
-index 9d3fc455fb42d407aade4e247513d988e0966032..fa9e394ea1c6e925a2c3492f3378fb94e2f6ae05 100644
+index 9d3fc455fb42d407aade4e247513d988e0966032..4f565886c1147397714c401ae082202ba46f7897 100644
 --- a/frontend/static/admin.html
 +++ b/frontend/static/admin.html
-@@ -11 +11 @@
+@@ -9,0 +10 @@
++  <link rel="stylesheet" href="/static/capability-cards.css?v=__APP_VERSION__">
+@@ -11 +12 @@
 -<body>
 +<body data-employee-login="__EMPLOYEE_MODE__">
-@@ -32,0 +33 @@
+@@ -32,0 +34 @@
 +      <button class="admin-nav" data-admin-view="people" type="button" hidden><span aria-hidden="true"><svg class="icon"><use href="#i-list"/></svg></span><span>人员与权限</span></button>
-@@ -40,0 +42,23 @@
+@@ -40,0 +43,23 @@
 +      <section id="peopleView" class="admin-view">
 +        <div class="admin-page-heading"><div><h1>人员与权限</h1><p id="operatorScope"></p></div><a href="/">返回值班工作台</a></div>
 +        <section class="admin-panel people-panel">
@@ -3942,7 +4612,35 @@ index 9d3fc455fb42d407aade4e247513d988e0966032..fa9e394ea1c6e925a2c3492f3378fb94
 +          </div>
 +        </section>
 +      </section>
-@@ -221,0 +246 @@
+@@ -110,4 +135,18 @@
+-        <div class="admin-page-heading"><div><h1>工具与技能</h1><p>管理已部署的能力及部门可见范围</p></div><button type="button" class="primary-button" data-register-ability><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span data-register-label>注册工具</span></button></div>
+-        <div class="ability-bar"><div class="ability-kind-toggle" role="group" aria-label="能力类型"><button type="button" class="quiet-button" data-ability-kind="tool" aria-pressed="true">工具</button><button type="button" class="quiet-button" data-ability-kind="skill" aria-pressed="false">技能</button></div>
+-        <input data-ability-search aria-label="搜索名称或分组" placeholder="搜索名称或分组"><select data-ability-filter aria-label="可见范围"><option value="">全部范围</option><option value="common">通用</option><option value="module">部门专有</option></select></div>
+-        <p data-ability-notice role="status"></p><section class="admin-panel admin-table-wrap"><table><thead><tr><th>名称 / 标识</th><th>可见范围</th><th>业务分组</th><th>版本</th><th>状态</th><th>操作</th></tr></thead><tbody data-ability-rows></tbody></table></section>
++        <div class="admin-page-heading"><div><h1>工具与技能</h1></div><div class="cap-heading-actions">
++          <button type="button" class="quiet-button" data-open-preview>按部门预览</button>
++          <button type="button" class="quiet-button" data-register-ability><span data-register-label>注册工具</span></button>
++          <button type="button" class="primary-button" data-import-skill hidden>导入技能</button></div></div>
++        <div class="cap-toolbar"><button type="button" data-ability-kind="tool" aria-pressed="true">工具</button><button type="button" data-ability-kind="skill" aria-pressed="false">技能</button>
++          <input type="search" data-ability-search aria-label="搜索名称或分组" placeholder="搜索名称或分组"><select data-ability-filter aria-label="可见范围"><option value="">全部范围</option><option value="common">通用</option><option value="module">部门专有</option></select></div>
++        <p data-ability-notice role="status"></p><div class="cap-grid" data-ability-rows></div>
++        <dialog class="admin-dialog cap-catalog" data-preview-dialog aria-label="按部门预览">
++          <div class="dialog-heading"><h2>按部门预览</h2><button type="button" class="quiet-button" data-close-preview>关闭</button></div>
++          <div class="dialog-body"><div class="cap-toolbar"><label>预览部门<select data-preview-department></select></label></div>
++          <p data-preview-status role="status"></p><div data-preview-items class="cap-grid"></div></div></dialog>
++        <dialog class="admin-dialog report-editor-dialog" data-import-dialog aria-label="导入技能"><form data-import-form>
++          <div class="dialog-heading"><h2>导入技能</h2><button type="button" class="quiet-button" data-cancel-import>取消</button></div>
++          <div class="dialog-body model-form-grid"><label class="full-field">技能文件<input type="file" name="file" accept=".md,.zip" required></label>
++          <div data-import-preview class="full-field cap-preview" aria-live="polite"></div>
++          <label>开放范围<select name="scope" required><option value="">请选择</option><option value="common">通用 · 所有部门</option><option value="module">部门专有</option></select></label>
++          <label>归属部门<input name="owner" maxlength="64"></label><label class="full-field">额外开放部门<input name="readers" placeholder="用逗号分隔"></label>
++          <p class="full-field" data-import-status role="status"></p></div><div class="dialog-actions"><button class="primary-button" type="submit" disabled>发布技能</button></div></form></dialog>
+@@ -119 +158 @@
+-        <label class="report-enabled-field"><input name="enabled" type="checkbox">启用</label><p class="full-field" data-ability-error role="alert"></p></div>
++        <label class="report-enabled-field"><input name="enabled" type="checkbox">启用</label><p class="full-field cap-status" data-ability-impact role="status"></p><p class="full-field" data-ability-error role="alert"></p></div>
+@@ -220,0 +260 @@
++  <script src="/static/capability-cards.js?v=__APP_VERSION__" defer></script>
+@@ -221,0 +262 @@
 +  <script src="/static/employee-permissions.js?v=__APP_VERSION__" defer></script>
 diff --git a/frontend/static/admin.js b/frontend/static/admin.js
 index b8c125dc5a828c5a797c77084d02a67f2b6407ff..34b92355f5283f05eb2b9ca96ab648f545473b0d 100644
@@ -3995,61 +4693,138 @@ index b8c125dc5a828c5a797c77084d02a67f2b6407ff..34b92355f5283f05eb2b9ca96ab648f5
 +  } else if (adminState.token) loadOverview().then(showWorkspace).catch(() => {}); else showAuth();
 +  adminState.refreshTimer = window.setInterval(() => (employeeAdmin || adminState.token) && adminState.activeView === 'runtime' && loadOverview().catch(() => {}), 10000);
 diff --git a/frontend/static/app.js b/frontend/static/app.js
-index a70f012facee7d9e93bd3b920f08b01cc81441db..a5c18a2ecfb8877766015add17402237de28915a 100644
+index a70f012facee7d9e93bd3b920f08b01cc81441db..e7fb4b43e82f555c9febe73f9c995cbd279bf455 100644
 --- a/frontend/static/app.js
 +++ b/frontend/static/app.js
-@@ -79,0 +80 @@ const sessions = globalThis.FabSessionController.createSessionController({
+@@ -79,0 +80,2 @@ const sessions = globalThis.FabSessionController.createSessionController({
 +  clearChatContext: () => chat.clearChatContext(),
-@@ -89,0 +91 @@ const chat = globalThis.FabChatController.createChatController({
++  onConversationRendered: messages => chat.showQueryChoices(messages.at(-1)?.metadata?.department_query),
+@@ -89,0 +92 @@ const chat = globalThis.FabChatController.createChatController({
 +  refreshConversationAccess: sessions.refreshConversationAccess,
+@@ -103,4 +106,2 @@ chat.bindSkillPicker();
+-$('[data-close-catalog]').onclick = () => $('[data-my-catalog]').close();
+-$('[data-my-capabilities]').onclick = async () => {
+-  const dialog = $('[data-my-catalog]'), body = $('[data-my-catalog-body]');
+-  dialog.showModal(); body.textContent = '正在读取…';
++window.FabCapabilityCards.bindEmployee({api, use: async (skill, department) => {
++  if (state.streaming) { showToast('请等待当前回答结束后选择技能'); return; }
+@@ -108,16 +109,5 @@ $('[data-my-capabilities]').onclick = async () => {
+-    const {items} = await api('/api/capabilities');
+-    body.replaceChildren();
+-    for (const [kind,label] of [['tool','工具'],['skill','技能']]) {
+-      const heading = document.createElement('h3'); heading.textContent = label; body.append(heading);
+-      const entries = items.filter(item => item.kind === kind);
+-      if (!entries.length) body.append('暂无可用' + label);
+-      for (const item of entries) {
+-        const details = document.createElement('details'), title = document.createElement('summary'), p = document.createElement('p');
+-        title.textContent = item.title || item.name; p.textContent = item.dependencies_ready ? (item.instructions || item.description) : '当前身份的依赖工具未就绪。';
+-        const scope = document.createElement('small');
+-        scope.textContent = [item.owner ? `${item.owner} · 部门专有` : '通用', ...item.groups].join(' / ');
+-        details.append(title, scope, p); body.append(details);
+-      }
+-    }
+-  } catch (error) { body.textContent = error.message; }
+-};
++    await sessions.createConversation();
++    layout.setAgentOpen(true);
++    chat.selectCatalogSkill(skill, department);
++  } catch (error) { showToast(error.message); }
++}});
 diff --git a/frontend/static/app/chat/controller.js b/frontend/static/app/chat/controller.js
-index dcf6503bba92c414547000e64de266555f4cf8d1..ebe8eb56fd1770e377ff08115c3f119e46a4b25f 100644
+index dcf6503bba92c414547000e64de266555f4cf8d1..ffeccc03f20783ed23355130fd8da472ee1ed072 100644
 --- a/frontend/static/app/chat/controller.js
 +++ b/frontend/static/app/chat/controller.js
 @@ -9 +9 @@
 -      presenter, createConversation, loadSessionLibrary, newClientMessageId, thinkingEffort, chatDraftKey,
 +      presenter, createConversation, loadSessionLibrary, refreshConversationAccess, newClientMessageId, thinkingEffort, chatDraftKey,
-@@ -55 +55 @@
+@@ -27,0 +28,32 @@
++  let selectedDepartment = null;
++  let lastQuery;
++  function showQueryChoices(query) {
++    lastQuery = query;
++    const bar = $('#chatScopeChoices');
++    if (!bar || !bar.replaceChildren) return;
++    bar.replaceChildren();
++    const add = (label, handler) => {
++      const b = document.createElement('button');
++      b.type = 'button'; b.textContent = label; b.onclick = handler; bar.append(b);
++    };
++    if (!state.conversationReadOnly) {
++      if (selectedDepartment) {
++        add('本次查询：' + selectedDepartment + ' ×', () => { selectedDepartment = null; showQueryChoices(lastQuery); });
++      } else if (query?.status === 'choose_scope') {
++        for (const dept of query.choices) add(dept, () => sendChat(dept, {departments:[dept]}));
++      } else if (query?.status === 'choose_skill') {
++        for (const skill of query.skills) add((skill.owner || '通用') + ' · ' + skill.id + ' v' + skill.version,
++          () => sendChat('使用所选技能', {skillId:skill.id, skillVersion:skill.version, departments:query.departments}));
++      } else if (query?.departments?.length) {
++        bar.textContent = '当前范围：' + query.departments.join('、');
++      }
++    }
++    bar.hidden = !bar.childNodes.length;
++  }
++  function selectCatalogSkill(item, dept) {
++    clearAnalysisAttachment();
++    setSelectedSkill({id:item.name, title:item.title || item.name, version:item.version});
++    selectedDepartment = dept || null;
++    showQueryChoices(null);
++    $('#chatInput').focus();
++  }
+@@ -55 +87 @@
 -            (item.title || item.name) + (item.dependencies_ready ? '' : '（依赖未就绪）'), item.name,
 +            (item.title || item.name) + (item.owner ? ' · ' + item.owner : '') + (item.dependencies_ready ? '' : '（依赖未就绪）'), item.name,
-@@ -56,0 +57 @@
+@@ -56,0 +89 @@
 +          option.dataset.version = item.version || '';
-@@ -72 +73 @@
+@@ -72 +105,5 @@
 -      setSelectedSkill(option?.value ? {id:option.value, title:option.textContent} : null);
++      if (selectedDepartment && (selectedSkill?.id !== option?.value || selectedSkill?.version !== option?.dataset.version)) {
++        selectedDepartment = null;
++        showQueryChoices(null);
++      }
 +      setSelectedSkill(option?.value ? {id:option.value, title:option.textContent, version:option.dataset.version} : null);
-@@ -83,0 +85,6 @@
+@@ -83,0 +121,7 @@
 +  function clearChatContext() {
 +    clearAnalysisAttachment();
 +    setSelectedSkill(null);
++    selectedDepartment = null; showQueryChoices(null);
 +    $('#chatInput').value = '';
 +    localStorage.removeItem(chatDraftKey);
 +  }
-@@ -283 +290 @@
+@@ -91 +135 @@
+-    setSelectedSkill(null);
++    setSelectedSkill(null); selectedDepartment = null; showQueryChoices(null);
+@@ -283 +327 @@
 -  async function streamAgent(message, clientMessageId, onProgress, diagnostics, effort = 'off', resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null) {
-+  async function streamAgent(message, clientMessageId, onProgress, diagnostics, effort = 'off', resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null, skillVersion = null) {
-@@ -289 +296 @@
++  async function streamAgent(message, clientMessageId, onProgress, diagnostics, effort = 'off', resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null, skillVersion = null, departments = null) {
+@@ -286,0 +331 @@
++      if (departments?.length) payload.query_departments = departments;
+@@ -289 +334 @@
 -      else if (skillId) payload.skill_id = skillId;
 +      else if (skillId) { payload.skill_id = skillId; if (skillVersion) payload.skill_version = skillVersion; }
-@@ -351,2 +358,2 @@
+@@ -351,2 +396,2 @@
 -  async function sendChat(message, {clientMessageId = newClientMessageId(), isRetry = false, effort = thinkingEffort(), resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null} = {}) {
 -    const text = message.trim(); if (!text || state.streaming) return;
-+  async function sendChat(message, {clientMessageId = newClientMessageId(), isRetry = false, effort = thinkingEffort(), resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null, skillVersion = null} = {}) {
++  async function sendChat(message, {clientMessageId = newClientMessageId(), isRetry = false, effort = thinkingEffort(), resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null, skillVersion = null, departments = null} = {}) {
 +    const text = message.trim(); if (!text || state.streaming || state.conversationReadOnly) return;
-@@ -362,0 +370 @@
+@@ -362,0 +408 @@
 +        skillVersion = selectedSkill.version;
-@@ -372 +380 @@
+@@ -364,0 +411,2 @@
++      if (!analysisRef && !resultRef && !dutyCheckRef) departments ??= selectedDepartment ? [selectedDepartment] : null;
++      selectedDepartment = null; showQueryChoices(null);
+@@ -372 +420 @@
 -      const result = await streamAgent(text, clientMessageId, event => updateLiveAnalysis(live, event), live.telemetry, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef);
-+      const result = await streamAgent(text, clientMessageId, event => updateLiveAnalysis(live, event), live.telemetry, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef, skillVersion);
-@@ -377,0 +386 @@
++      const result = await streamAgent(text, clientMessageId, event => updateLiveAnalysis(live, event), live.telemetry, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef, skillVersion, departments);
+@@ -377,0 +426,2 @@
++      showQueryChoices(result.department_query);
 +      if (result.department_query?.departments?.length) $('#agentMode').textContent = '当前范围：' + result.department_query.departments.join('、');
-@@ -383 +392 @@
+@@ -383 +433 @@
 -        sendChat(text, {clientMessageId, isRetry:true, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef});
-+        sendChat(text, {clientMessageId, isRetry:true, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef, skillVersion});
-@@ -387,0 +397 @@
++        sendChat(text, {clientMessageId, isRetry:true, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef, skillVersion, departments});
+@@ -387,0 +438 @@
 +      await refreshConversationAccess?.();
-@@ -397 +407 @@
+@@ -397 +448 @@
 -      renderAgentRequestError, sendChat, attachAnalysis, attachDutyCheck, clearAnalysisAttachment, bindSkillPicker,
-+      renderAgentRequestError, sendChat, attachAnalysis, attachDutyCheck, clearAnalysisAttachment, clearChatContext, bindSkillPicker,
++      renderAgentRequestError, sendChat, attachAnalysis, attachDutyCheck, clearAnalysisAttachment, clearChatContext, bindSkillPicker, selectCatalogSkill, showQueryChoices,
 diff --git a/frontend/static/app/chat/presenter.js b/frontend/static/app/chat/presenter.js
 index d39f8939eecd87230e3c97e9af7557eaa8ad6e3b..d9367ba1c87dab55b0aeb747225e4e605d457e8a 100644
 --- a/frontend/static/app/chat/presenter.js
@@ -4072,13 +4847,15 @@ index 9e4a6a2569a6418157b77ddd901bec517eb27845..5948024ec468125df380d7604b7107bc
 +      throw apiError(payload, response);
 +    }
 diff --git a/frontend/static/app/sessions/controller.js b/frontend/static/app/sessions/controller.js
-index 620bd1383f31f9ef4fad185ca3623b19ddd5b38b..5a48e3d04591d502bf69b32a17bd24abadaac3bf 100644
+index 620bd1383f31f9ef4fad185ca3623b19ddd5b38b..ab6f88b9cce66b616d2ba287afe287d817f842dd 100644
 --- a/frontend/static/app/sessions/controller.js
 +++ b/frontend/static/app/sessions/controller.js
 @@ -8 +8 @@
 -      state, $, escapeHtml, api, showToast, sourcePresenter, presenter,
-+      state, $, escapeHtml, api, showToast, sourcePresenter, presenter, clearChatContext = () => {},
-@@ -27,0 +28,47 @@
++      state, $, escapeHtml, api, showToast, sourcePresenter, presenter, clearChatContext = () => {}, onConversationRendered = () => {},
+@@ -20,0 +21 @@
++    onConversationRendered(messages);
+@@ -27,0 +29,47 @@
 +  const employeeMode = window.document?.body?.dataset.employeeLogin === 'on';
 +  let refreshTimer, revision = 0;
 +  function showAccess(access, profile) {
@@ -4126,58 +4903,353 @@ index 620bd1383f31f9ef4fad185ca3623b19ddd5b38b..5a48e3d04591d502bf69b32a17bd24ab
 +    $('#chatAccessNew').onclick = () => createConversation();
 +  }
 +
-@@ -29,0 +77 @@
+@@ -29,0 +78 @@
 +    if (employeeMode && state.sessionId) clearChatContext();
-@@ -31,0 +80 @@
+@@ -31,0 +81 @@
 +    if (employeeMode) { showAccess(null); await refreshConversationAccess(); }
-@@ -42,0 +92 @@
+@@ -42,0 +93 @@
 +        if (employeeMode) { showAccess(session.access); await refreshConversationAccess(); }
-@@ -62,0 +113 @@
+@@ -62,0 +114 @@
 +    if (employeeMode && sessionId !== state.sessionId) clearChatContext();
-@@ -65,0 +117 @@
+@@ -65,0 +118 @@
 +    if (employeeMode) { showAccess(session.access); await refreshConversationAccess(); }
-@@ -127 +179 @@
+@@ -127 +180 @@
 -        return `<article class="session-library-item${active}${selected}" data-library-session-id="${escapeHtml(session.session_id)}"><input class="session-select-checkbox" type="checkbox" aria-label="选择 ${escapeHtml(session.title)}" ${selected ? 'checked' : ''}><button class="session-library-open" type="button"><strong>${escapeHtml(session.title)}</strong><span>${timestamp} · ${session.message_count} 条消息${session.model ? ` · ${escapeHtml(session.model)}` : ''}</span><small>${escapeHtml(session.last_message_preview || '空会话')}</small></button><span class="session-state${archived ? ' archived' : ''}">${archived ? '已归档' : '活跃'}</span><details class="session-item-menu"><summary title="会话操作" aria-label="会话操作"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary><div>${actions}</div></details></article>`;
 +        return `<article class="session-library-item${active}${selected}" data-library-session-id="${escapeHtml(session.session_id)}"><input class="session-select-checkbox" type="checkbox" aria-label="选择 ${escapeHtml(session.title)}" ${selected ? 'checked' : ''}><button class="session-library-open" type="button"><strong>${escapeHtml(session.title)}</strong><span>${timestamp} · ${session.message_count} 条消息${session.model ? ` · ${escapeHtml(session.model)}` : ''}</span><small>${escapeHtml(session.last_message_preview || '空会话')}</small></button><span class="session-state${archived ? ' archived' : ''}">${session.access?.read_only ? '只读归档' : archived ? '已归档' : '活跃'}</span><details class="session-item-menu"><summary title="会话操作" aria-label="会话操作"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary><div>${actions}</div></details></article>`;
-@@ -139 +191 @@
+@@ -139 +192 @@
 -    $('#sessionLibraryMeta').innerHTML = `<span>${session.archived_at ? '已归档' : '活跃会话'}</span><span>${session.messages.length} 条消息</span>${session.model ? `<span>${escapeHtml(session.model)}</span>` : ''}<span>创建 ${created}</span><span>更新 ${updated}</span>`;
 +    $('#sessionLibraryMeta').innerHTML = `<span>${session.access?.read_only ? '只读归档' : session.archived_at ? '已归档' : '活跃会话'}</span><span>${session.messages.length} 条消息</span>${session.model ? `<span>${escapeHtml(session.model)}</span>` : ''}<span>创建 ${created}</span><span>更新 ${updated}</span>`;
-@@ -143 +195 @@
+@@ -143 +196 @@
 -    $('#continueLibrarySession').textContent = session.archived_at ? '恢复并继续' : '在助手中继续';
 +    $('#continueLibrarySession').textContent = session.access?.read_only ? '查看只读对话' : session.archived_at ? '恢复并继续' : '在助手中继续';
-@@ -231,0 +284,2 @@
+@@ -231,0 +285,2 @@
 +    if (employeeMode) clearChatContext();
 +    showAccess(null);
-@@ -363 +417 @@
+@@ -363 +418 @@
 -      renderConversation, createConversation, restoreConversation, sessionGroup, openSession,
 +      renderConversation, createConversation, restoreConversation, sessionGroup, openSession, refreshConversationAccess,
 diff --git a/frontend/static/capabilities.js b/frontend/static/capabilities.js
-index a7644ce51c5d06c5e176f048bb7e7a1d71b17f98..95183db854688c319de277098ccd811f01afbf79 100644
+index a7644ce51c5d06c5e176f048bb7e7a1d71b17f98..f750c14acb146fe08399084972680b31d0bfe8d4 100644
 --- a/frontend/static/capabilities.js
 +++ b/frontend/static/capabilities.js
 @@ -1,0 +2 @@ let abilityItems = [], abilityKind = 'tool';
-+let abilityRequest = 0;
-@@ -16,0 +18,7 @@ async function loadAbilities() {
++let abilityRequest = 0, previewDepartments = [], configureAbility;
+@@ -8 +9,2 @@ function renderAbilities() {
+-  document.querySelector('[data-register-label]').textContent = '注册' + abilityLabel();
++  $('[data-register-label]').textContent = abilityKind === 'tool' ? '注册工具' : '登记已部署技能';
++  $('[data-import-skill]').hidden = abilityKind !== 'skill';
+@@ -10,5 +12,3 @@ function renderAbilities() {
+-  $('[data-ability-rows]').innerHTML = entries.map(x => {
+-    const visibility = x.access ? [x.access.owner, ...x.access.readers].join('、') : '通用';
+-    const state = x.availability_issue ? '包不可用' : !x.enabled ? '已停用' : x.missing.length ? '依赖未就绪' : x.kind === 'skill' && !x.workflow ? '可读说明' : '已启用';
+-    return `<tr><td><strong>${escapeHtml(x.title || x.name)}</strong><div>${escapeHtml(x.name)}</div></td><td>${escapeHtml(visibility)}</td><td>${escapeHtml(x.groups.join('、') || '—')}</td><td>${escapeHtml(x.version || '—')}</td><td>${state}</td><td><button class="quiet-button" data-config-ability="${escapeHtml(x.name)}">查看 / 配置</button></td></tr>`;
+-  }).join('') || '<tr><td colspan="6" class="empty-row">没有符合条件的能力</td></tr>';
++  const grid = $('[data-ability-rows]');
++  grid.replaceChildren(...entries.map(item => window.FabCapabilityCards.render(item, {configure:configureAbility})));
++  if (!entries.length) grid.textContent = '没有符合条件的能力';
+@@ -16,0 +17,7 @@ async function loadAbilities() {
 +  const current = ++abilityRequest;
 +  const register = $('[data-register-ability]');
 +  const notice = $('[data-ability-notice]');
 +  register.disabled = true;
 +  notice.textContent = '正在读取能力目录…';
-+  abilityItems = [];
++  abilityItems = []; previewDepartments = [];
 +  renderAbilities();
-@@ -18,3 +26,9 @@ async function loadAbilities() {
+@@ -18,3 +25,9 @@ async function loadAbilities() {
 -    abilityItems = (await adminApi('/api/admin/capabilities')).items;
 -    $('[data-ability-notice]').textContent = '';
 -  } catch (error) { abilityItems = []; $('[data-ability-notice]').textContent = error.message; }
 +    const result = await adminApi('/api/admin/capabilities');
 +    if (current !== abilityRequest) return;
-+    abilityItems = result.items;
++    abilityItems = result.items; previewDepartments = result.departments;
 +    register.disabled = false;
 +    notice.textContent = '';
 +  } catch (error) {
 +    if (current !== abilityRequest) return;
 +    notice.textContent = error.message;
 +  }
+@@ -25 +38,7 @@ function bindAbilities() {
+-  const syncScope = () => { f.owner.required = f.scope.value === 'module'; f.owner.disabled = f.readers.disabled = !f.owner.required; };
++  const syncScope = () => {
++    f.owner.required = f.scope.value === 'module'; f.owner.disabled = f.readers.disabled = !f.owner.required;
++    const departments = [f.owner.value.trim(), ...moduleList(f.readers.value)].filter(Boolean);
++    $('[data-ability-impact]').textContent = !f.enabled.checked ? '保存后停用此能力。' :
++      f.scope.value === 'common' ? '保存后所有部门可见。' :
++      f.scope.value === 'module' && departments.length ? '保存后可见：' + departments.join('、') : '';
++  };
+@@ -30 +49 @@ function bindAbilities() {
+-    f.groups.value = x.groups.join('，'); f.enabled.checked = x.enabled; syncScope();
++    f.groups.value = x.groups.join('，'); f.enabled.checked = x.registered ? x.enabled : true; syncScope();
+@@ -46 +65,2 @@ function bindAbilities() {
+-  $('[data-ability-rows]').onclick = e => { const b = e.target.closest('[data-config-ability]'); if (b) open(b.dataset.configAbility); };
++  configureAbility = open;
++  bindDepartmentPreview(); bindSkillImports();
+@@ -48 +68 @@ function bindAbilities() {
+-  f.scope.onchange = syncScope; f.candidate.onchange = fill;
++  f.scope.onchange = f.owner.oninput = f.readers.oninput = f.enabled.onchange = syncScope; f.candidate.onchange = fill;
+@@ -59,0 +80,95 @@ function bindAbilities() {
++
++function bindDepartmentPreview() {
++  const dialog = $('[data-preview-dialog]'), select = $('[data-preview-department]');
++  const items = $('[data-preview-items]'), status = $('[data-preview-status]');
++  let revision = 0;
++  async function load() {
++    const seq = ++revision;
++    items.replaceChildren();
++    if (!select.value) { status.textContent = '当前没有可预览的部门'; return; }
++    status.textContent = '正在核对该部门的能力与依赖…';
++    try {
++      const data = await adminApi('/api/admin/capabilities/preview?' + new URLSearchParams({department:select.value}));
++      if (seq !== revision || !dialog.open) return;
++      const visible = data.items.filter(i => i.kind === abilityKind);
++      status.textContent = data.department + ' · ' + visible.length + ' 项' + abilityLabel();
++      items.replaceChildren(...visible.map(i => window.FabCapabilityCards.render(i)));
++    } catch (error) { if (seq === revision) status.textContent = error.message; }
++  }
++  $('[data-open-preview]').onclick = () => {
++    select.replaceChildren(...previewDepartments.map(d => new Option(d, d))); dialog.showModal(); load();
++  };
++  select.onchange = load;
++  $('[data-close-preview]').onclick = () => dialog.close();
++  dialog.addEventListener('close', () => { ++revision; items.replaceChildren(); });
++}
++
++function bindSkillImports() {
++  const dialog = $('[data-import-dialog]'), form = $('[data-import-form]'), f = form.elements;
++  const preview = $('[data-import-preview]'), note = $('[data-import-status]'), publish = form.querySelector('[type=submit]');
++  let draft = null, revision = 0, publishing = false;
++  const endpoint = '/api/admin/skill-imports';
++  async function discard(id) {
++    if (id) await adminApi(endpoint + '/' + id, {method:'DELETE'}).catch(() => {});
++  }
++  function reset() {
++    ++revision;
++    const id = draft?.draft_id;
++    draft = null; publish.disabled = true;
++    preview.replaceChildren(); note.textContent = '';
++    return discard(id);
++  }
++  function scope() {
++    f.owner.required = f.scope.value === 'module';
++    f.owner.disabled = f.readers.disabled = !f.owner.required;
++    if (!draft) return;
++    const scope = f.scope.value;
++    const depts = scope === 'common' ? Object.keys(draft.department_missing) :
++      [f.owner.value.trim(), ...moduleList(f.readers.value)].filter(Boolean);
++    if (!scope || !depts.length) { note.textContent = '请选择开放范围。'; return; }
++    const unavailable = depts.filter(d => draft.department_missing[d]?.length)
++      .map(d => d + ' 缺少 ' + draft.department_missing[d].join('、'));
++    note.textContent = [scope === 'common' ? '发布后所有部门可见。' : '发布后可见：' + depts.join('、'), ...unavailable].join('　');
++  }
++  $('[data-import-skill]').onclick = () => { form.reset(); reset(); scope(); dialog.showModal(); };
++  $('[data-cancel-import]').onclick = () => { if (!publishing) dialog.close(); };
++  dialog.addEventListener('cancel', e => { if (publishing) e.preventDefault(); });
++  dialog.addEventListener('close', reset);
++  f.scope.onchange = f.owner.oninput = f.readers.oninput = scope;
++  f.file.onchange = async () => {
++    const pending = reset(), seq = revision;
++    await pending;
++    if (seq !== revision) return;
++    const file = f.file.files[0];
++    if (!file) return;
++    note.textContent = '正在校验技能文件…';
++    try {
++      const item = await adminApi(endpoint + '?' + new URLSearchParams({filename:file.name}),
++        {method:'POST', headers:{'Content-Type':'application/octet-stream'}, body:file});
++      if (seq !== revision || !dialog.open) { await discard(item.draft_id); return; }
++      draft = item;
++      const heading = document.createElement('strong'), detail = document.createElement('pre');
++      heading.textContent = (item.title || item.name) + ' · ' + (item.version || '说明型技能');
++      detail.textContent = [item.description, '标识：' + item.name, '文件：' + item.files.join('、'),
++        '工作流：' + (item.chat_executable ? '已部署' : item.workflow ? '未就绪' : '指引'),
++        '依赖：' + (Object.entries(item.requires).map(([k,v]) => k+' '+v).join('、') || '无'),
++        ...(item.missing.length ? ['未就绪：' + item.missing.join('、')] : []), item.instructions].join('\n');
++      preview.replaceChildren(heading, detail);
++      f.scope.value = item.previously_registered ? (item.access ? 'module' : 'common') : '';
++      f.owner.value = item.access?.owner || ''; f.readers.value = (item.access?.readers || []).join('、');
++      scope(); publish.disabled = false;
++    } catch (error) { if (seq === revision) note.textContent = error.message; }
++  };
++  form.onsubmit = async event => {
++    event.preventDefault();
++    if (!draft || publishing) return;
++    const access = f.scope.value === 'module' ? {owner:f.owner.value.trim(), readers:moduleList(f.readers.value)} : null;
++    publishing = true; publish.disabled = f.file.disabled = true;
++    try {
++      await adminApi(endpoint + '/' + draft.draft_id + '/publish', {method:'POST',
++        headers:{'Content-Type':'application/json'}, body:JSON.stringify({access, enabled:true, groups:draft.groups || []})});
++      draft = null; dialog.close(); await loadAbilities();
++    } catch (error) { note.textContent = error.message; }
++    finally { publishing = false; f.file.disabled = false; publish.disabled = !draft; }
++  };
++}
+diff --git a/frontend/static/capability-cards.css b/frontend/static/capability-cards.css
+new file mode 100644
+index 0000000000000000000000000000000000000000..81edb02e703f40a318c9bb0e880806cb38b251af
+--- /dev/null
++++ b/frontend/static/capability-cards.css
+@@ -0,0 +1,32 @@
++.cap-catalog {width:min(940px,94vw);max-width:94vw;max-height:88vh;overflow:auto}
++.cap-toolbar,.cap-top,.cap-meta,.cap-actions,.cap-heading-actions,.cap-choices {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
++.cap-toolbar {padding:.3rem 0 .8rem}
++.cap-toolbar label {display:flex;align-items:center;gap:.5rem;font-size:.85rem}
++.cap-toolbar select,.cap-toolbar input {max-width:100%;min-height:2.15rem;border:1px solid #b6c8cb;border-radius:5px;background:white;color:#1d3940;padding:.3rem .65rem}
++.cap-toolbar input {flex:1 1 10rem}
++.cap-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));align-items:start;gap:12px}
++.cap-card {min-width:0;padding:15px;border:1px solid #cbd8da;border-radius:8px;background:white;color:#172f36;overflow-wrap:anywhere}
++.cap-top {justify-content:space-between;font-size:12px}
++.cap-type {font-weight:650;color:#38565e}
++.cap-state {padding:3px 8px;border-radius:20px;background:#e3f2ed;color:#175a49}
++.cap-state.muted {background:#f5eddc;color:#69501f}
++.cap-card h3 {margin:.8rem 0 .35rem;font-size:1rem;line-height:1.35}
++.cap-description {margin:0;color:#405860;font-size:.85rem;line-height:1.5}
++.cap-meta {margin:.7rem 0;font-size:.75rem;color:#4a646b}
++.cap-meta span+span {border-left:1px solid #b6c8cb;padding-left:.55rem}
++.cap-actions {border-top:1px solid #e1e8e9;padding-top:.65rem;justify-content:space-between}
++.cap-detail {min-width:0;max-width:100%;font-size:.82rem}
++.cap-detail[open] {flex-basis:100%}
++.cap-detail summary {cursor:pointer;color:#075d63;font-weight:600}
++.cap-card pre,.cap-preview pre {font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;max-height:17rem;overflow:auto}
++.cap-card code {display:block;margin:.6rem 0;color:#365661}
++.cap-action,.cap-choices button,.cap-toolbar button {font:inherit;font-size:.83rem;border:1px solid #a3c1c3;border-radius:5px;padding:.36rem .7rem;background:white;color:#09585a;cursor:pointer}
++.cap-toolbar button[aria-pressed=true] {background:#075e63;color:white;border-color:#075e63}
++.cap-action:hover,.cap-choices button:hover {background:#eaf4f2}
++.cap-action:focus-visible,.cap-choices button:focus-visible,.cap-detail summary:focus-visible {outline:2px solid #087b89;outline-offset:2px}
++.cap-warning,.cap-empty {color:#665328;font-size:.85rem}
++.cap-choices {margin:.45rem 0;font-size:.82rem}
++.cap-preview {display:grid;gap:.6rem;font-size:.88rem}
++.cap-status {font-size:.84rem;color:#38565e}
++.cap-status:empty {display:none}
++@media(max-width:600px){.cap-toolbar label{flex-wrap:wrap}.cap-heading-actions{justify-content:flex-start}.cap-catalog{padding:.5rem}}
+diff --git a/frontend/static/capability-cards.js b/frontend/static/capability-cards.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..cc98b90035c5d31496a0ccfc3d3d00b3bcc916db
+--- /dev/null
++++ b/frontend/static/capability-cards.js
+@@ -0,0 +1,123 @@
++(() => {
++  function node(tag, value, css) {
++    const element = document.createElement(tag);
++    if (value != null) element.textContent = value;
++    if (css) element.className = css;
++    return element;
++  }
++  function action(label, fn) {
++    const button = node('button', label, 'cap-action');
++    button.type = 'button';
++    button.onclick = fn;
++    return button;
++  }
++  function render(item, {configure, use, read, department} = {}) {
++    const card = node('article', null, 'cap-card');
++    card.dataset.capability = item.name;
++    const tool = item.kind === 'tool';
++    const ready = item.dependencies_ready ?? !item.missing?.length;
++    const status = item.availability_issue ? '包不可用' : item.enabled === false ? '已停用' :
++      !ready ? '依赖未就绪' : !tool && !item.workflow ? '可读指引' :
++      !tool && !item.chat_executable ? '工作流未就绪' : '可使用';
++    const top = node('div', null, 'cap-top');
++    top.append(node('span', tool ? 'Tool · 工具' : 'Skill · 技能', 'cap-type'),
++      node('span', status, status === '可使用' || status === '可读指引' ? 'cap-state' : 'cap-state muted'));
++    const owner = item.owner ?? item.access?.owner;
++    const heading = node('h3', item.title || item.name);
++    const info = node('div', null, 'cap-meta');
++    info.append(node('span', owner ? '归属 ' + owner : '通用'),
++      node('span', item.version ? 'v' + item.version : '说明文档'));
++    const visible = item.visible_departments || item.access?.readers;
++    if (visible?.length && owner) info.append(node('span', '可见 ' + visible.join('、')));
++    if (item.groups?.length) info.append(node('span', item.groups.join('、')));
++    card.append(top, heading, node('p', item.description, 'cap-description'), info);
++    if (item.missing?.length) card.append(node('p', '缺少工具：' + item.missing.join('、'), 'cap-warning'));
++    const footer = node('div', null, 'cap-actions');
++    const details = node('details', null, 'cap-detail');
++    details.append(node('summary', tool ? '查看接口' : '查看指引'), node('code', item.name));
++    if (tool) {
++      details.append(node('pre', JSON.stringify({输入:item.inputSchema, 输出:item.outputSchema || '未声明'}, null, 2)));
++    } else {
++      if (item.required_inputs?.length) details.append(node('p', '所需输入：' + item.required_inputs.join('、')));
++      details.append(node('pre', item.instructions || (ready ? item.description : '当前范围的依赖未就绪。')));
++      for (const path of item.resources || []) {
++        if (!read) { details.append(node('div', path)); continue; }
++        const output = node('pre');
++        const button = action(path, async () => {
++          try { output.textContent = (await read(item, path)).text; }
++          catch (e) { output.textContent = e.message; }
++        });
++        details.append(button, output);
++      }
++    }
++    footer.append(details);
++    if (configure) footer.append(action('查看 / 配置', () => configure(item.name)));
++    if (use && !tool && item.chat_executable && ready) {
++      footer.append(action(department ? '在 ' + department + ' 范围使用' : '在值班助手中使用', () => use(item, department)));
++    }
++    card.append(footer);
++    return card;
++  }
++
++  function bindEmployee({api, use}) {
++    const dialog = document.querySelector('[data-my-catalog]');
++    const grid = dialog.querySelector('[data-my-catalog-body]');
++    const select = dialog.querySelector('[data-catalog-scope]');
++    const search = dialog.querySelector('[data-catalog-search]');
++    const note = dialog.querySelector('[data-catalog-status]');
++    let kind = 'skill', current, revision = 0, timer;
++    function draw() {
++      grid.replaceChildren();
++      dialog.querySelectorAll('[data-catalog-kind]').forEach(button =>
++        button.setAttribute('aria-pressed', String(button.dataset.catalogKind === kind)));
++      if (!current) return;
++      const selected = select.value === 'home' ? current.home : select.value === 'all' ? null : select.value;
++      const term = search.value.trim().toLowerCase();
++      const items = current.items.filter(i => i.kind === kind &&
++        [i.name, i.title, i.description, i.owner, ...i.groups].join(' ').toLowerCase().includes(term));
++      for (const item of items) grid.append(render(item, {department:selected, use:(skill, dept) => {
++        dialog.close(); use(skill, dept);
++      }, read:(skill, path) => api('/api/capabilities/skill/' + encodeURIComponent(skill.name) +
++            '/resource?' + new URLSearchParams({department:select.value, path}))}));
++      if (!items.length) grid.append(node('p', '当前范围没有匹配的' + (kind === 'skill' ? '技能' : '工具'), 'cap-empty'));
++    }
++    async function load() {
++      const seq = ++revision, filter = select.value || 'home';
++      clearTimeout(timer);
++      grid.replaceChildren(); current = null;
++      note.textContent = '正在读取目录…';
++      try {
++        const data = await api('/api/capabilities?' + new URLSearchParams({department:filter}));
++        if (seq !== revision || !dialog.open) return;
++        current = data;
++        const options = [new Option(data.home ? '主部门 · ' + data.home : '通用', 'home')];
++        for (const d of data.departments) if (d !== data.home) options.push(new Option(d, d));
++        options.push(new Option('全部可用', 'all'));
++        select.replaceChildren(...options); select.value = filter;
++        const grants = data.support.filter(g => g.status === 'active' && (filter === 'all' || g.department === filter));
++        note.textContent = grants.map(g => g.department + ' 支援 · ' + (g.ends_at ?
++          '至 ' + new Date(g.ends_at * 1000).toLocaleString('zh-CN', {hour12:false}) : '无截止日期')).join('　');
++        const due = data.support.filter(g => ['active', 'scheduled'].includes(g.status))
++          .map(g => g.status === 'scheduled' ? g.starts_at : g.ends_at).filter(n => n != null && n > data.as_of);
++        if (due.length) timer = setTimeout(load, Math.min(2147483647, Math.max(100, (Math.min(...due) - data.as_of) * 1000 + 50)));
++        draw();
++      } catch (error) {
++        if (seq !== revision || !dialog.open) return;
++        if (filter !== 'home' && error.code === 'QUERY_SCOPE_DENIED') {
++          select.value = 'home'; load(); return;
++        }
++        note.textContent = error.message;
++      }
++    }
++    select.onchange = load; search.oninput = draw;
++    dialog.querySelectorAll('[data-catalog-kind]').forEach(b => { b.onclick = () => { kind = b.dataset.catalogKind; draw(); }; });
++    dialog.querySelector('[data-close-catalog]').onclick = () => dialog.close();
++    dialog.addEventListener('close', () => { ++revision; clearTimeout(timer); current = null; grid.replaceChildren(); });
++    window.addEventListener('focus', () => { if (dialog.open) load(); });
++    document.querySelector('[data-my-capabilities]').onclick = () => {
++      select.replaceChildren(new Option('主部门', 'home')); search.value = ''; kind = 'skill';
++      dialog.showModal(); load();
++    };
++  }
++  window.FabCapabilityCards = {render, bindEmployee};
++})();
 diff --git a/frontend/static/employee-login.js b/frontend/static/employee-login.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..8bbd25d21d0db096997155b2ed85d992b82d5721
@@ -4418,26 +5490,42 @@ index 0000000000000000000000000000000000000000..ccf9379d001222cb390fd1d87f0dbe7a
 +
 +bindMyPermissions();
 diff --git a/frontend/static/index.html b/frontend/static/index.html
-index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..ab7b04fd9b049c9a40e8cd87a496e54ea6891bfe 100644
+index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..5b374077f5032f2735d2e9dc6f06c0ae167d7899 100644
 --- a/frontend/static/index.html
 +++ b/frontend/static/index.html
-@@ -11 +11 @@
+@@ -9,0 +10 @@
++  <link rel="stylesheet" href="/static/capability-cards.css?v=__APP_VERSION__">
+@@ -11 +12 @@
 -<body data-initial-view="__INITIAL_VIEW__">
 +<body data-initial-view="__INITIAL_VIEW__" data-employee-login="__EMPLOYEE_MODE__">
-@@ -41,0 +42 @@
+@@ -41,0 +43 @@
 +      <div class="employee-account" __EMPLOYEE_HIDDEN__><button type="button" id="myPermissions" aria-haspopup="dialog" aria-label="我的权限" disabled><span id="employeeIdentity">__EMPLOYEE_ACCOUNT__</span> · 我的权限</button><button type="button" id="employeeLogout">退出登录</button></div>
-@@ -49,0 +51,4 @@
+@@ -49,0 +52,4 @@
 +  <dialog id="employeePermissions" class="app-dialog" aria-labelledby="myPermissionsTitle">
 +    <div class="dialog-heading"><h2 id="myPermissionsTitle">我的权限</h2><form method="dialog"><button class="plain-btn">关闭</button></form></div>
 +    <div class="dialog-body"><div id="employeeRights" aria-live="polite"></div><a href="/admin" id="myAdminLink" hidden>进入管理后台</a></div>
 +  </dialog>
-@@ -287,0 +293,5 @@
+@@ -287,0 +294,5 @@
 +      <section id="chatAccessNotice" class="chat-form" aria-live="polite" hidden>
 +        <strong>只读归档</strong><p id="chatAccessReason"></p>
 +        <button type="button" class="plain-btn" id="chatAccessProfile">查看我的权限</button>
 +        <button type="button" class="primary-btn" id="chatAccessNew">新建对话</button>
 +      </section>
-@@ -412,0 +423,2 @@
+@@ -290,0 +302 @@
++        <div id="chatScopeChoices" class="cap-choices" hidden></div>
+@@ -306 +318,8 @@
+-  <dialog class="settings-dialog" data-my-catalog aria-label="可用工具与技能"><div class="dialog-heading"><h2>可用工具与技能</h2><button type="button" class="icon-btn" data-close-catalog aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div><div class="dialog-body" data-my-catalog-body></div></dialog>
++  <dialog class="settings-dialog cap-catalog" data-my-catalog aria-label="可用工具与技能">
++    <div class="dialog-heading"><h2>工具与技能</h2><button type="button" class="icon-btn" data-close-catalog aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
++    <div class="dialog-body">
++      <div class="cap-toolbar"><button type="button" data-catalog-kind="skill" aria-pressed="true">技能</button><button type="button" data-catalog-kind="tool" aria-pressed="false">工具</button>
++        <label>浏览范围<select data-catalog-scope><option value="home">主部门</option></select></label><input data-catalog-search type="search" aria-label="搜索工具与技能" placeholder="搜索名称或用途"></div>
++      <p data-catalog-status class="cap-status" role="status"></p><div class="cap-grid" data-my-catalog-body></div>
++    </div>
++  </dialog>
+@@ -411,0 +431 @@
++  <script src="/static/capability-cards.js?v=__APP_VERSION__" defer></script>
+@@ -412,0 +433,2 @@
 +  <script src="/static/employee-permissions.js?v=__APP_VERSION__"></script>
 +  <script src="/static/employee-login.js?v=__APP_VERSION__"></script>
 diff --git a/frontend/static/login.html b/frontend/static/login.html
