@@ -50,7 +50,7 @@ def login_required() -> LoginProblem:
     return LoginProblem(401, "EMPLOYEE_LOGIN_REQUIRED", "请重新登录值班工作台")
 
 
-def admitted_department(rows) -> str:
+def personnel_department(rows) -> str:
     if not rows:
         raise LoginProblem(
             403, "EMPLOYEE_NOT_LISTED", "人员表未匹配到该工号，请联系管理员核对"
@@ -65,11 +65,14 @@ def admitted_department(rows) -> str:
         raise LoginProblem(
             403, "EMPLOYEE_DEPARTMENT_MISSING", "人员表缺少主部门，请联系管理员核对"
         )
-    if department not in OPEN_DEPARTMENTS:
+    return department
+
+
+def require_department_access(department: str, role: str = "engineer") -> None:
+    if department not in OPEN_DEPARTMENTS and role != "super_admin":
         raise LoginProblem(
             403, "EMPLOYEE_DEPARTMENT_CLOSED", "该主部门尚未开放值班工作台"
         )
-    return department
 
 
 @dataclass(frozen=True)

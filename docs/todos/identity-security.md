@@ -9,7 +9,7 @@
 | 阶段与验收入口 | 待办及验收要点 | 当前状态 |
 | --- | --- | --- |
 | [P1 工号登录与主部门](../duty-access-control-plan.md#p1-工号登录与主部门) | 七部门十四人、前导零、拒绝、五分钟复核、注销与审计脱敏 | Windows 与 WSL 本地模拟均已通过。[验收记录](../reports/duty-employee-login-p1.md) |
-| [P2 管理分权与支援](../duty-access-control-plan.md#p2-管理分权与支援) | Super Admin 任免与 Admin 管辖范围、支援和审计；验证清空、越权拒绝、到期与撤销 | Windows 与 WSL 本地模拟均已通过。[验收记录](../reports/duty-employee-permissions-p2.md) |
+| [P2 管理分权与支援](../duty-access-control-plan.md#p2-管理分权与支援) | 验证全公司按工号任命 Super Admin、部署指定首位与实名交接，以及 Admin 管辖范围、支援、审计和撤权 | Windows 与 WSL 本地模拟均已通过。[验收记录](../reports/duty-employee-permissions-p2.md) |
 | [P3 对话持续授权与恢复](../duty-access-control-plan.md#p3-对话持续授权与恢复) | 验证 MOCK006 在 ET/WET 歧义澄清前零业务查询、确认后按范围取数、分别比较两部门；同名 Skill 绑定所选标识和版本。按实际依赖验收混合对话只读、历史遮蔽、权限恢复及旧数据处理 | Windows 与 WSL 本地模拟均已通过。[验收记录](../reports/duty-conversation-access-p3.md) |
 | [P4 卡片目录与装配](../duty-access-control-plan.md#p4-卡片目录与装配) | 验证通用、主部门和有效支援部门的目录；共享 Tool 去重，同名 Skill 分卡；用浏览器验证目录筛选、明确入口、聊天澄清和追问。按部门预览、Tool 注册及 MD/ZIP 导入结果须与执行一致 | Windows 与 WSL 本地模拟均已通过。[验收记录](../reports/duty-capability-cards-p4.md) |
 | [P5 内网联调与交接](../duty-access-control-plan.md#p5-内网联调与交接) | 实测公司账密、Oracle、个人管理员操作、故障与回退，登记现场证据 | 待现场接入 |

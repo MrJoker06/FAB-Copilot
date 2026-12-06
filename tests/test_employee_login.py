@@ -176,6 +176,33 @@ class EmployeeLoginTests(unittest.TestCase):
             self.problem(self.login(), 503, "PERSONNEL_UNAVAILABLE")
         self.assertEqual(self.session_count(), 0)
 
+    def test_first_platform_owner_can_belong_to_a_closed_department(self):
+        for target, password, status, code in (
+            ("MOCK014", "incorrect", 401, "EMPLOYEE_CREDENTIALS_INVALID"),
+            ("MOCK013", self.password, 403, "EMPLOYEE_NOT_LISTED"),
+            ("MOCK-CONFLICT", self.password, 403, "EMPLOYEE_DIRECTORY_CONFLICT"),
+            ("MOCK-BLANK", self.password, 403, "EMPLOYEE_DEPARTMENT_MISSING"),
+        ):
+            with self.subTest(target=target), patch.dict(os.environ, {"FAB_INITIAL_SUPER_ADMIN_ID_NO": target}):
+                self.problem(self.login(target, password), status, code)
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM employee_admin_roles").fetchone()[0], 0)
+        with patch.dict(os.environ, {"FAB_INITIAL_SUPER_ADMIN_ID_NO": "MOCK014"}):
+            self.problem(self.login("MOCK017"), 403, "EMPLOYEE_DEPARTMENT_CLOSED")
+            signed = self.login("MOCK014")
+            self.assertEqual(signed.status_code, 200)
+            self.assertEqual(signed.json(), {"id_no": "MOCK014", "main_department": "MFG"})
+            self.assertEqual(self.client.get("/api/auth/me").json(), signed.json())
+            self.assertEqual(self.login("MOCK014").status_code, 200)
+            permissions = self.client.get("/api/auth/permissions").json()
+            self.assertEqual(permissions["management"]["role"], "super_admin")
+            self.assertEqual(permissions["management"]["departments"], ["CP","DF","EPI","ET","PH","TF","WET"])
+        with patch.dict(os.environ, {"FAB_INITIAL_SUPER_ADMIN_ID_NO": "MOCK018"}):
+            self.problem(self.login("MOCK018"), 403, "EMPLOYEE_DEPARTMENT_CLOSED")
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT actor, action, subject FROM employee_access_audit").fetchall(),
+                             [("MOCK014", "bootstrap", "MOCK014")])
+
     def test_directory_uses_authenticated_string_and_readonly_named_bind(self):
         with patch(
             "app.demo_data.employee_directory.verify_mock_credentials",

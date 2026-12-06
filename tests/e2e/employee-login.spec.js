@@ -536,6 +536,54 @@ test('personal administrator narrows a live session, grants and revokes WET for 
   }
 });
 
+test('company-wide platform administrator nomination and removal work from the people page', async ({page, browser, employeeServer}) => {
+  const {url, password} = employeeServer;
+  await p4Login(page.context(), employeeServer, 'MOCK001');
+  await page.goto(url + '/admin');
+  const lookup = page.getByLabel('员工工号');
+  await lookup.fill('MOCK014');
+  await page.getByRole('button', {name:'查询人员'}).click();
+  await expect(page.locator('#personIdentity')).toContainText('主部门 MFG');
+  await expect(page.locator('#grantSupport')).toBeHidden();
+  await expect(page.locator('#personRole option[value=admin]')).toHaveJSProperty('disabled', true);
+
+  async function assign(role) {
+    await page.getByLabel('平台角色').selectOption(role);
+    const saved = page.waitForResponse(r => r.request().method() === 'PUT' &&
+      r.url() === url + '/api/admin/employees/MOCK014/role');
+    await page.getByRole('button', {name:'保存管理权限'}).click();
+    expect((await saved).status()).toBe(200);
+    await expect(page.locator('#personDetails')).toBeVisible();
+    await expect(page.getByLabel('平台角色')).toHaveValue(role);
+  }
+  const context = await browser.newContext();
+  try {
+    await assign('super_admin');
+    const owner = await context.newPage();
+    await owner.goto(url + '/login');
+    await submit(owner, 'MOCK014', password);
+    await expect(owner.locator('#employeeIdentity')).toHaveText('MOCK014 · 主部门 MFG');
+    await owner.goto(url + '/admin');
+    await expect(owner.locator('#operatorScope')).toContainText('超级管理员');
+    await expect(owner.getByRole('button', {name:'模型目录'})).toBeVisible();
+    await owner.getByLabel('员工工号').fill('MOCK018');
+    await owner.getByRole('button', {name:'查询人员'}).click();
+    await expect(owner.locator('#personIdentity')).toContainText('主部门 IT');
+    await assign('engineer');
+    const denied = await context.request.get(url + '/api/auth/permissions');
+    expect(denied.status()).toBe(403);
+    expect((await denied.json()).error_code).toBe('EMPLOYEE_DEPARTMENT_CLOSED');
+    await owner.goto(url + '/admin');
+    await expect(owner).toHaveURL(url + '/login');
+    await submit(owner, 'MOCK014', password);
+    await expect(owner.getByRole('alert')).toHaveText('该主部门尚未开放值班工作台');
+  } finally {
+    await context.close();
+    await page.request.put(url + '/api/admin/employees/MOCK014/role',
+      {headers:{Origin:url}, data:{role:'engineer'}});
+  }
+});
+
 async function submit(page, employee, password) {
   await page.getByLabel('工号', {exact: true}).fill(employee);
   await page.locator('#employeePassword').fill(password);

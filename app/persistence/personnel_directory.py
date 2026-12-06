@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from contextlib import closing
 
-from ..core.employee_directory import LoginProblem, admitted_department
+from ..core.employee_directory import LoginProblem, personnel_department
 
 
 class PersonnelQuery:
@@ -31,4 +31,4 @@ class PersonnelQuery:
             raise LoginProblem(
                 503, "PERSONNEL_UNAVAILABLE", "人员查询暂不可用，请稍后重试"
             ) from None
-        return admitted_department(rows)
+        return personnel_department(rows)

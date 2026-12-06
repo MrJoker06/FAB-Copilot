@@ -44,3 +44,24 @@ WSL 首轮三人浏览器用例超过 30 秒。工程师和普通管理员的测
 两处修复后的最终浏览器结果为 Windows 15/15、WSL 15/15。WSL 仓库静态检查和两套模块边界检查通过，MOD-003 核对 321 个源码文件、0 项错误。
 
 本次使用模拟人员表和独立本地运行库。完整稳定版本质量门、真实模型、公司账号认证和 Oracle 均未运行。P3 继续处理查询部门与对话持续授权，P4 负责卡片与导入装配，P5 负责现场联调。
+
+## 2026-12-06 · 全公司范围内的实名超级管理员
+
+任命对象由全公司人员表中的唯一工号和有效主部门确定。新租户使用 `FAB_INITIAL_SUPER_ADMIN_ID_NO` 指定首位负责人。通过本人账密验证和人员查询后，首次任命和审计在同一笔事务中写入。已有超级管理员的租户由实名负责人在「人员与权限」任命和交接。沿用现有运行库与账号，管理 Key 在员工模式下没有任命入口。
+
+本机样例中，MFG 的 `MOCK014` 可以被指定为首位，也可以由现任负责人任命。其工作台与权限页显示真实主部门 MFG，管理范围列出七个开放业务部门。默认能力目录展示通用项，按部门查询时可以明确选择开放部门。MFG 的另一员工 `MOCK017` 保持业务准入限制。实名任命也验证了另一个非业务部门 IT 的 `MOCK018`。现任负责人能完成交接，撤任者下一次请求被拒，最后一位超级管理员受保护。
+
+| 定向验收 | Windows 原生 | Linux/WSL |
+| --- | --- | --- |
+| 工号登录、个人管理员、持续授权、能力卡片与目录的 Python 用例 | 34/34 | 34/34 |
+| Chromium，跨部门任免、普通管理员、登录拒绝、Qwen 登记及 P4 管理页面 | 5/5 | 5/5 |
+| 仓库与边界检查 | 通过；326 个受管文件、0 个边界错误 | 通过；326 个受管文件、0 个边界错误 |
+
+首次新增用例运行时，两端 Python 各 33/34、Chromium 各 4/5。原断言混用了两个接口的拒绝契约。工程师目录对范围外查询返回 `403 QUERY_SCOPE_DENIED`，管理端部门预览对未开放部门返回 `422 DEPARTMENT_NOT_OPEN`。浏览器原断言也将原生 `option` 的禁用状态误判为启用。分别核对实际错误码及选项的原生 `disabled` 属性后，按上表复验。仓库元数据使用 WSL Git，原生 Windows 的仓库检查沿用上文方式。企业账密、真实 Oracle 和现场安装留至 P5。
+
+```text
+python -m unittest tests.test_employee_login tests.test_employee_permissions tests.test_duty_capability_cards tests.test_employee_conversation_access tests.test_capability_directory
+node node_modules/@playwright/test/cli.js test tests/e2e/employee-login.spec.js -g "company-wide platform administrator|personal administrator narrows|sign-in errors|local Qwen registration|P4 administrator reviews"
+python scripts/check_repository.py
+git diff --check
+```

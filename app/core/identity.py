@@ -53,6 +53,8 @@ class Principal:
     modules: tuple[str, ...] = ()  # Populated only by a trusted identity provider.
     support_departments: tuple[str, ...] = ()
     management: ManagementScope | None = None
+    # The personnel record can name a department outside the enabled business modules.
+    main_department: str | None = None
 
     @classmethod
     def from_claims(cls, claims: IdentityClaims) -> "Principal":

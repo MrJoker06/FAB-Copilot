@@ -24,7 +24,7 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
         if page == "index":
             account = ""
             if employee:
-                account = f"{escape(employee.user_id)} · 主部门 {escape(employee.modules[0])}"
+                account = f"{escape(employee.user_id)} · 主部门 {escape(employee.main_department)}"
             html = html.replace("__EMPLOYEE_ACCOUNT__", account)
             html = html.replace("__EMPLOYEE_HIDDEN__", "" if employee else "hidden")
             selected = "procedures" if view == "cases" else view

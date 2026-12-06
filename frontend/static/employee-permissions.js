@@ -85,6 +85,7 @@ async function initPeopleAdmin() {
     nav.hidden = ['runtime', 'models'].includes(name) ? !superAdmin : name !== 'people' && !managed.length;
   }
   $('#operatorScope').textContent = self.id_no + ' · ' + managementLabel(self.management);
+  if (superAdmin) $('#lookupId').placeholder = '输入任一在职员工工号';
   const notice = $('#peopleNotice');
   let selected;
   let sequence = 0;
@@ -105,14 +106,17 @@ async function initPeopleAdmin() {
     const profile = await adminApi(path(id));
     if (current !== sequence) return;
     selected = profile;
-    $('#personIdentity').textContent = profile.id_no + ' · 主部门 ' + profile.main_department;
+    const openDepartment = self.open_departments.includes(profile.main_department);
+    $('#personIdentity').textContent = profile.id_no + ' · 主部门 ' + profile.main_department +
+      (openDepartment ? '' : ' · 该部门尚未开放业务，可按工号任命超级管理员');
     showGrantLists($('#personGrants'), profile, grantId => change('/support/' + grantId, 'DELETE'));
     const departments = managed.filter(d => d !== profile.main_department);
     $('#supportDepartment').replaceChildren(...departments.map(d => new Option(d, d)));
     $('#grantSupport').reset();
-    $('#grantSupport').hidden = !departments.length;
+    $('#grantSupport').hidden = !openDepartment || !departments.length;
     $('#manageRole').hidden = !superAdmin;
     if (superAdmin) {
+      $('#personRole option[value=admin]').disabled = !openDepartment;
       $('#personRole').value = profile.management.role;
       selectRole();
       const history = profile.role_history;

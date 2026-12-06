@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from ..core.employee_directory import LoginProblem
+from ..core.employee_directory import LoginProblem, require_department_access
 from ..core.identity import current_principal
 from ..core.identity_contracts import IDENTITY_PATTERN
 from ..persistence.employee_access import ResourceAdministration
@@ -55,7 +55,7 @@ def create_router(current_admin):
     def mine(request: Request):
         user = current_principal()
         return JSONResponse(
-            request.state.employee_access.profile(user.user_id, user.modules[0]),
+            request.state.employee_access.profile(user.user_id, user.main_department),
             headers={"Cache-Control": "no-store"},
         )
 
@@ -81,7 +81,8 @@ def create_router(current_admin):
     ):
         current_principal().management.require_super()
         if body.role != "engineer":
-            request.state.employee_sources.department(id_no)
+            department = request.state.employee_sources.department(id_no)
+            require_department_access(department, body.role)
         return request.state.employee_access.set_role(
             actor, id_no, body.role, body.departments
         )
@@ -95,6 +96,7 @@ def create_router(current_admin):
     ):
         current_principal().management.require({body.department})
         home = request.state.employee_sources.department(id_no)
+        require_department_access(home)
         if home == body.department:
             raise LoginProblem(
                 422, "SUPPORT_IS_HOME", "主部门由人员来源提供，无需支援授权"

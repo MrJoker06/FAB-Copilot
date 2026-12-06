@@ -12,6 +12,7 @@ from ..core.employee_directory import (
     LoginProblem,
     ManagementScope,
     access_departments,
+    require_department_access,
 )
 from .database import db_session
 
@@ -110,30 +111,24 @@ class EmployeeAccess:
             ),
         )
 
-    def bootstrap(self, employee, configured_id):
-        # Called only after password verification and admission by the personnel source.
-        if employee != configured_id:
-            return
+    def admit_login(self, employee, department, configured_id):
+        # Both the employee ID and department have been verified by their sources.
         with db_session(self.path) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            if db.execute(
-                "SELECT 1 FROM employee_admin_roles WHERE tenant=? AND role='super_admin'",
-                (self.tenant,),
-            ).fetchone():
-                return
-            db.execute(
-                "INSERT INTO employee_admin_roles VALUES (?,?,'super_admin','[]')",
-                (self.tenant, employee),
-            )
-            self._audit(
-                db,
-                employee,
-                "bootstrap",
-                employee,
-                None,
-                asdict(self._scope(db, employee)),
-                time.time(),
-            )
+            if configured_id and employee == configured_id:
+                db.execute("BEGIN IMMEDIATE")
+                if not db.execute(
+                    "SELECT 1 FROM employee_admin_roles WHERE tenant=? AND role='super_admin'",
+                    (self.tenant,),
+                ).fetchone():
+                    db.execute(
+                        "INSERT INTO employee_admin_roles VALUES (?,?,'super_admin','[]')",
+                        (self.tenant, employee),
+                    )
+                    self._audit(
+                        db, employee, "bootstrap", employee, None,
+                        asdict(self._scope(db, employee)), time.time(),
+                    )
+            require_department_access(department, self._scope(db, employee).role)
 
     def rights(self, employee):
         with db_session(self.path) as db, db:
@@ -266,6 +261,7 @@ class EmployeeAccess:
             visible = self._scope(db, manager) if manager is not None else None
             if visible is not None:
                 visible.require(())
+                require_department_access(department, visible.role)
             rows = db.execute(
                 f"SELECT {_GRANT_FIELDS} FROM employee_support_grants WHERE tenant=? AND id_no=? "
                 "ORDER BY starts_at DESC, grant_id DESC",

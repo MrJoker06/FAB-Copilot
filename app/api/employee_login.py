@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.concurrency import run_in_threadpool
 
-from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem
+from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem, require_department_access
 from ..core.identity import Principal, current_principal, live_identity, reset_principal, set_principal
 from ..core.identity_contracts import IdentityClaims
 from ..persistence.employee_access import EmployeeAccess
@@ -107,11 +107,22 @@ async def employee_access(app, scope, receive, send, settings, *, sources_factor
     def resolve():
         employee_id, department = sessions.resolve(cookie, request.state.employee_sources.department)
         management, support = access.rights(employee_id)
-        modules = (department,)
+        try:
+            require_department_access(department, management.role)
+        except LoginProblem:
+            sessions.revoke(cookie)
+            raise
         if management.role == "super_admin":
-            modules += tuple(sorted(OPEN_DEPARTMENTS - {department}))
+            modules = tuple(sorted(OPEN_DEPARTMENTS, key=lambda d: (d != department, d)))
+        else:
+            modules = (department,)
         claims = IdentityClaims(sessions.tenant, employee_id, authentication_scheme="verified", modules=modules)
-        return replace(Principal.from_claims(claims), support_departments=support, management=management)
+        return replace(
+            Principal.from_claims(claims),
+            support_departments=support,
+            management=management,
+            main_department=department,
+        )
 
     try:
         principal = await run_in_threadpool(resolve)
@@ -170,7 +181,9 @@ def create_router(frontend: Path | None) -> APIRouter:
             )
             checked_at = sessions.clock()
             department = sources.department(employee_id)
-            request.state.employee_access.bootstrap(employee_id, request.state.initial_super_admin_id)
+            request.state.employee_access.admit_login(
+                employee_id, department, request.state.initial_super_admin_id
+            )
             cookie = sessions.issue(
                 employee_id, department, checked_at, request.cookies.get(COOKIE, "")
             )
@@ -197,7 +210,7 @@ def create_router(frontend: Path | None) -> APIRouter:
         require_mode(request)
         principal = current_principal()
         return JSONResponse(
-            {"id_no": principal.user_id, "main_department": principal.modules[0]},
+            {"id_no": principal.user_id, "main_department": principal.main_department},
             headers={"Cache-Control": "no-store"},
         )
 

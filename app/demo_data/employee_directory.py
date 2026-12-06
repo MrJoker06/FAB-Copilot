@@ -11,7 +11,7 @@ from ..core.employee_directory import EmployeeSources
 from ..persistence.personnel_directory import PersonnelQuery
 
 
-# PE, EE in each row. MFG has no approved access to the workbench.
+# PE and EE fixtures for the enabled business departments.
 EMPLOYEES = (
     ("EPI", "MOCK001", "MOCK002"),
     ("PH", "MOCK003", "MOCK004"),
@@ -21,7 +21,7 @@ EMPLOYEES = (
     ("WET", "MOCK011", "MOCK012"),
     ("CP", "MOCK015", "MOCK016"),
 )
-_CREDENTIAL_IDS = frozenset(f"MOCK{number:03}" for number in range(1, 17)) | {
+_CREDENTIAL_IDS = frozenset(f"MOCK{number:03}" for number in range(1, 19)) | {
     "000042",
     "MOCK-CONFLICT",
     "MOCK-BLANK",
@@ -46,6 +46,8 @@ def mock_personnel_table():
             [
                 ("000042", "PH"),
                 ("MOCK014", "MFG"),
+                ("MOCK017", "MFG"),
+                ("MOCK018", "IT"),
                 ("MOCK-BLANK", None),
                 ("MOCK-CONFLICT", "ET"),
                 ("MOCK-CONFLICT", "WET"),

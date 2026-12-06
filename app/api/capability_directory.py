@@ -117,6 +117,8 @@ def create_router(current_admin):
         if department == "all":
             return available
         if department == "home":
+            if user.main_department is not None:
+                return [user.main_department] if user.main_department in user.modules else []
             return list(user.modules[:1])
         if department not in available:
             raise LoginProblem(403, "QUERY_SCOPE_DENIED", "该部门不在当前业务权限内。")
@@ -128,12 +130,12 @@ def create_router(current_admin):
         profile = None
         if hasattr(request.state, "employee_access"):
             profile = request.state.employee_access.profile(
-                user.user_id, user.modules[0]
+                user.user_id, user.main_department
             )
         return {
             "items": catalog.directory(user, departments=scope(user, department)),
             "departments": list(dict.fromkeys(catalog.capability_departments(user))),
-            "home": next(iter(user.modules), None),
+            "home": next(iter(scope(user, "home")), None),
             "as_of": profile["as_of"] if profile else None,
             "support": [
                 {k: g[k] for k in ("department", "status", "starts_at", "ends_at")}

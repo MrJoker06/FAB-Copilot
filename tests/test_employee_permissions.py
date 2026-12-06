@@ -115,6 +115,50 @@ class EmployeePermissionTests(unittest.TestCase):
         another = EmployeeAccess(self.db, "other").rights("000042")
         self.assertEqual((another[0].role, another[1]), ("engineer", ()))
 
+    def test_companywide_super_admin_nomination_preserves_business_scope_and_revokes_access(self):
+        self.appoint(["WET"])
+        target = PEOPLE + "MOCK014"
+        promote = {"role": "super_admin"}
+        self.checked(self.staff.put(target + "/role", json=promote), 403)
+        self.checked(self.manager.get(target), 403)
+        self.checked(self.manager.put(target + "/role", json=promote), 403)
+        profile = self.checked(self.chief.get(target))
+        self.assertEqual((profile["main_department"], profile["management"]["role"]), ("MFG", "engineer"))
+        self.checked(self.chief.post(target + "/support", json={"department":"ET"}), 403)
+        self.checked(self.chief.put(target + "/role", json={"role":"admin"}), 403)
+        for employee in ("MOCK013", "MOCK-BLANK", "MOCK-CONFLICT"):
+            self.checked(self.chief.put(PEOPLE + employee + "/role", json=promote), 403)
+            self.assertEqual(self.audit(employee), [])
+
+        self.checked(self.chief.put(target + "/role", json=promote))
+        owner = self.sign_in("MOCK014")
+        self.assertEqual(self.checked(owner.get("/api/auth/me"))["main_department"], "MFG")
+        self.assertEqual(owner.get("/admin").status_code, 200)
+        self.assertIn("MOCK014 · 主部门 MFG", owner.get("/").text)
+        self.assertEqual(self.checked(owner.get("/api/auth/permissions"))["management"]["departments"], OPEN)
+        catalog = self.checked(owner.get("/api/capabilities", params={"department": "home"}))
+        self.assertEqual((catalog["home"], catalog["departments"]), (None, OPEN))
+        self.assertTrue(all(item.get("owner") is None for item in catalog["items"]))
+        for route, status, code in (
+            ("/api/capabilities", 403, "QUERY_SCOPE_DENIED"),
+            ("/api/admin/capabilities/preview", 422, "DEPARTMENT_NOT_OPEN"),
+        ):
+            refused = self.checked(owner.get(route, params={"department": "MFG"}), status)
+            self.assertEqual(refused["error_code"], code)
+
+        self.assertEqual(self.checked(owner.get(PEOPLE + "MOCK018"))["main_department"], "IT")
+        self.checked(owner.put(PEOPLE + "MOCK018/role", json=promote))
+        successor = self.sign_in("MOCK018")
+        self.checked(successor.put(PEOPLE + "MOCK001/role", json={"role": "engineer"}))
+        self.checked(successor.put(target + "/role", json={"role": "engineer"}))
+        denial = self.checked(owner.get("/api/auth/me"), 403)
+        self.assertEqual(denial["error_code"], "EMPLOYEE_DEPARTMENT_CLOSED")
+        self.checked(owner.get("/api/admin/employees/MOCK006"), 401)
+        self.assertEqual(self.checked(successor.get("/api/auth/me"))["main_department"], "IT")
+        self.checked(successor.put(PEOPLE + "MOCK018/role", json={"role":"engineer"}), 409)
+        self.assertEqual([(a, after["role"]) for a, _, _, after in self.audit("MOCK014")],
+                         [("MOCK001", "super_admin"), ("MOCK018", "engineer")])
+
     def test_default_snapshot_shrink_empty_and_revoke_on_existing_cookie(self):
         self.assertEqual(self.appoint()["departments"], OPEN)
         with closing(sqlite3.connect(self.db)) as db:

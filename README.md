@@ -82,7 +82,7 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据�
 
 在独立本机实例验证员工登录时，设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时测试密码 `FAB_MOCK_EMPLOYEE_PASSWORD`，启动后访问 `/login`。例如用 `MOCK006` 登录应显示主部门 ET。默认模式为 `off`。双平台启动命令见[P1 登录验证](docs/reports/duty-employee-login-p1.md)。
 
-试用个人管理员时，可在该实例首次登录前设置 `FAB_INITIAL_SUPER_ADMIN_ID_NO=MOCK001`。该工号验证成功后成为首位超级管理员，打开「我的权限 → 进入管理后台 → 人员与权限」即可按工号任免管理员、分配管辖部门和设置业务支援。工程师在「我的权限」查看有效期与撤销记录。[P2 操作及验收](docs/reports/duty-employee-permissions-p2.md)
+部署维护者用 `FAB_INITIAL_SUPER_ADMIN_ID_NO` 指定首位平台负责人的工号。本机可设为 `MOCK014`，其主部门是 MFG。当该实例的租户尚无超级管理员时，此人用本人账密登录并匹配到唯一、有效的人员记录后获任。之后由实名超级管理员在「我的权限 → 进入管理后台 → 人员与权限」查询全公司任一在职工号，选择「超级管理员」并保存。交接时先任命接手人，再撤下原负责人。部门业务准入、普通管理员管辖范围及支援仍使用七个开放部门。工程师在「我的权限」查看有效期与撤销记录。[P2 操作及验收](docs/reports/duty-employee-permissions-p2.md)
 
 本地试用对话授权时，给 `MOCK006` 开通 WET 支援。新对话输入「查昨晚的设备报警」，确认 WET 后可以查看逐条机台记录。在另一条对话明确查询 ET，然后撤销 WET 支援。第一条对话显示只读归档，可从输入区查看权限或新建对话；ET 对话仍可继续。重新授予 WET 后，可在原对话继续追问。[P3 范围与验收](docs/reports/duty-conversation-access-p3.md)
 
