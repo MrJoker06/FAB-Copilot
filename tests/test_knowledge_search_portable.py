@@ -21,6 +21,7 @@ from tests.test_loop_dispatcher_portable import (
 from tests.test_process_diagnostics_portable import INVENTORY
 
 KNOWLEDGE_FILES = (
+    "app/core/manufacturing_directory.py",
     "app/knowledge/search_policy.py",
     "app/tools/knowledge_search/__init__.py",
     "app/tools/knowledge_search/contracts.py",
@@ -54,7 +55,7 @@ class KnowledgeSearchPortableTests(unittest.TestCase):
             + KNOWLEDGE_FILES
             + KNOWLEDGE_SUPPORT
         )
-        self.assertEqual((len(files), len(set(files))), (76, 76))
+        self.assertEqual((len(files), len(set(files))), (77, 77))
         with tempfile.TemporaryDirectory() as raw:
             unit = Path(raw) / "unit"
             for relative in files:
@@ -99,6 +100,10 @@ for op in (lambda:importlib.import_module('app.knowledge.rag'),lambda:os.environ
  else:raise AssertionError('negative guard control failed')
 assert any(event=='import' for event,_ in events);assert any(event=='socket.connect' for event,_ in events);assert any(event=='socket.getaddrinfo' for event,_ in events);assert any(event=='sqlite3.connect' for event,_ in events)
 events.clear()
+from contextlib import ExitStack
+from app.core.manufacturing_directory import ManufacturingDirectory
+catalog_context = ExitStack()
+catalog_context.enter_context(ManufacturingDirectory({"schema_version": 1, "processes": [], "equipment": [], "products": []}).activate())
 from app.bootstrap import knowledge_search_demo as d
 out=[];d.print=lambda *x,**k:out.append(x[0])
 for adapter in ('fake','backend'):
@@ -111,6 +116,7 @@ assert DEFAULT_TOOL_REGISTRY.model_tools==[] and DEFAULT_TOOL_REGISTRY.legacy_ha
 for name,module in list(sys.modules.items()):
  if name=='app' or name.startswith('app.'):
   origin=Path(module.__file__).resolve();assert origin.is_relative_to(unit),origin;assert origin.relative_to(unit).as_posix() in allowed,origin
+catalog_context.close()
 """
             result = subprocess.run(
                 [sys.executable, "-I", "-S", "-c", code, str(unit), str(ROOT), *files],

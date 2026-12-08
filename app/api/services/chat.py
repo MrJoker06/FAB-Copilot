@@ -22,7 +22,7 @@ from ...bootstrap.conversation_access import (
     UNKNOWN, current_turn, employee, message_claims, require_session,
     scoped_principal, start_turn, visible_history,
 )
-from ...core.lot_commonality_view import CREATE_TOOL
+from ...core.lot_commonality_view import CREATE_TOOL, MEMBERS_TOOL, RECORDS_TOOL
 from ...memory_system.ports import HistoryReader
 from ...planning_runtime.duty_planner import resolve_duty_date_reply, resolve_lookup_reply
 from .analysis_attachment import analysis_references, attached_question
@@ -33,6 +33,13 @@ def _checklist_item(runtime, principal, reference):
         return read_check(principal, reference)
     except ChecklistError as exc:
         raise runtime["http_problem"](exc.status, exc.code, str(exc), False) from None
+
+
+def authorized_question(runtime, request, principal):
+    from ...bootstrap.department_chat import check_requested_scope
+
+    check_requested_scope(request, principal, continuous=employee(principal))
+    return attached_question(runtime, request, principal)
 
 
 def seal_result(principal, result, user_message):
@@ -87,13 +94,16 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
                 if request.skill_id:
                     decision["requested_skill_id"] = request.skill_id
                 return decision
+            guard.check()
             question = guard.question or question
         if request.duty_check_ref:
             guard.used({"duty_check": request.duty_check_ref})
         if request.analysis_ref:
             service = runtime["lot_commonality_service"]()
             stored = service.store_factory().load(principal=principal, analysis_ref=request.analysis_ref, now=service.clock())
-            guard.used({"tool": CREATE_TOOL}, *stored.content["_chat_access"], {"analysis": request.analysis_ref})
+            if principal.management is None:
+                guard.tools = frozenset({MEMBERS_TOOL, RECORDS_TOOL})
+            guard.used({"tool": CREATE_TOOL}, *stored.content.get("_chat_access", ()), {"analysis": request.analysis_ref})
         if history:
             if guard.departments:
                 scoped = scoped_principal(principal, guard.departments)
@@ -131,7 +141,7 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
         if claims := history_access_claims(principal, trusted_history):
             result["context_access"] = claims
         return result
-    subject = scoped_principal(principal, guard.departments) if guard else principal
+    subject = guard.subject(principal) if guard else principal
     skill = choose_chat_skill(question, getattr(request, "skill_id", None), subject, trusted_history)
     selection = ChatSkillRequest(subject, skill)
     with selection.activate():
@@ -163,10 +173,6 @@ class ChatService:
         runtime = self._deps()
         principal = runtime["current_principal"]()
         continuous = employee(principal)
-        if continuous:
-            from ...bootstrap.department_chat import check_requested_scope
-
-            check_requested_scope(request, principal)
         selected = getattr(request, "skill_id", None)
         duty_check_ref = getattr(request, "duty_check_ref", None)
         if duty_check_ref:
@@ -310,7 +316,7 @@ class ChatService:
             thinking_effort, thinking_dialect = "off", ""
         else:
             principal, selected_model, thinking_effort, thinking_dialect = validated
-        question = attached_question(runtime, request, principal)
+        question = authorized_question(runtime, request, principal)
         session_id, history, cached, user_message = runtime["_prepare_chat"](request)
         if cached:
             cached["session_id"] = session_id

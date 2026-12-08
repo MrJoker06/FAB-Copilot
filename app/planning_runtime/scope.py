@@ -4,7 +4,7 @@ from typing import Any
 
 from ..core.call_scope import call_scope
 from ..intent_runtime.contracts import IntentRoute
-from app.core.manufacturing_terms import PROCESS_ALIASES
+from app.core.manufacturing_directory import manufacturing_directory
 from .contracts import AnalysisScopeContract, ScopeRole
 
 # Backwards-compatible private alias for internal planner callers.
@@ -19,7 +19,7 @@ def _analysis_scope_contract(route: IntentRoute, resolved: dict[str, Any] | None
     labels: list[str] = list(primary_ids)
     if primary_type == "process":
         for process_step in route.process_steps:
-            labels.extend(PROCESS_ALIASES.get(process_step, ()))
+            labels.extend(manufacturing_directory().process_terms(process_step))
         context_only_tools = ("get_fab_overview", "get_yield_trend")
     elif resolution.scope_type == "equipment":
         context_only_tools = ()

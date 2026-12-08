@@ -3,6 +3,7 @@
   "cohort": "fab-module-source-cohort",
   "version": "1.0.0",
   "application_resources": [
+    "app/demo_data/manufacturing_directory.json",
     "app/skills/et-equipment-diagnostic/SKILL.md",
     "app/skills/et-equipment-diagnostic/manifest.json",
     "app/skills/wet-equipment-diagnostic/SKILL.md",
@@ -16,6 +17,7 @@
   ],
   "profiles": {
     "tool_sources": {
+      "resource_files": ["app/demo_data/manufacturing_directory.json"],
       "source_files": [
         "app/__init__.py",
         "app/agent_runtime/__init__.py",
@@ -112,6 +114,7 @@
         "app/tools/process_diagnostics/binding.py",
         "app/tools/process_diagnostics/contracts.py",
         "app/tools/process_diagnostics/handler.py",
+        "app/core/manufacturing_directory.py",
         "app/core/manufacturing_terms.py",
         "app/tools/production_reports/__init__.py",
         "app/tools/production_reports/binding.py",
@@ -211,6 +214,7 @@
         "app/tools/process_diagnostics/binding.py",
         "app/tools/process_diagnostics/contracts.py",
         "app/tools/process_diagnostics/handler.py",
+        "app/core/manufacturing_directory.py",
         "app/core/manufacturing_terms.py",
         "app/planning_runtime/__init__.py",
         "app/planning_runtime/contracts.py",
@@ -249,6 +253,7 @@
         "app/core/tool_result_units.py"
       ],
       "resource_files": [
+        "app/demo_data/manufacturing_directory.json",
         "app/skills/litho-cpk-diagnostic/manifest.json",
         "app/skills/litho-cpk-diagnostic/SKILL.md",
         "app/skills/litho-cpk-diagnostic/references/cpk_context.md",

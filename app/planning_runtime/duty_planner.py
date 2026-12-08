@@ -6,6 +6,7 @@ import re
 from dataclasses import replace
 from datetime import date
 
+from ..core.manufacturing_directory import manufacturing_directory
 from ..intent_runtime.contracts import IntentRoute
 from ..skills.policies.manufacturing import REQUIREMENTS, lookup_requirements
 from .contracts import ExecutionPlan
@@ -65,7 +66,7 @@ def resolve_lookup_reply(question: str, history: list[dict]) -> str | None:
         or not isinstance(ids, list)
         or len(ids) != 1
         or not isinstance(ids[0], str)
-        or not re.fullmatch(r"[A-Z]+-[0-9]{1,3}[A-Z]?", ids[0])
+        or manufacturing_directory().lookup(ids[0], "equipment") is None
         or steps[0].get("tool") != tool
         or not isinstance(arguments, dict)
     ):

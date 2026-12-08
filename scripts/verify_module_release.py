@@ -177,6 +177,12 @@ def _source_child_code(manifest: Path) -> str:
         _COMMON_GUARDS
         + rf"""
 import asyncio
+from contextlib import ExitStack
+from app.core.manufacturing_directory import ManufacturingDirectory
+from app import core
+catalog_path = Path(core.__file__).resolve().parents[1] / 'demo_data' / 'manufacturing_directory.json'
+catalog_context = ExitStack()
+catalog_context.enter_context(ManufacturingDirectory(json.loads(catalog_path.read_text(encoding='utf-8'))).activate())
 manifest=json.loads(Path({str(manifest)!r}).read_text(encoding='utf-8'))
 allowed=set(manifest['profiles']['tool_sources']['source_files']) | set(manifest['profiles']['skill_release']['source_files'])
 allowed.update(path for path in manifest['ownership'] if path.startswith('app/skills/litho-cpk-diagnostic/'))
@@ -225,6 +231,7 @@ else: raise AssertionError('disabled release accepted for new run')
 try: application.new_run(RuntimeContext(_Principal(),'disabled-new-run',ToolExecutionLimits(20,100,time.monotonic()+5)))
 except AssemblyError: pass
 else: raise AssertionError('disabled release accepted a new application run')
+catalog_context.close()
 assert DEFAULT_TOOL_REGISTRY.model_tools==[] and DEFAULT_TOOL_REGISTRY.legacy_handlers=={{}}
 for name,module in tuple(sys.modules.items()):
  if name=='app' or name.startswith('app.'):

@@ -1,0 +1,244 @@
+{
+  "schema_version": 1,
+  "processes": [
+    {
+      "id": "LITHO",
+      "department": "PH",
+      "aliases": [
+        "光刻",
+        "曝光",
+        "lithography",
+        "photolithography"
+      ]
+    },
+    {
+      "id": "ETCH",
+      "department": "ET",
+      "aliases": [
+        "刻蚀",
+        "蚀刻",
+        "etching"
+      ]
+    },
+    {
+      "id": "CVD",
+      "aliases": [
+        "化学气相沉积",
+        "chemical vapor deposition"
+      ]
+    },
+    {
+      "id": "PVD",
+      "aliases": [
+        "物理气相沉积",
+        "溅射",
+        "physical vapor deposition",
+        "sputtering"
+      ]
+    },
+    {
+      "id": "DIFFUSION",
+      "aliases": [
+        "扩散",
+        "炉管",
+        "氧化炉",
+        "oxidation furnace"
+      ]
+    },
+    {
+      "id": "IMPLANT",
+      "aliases": [
+        "离子注入",
+        "注入机",
+        "ion implantation"
+      ]
+    },
+    {
+      "id": "CMP",
+      "aliases": [
+        "化学机械研磨",
+        "化学机械抛光",
+        "chemical mechanical polishing"
+      ]
+    },
+    {
+      "id": "CLEAN",
+      "department": "WET",
+      "aliases": [
+        "WET",
+        "湿法",
+        "清洗",
+        "cleaning",
+        "wet clean"
+      ]
+    },
+    {
+      "id": "METROLOGY",
+      "aliases": [
+        "量测",
+        "测量",
+        "检测",
+        "inspection"
+      ]
+    },
+    {
+      "id": "EPI",
+      "department": "EPI",
+      "aliases": [
+        "外延",
+        "MOCVD"
+      ]
+    }
+  ],
+  "equipment": [
+    {
+      "id": "LITHO-01",
+      "process": "LITHO"
+    },
+    {
+      "id": "LITHO-02",
+      "process": "LITHO"
+    },
+    {
+      "id": "LITHO-03",
+      "process": "LITHO"
+    },
+    {
+      "id": "ETCH-01",
+      "process": "ETCH"
+    },
+    {
+      "id": "ETCH-02",
+      "process": "ETCH"
+    },
+    {
+      "id": "ETCH-03",
+      "process": "ETCH"
+    },
+    {
+      "id": "ETCH-04",
+      "process": "ETCH"
+    },
+    {
+      "id": "ETCH-07",
+      "process": "ETCH"
+    },
+    {
+      "id": "ET-A1",
+      "process": "ETCH"
+    },
+    {
+      "id": "CVD-01",
+      "process": "CVD"
+    },
+    {
+      "id": "CVD-02",
+      "process": "CVD"
+    },
+    {
+      "id": "CVD-03",
+      "process": "CVD"
+    },
+    {
+      "id": "PVD-01",
+      "process": "PVD"
+    },
+    {
+      "id": "PVD-02",
+      "process": "PVD"
+    },
+    {
+      "id": "PVD-03",
+      "process": "PVD"
+    },
+    {
+      "id": "DIFFUSION-01",
+      "process": "DIFFUSION"
+    },
+    {
+      "id": "DIFFUSION-02",
+      "process": "DIFFUSION"
+    },
+    {
+      "id": "DIFFUSION-03",
+      "process": "DIFFUSION"
+    },
+    {
+      "id": "IMPLANT-01",
+      "process": "IMPLANT"
+    },
+    {
+      "id": "IMPLANT-02",
+      "process": "IMPLANT"
+    },
+    {
+      "id": "IMPLANT-03",
+      "process": "IMPLANT"
+    },
+    {
+      "id": "CMP-01",
+      "process": "CMP"
+    },
+    {
+      "id": "CMP-02",
+      "process": "CMP"
+    },
+    {
+      "id": "CMP-03",
+      "process": "CMP"
+    },
+    {
+      "id": "CMP-12A",
+      "process": "CMP"
+    },
+    {
+      "id": "CLEAN-01",
+      "process": "CLEAN"
+    },
+    {
+      "id": "CLEAN-02",
+      "process": "CLEAN"
+    },
+    {
+      "id": "CLEAN-03",
+      "process": "CLEAN"
+    },
+    {
+      "id": "WET-B1",
+      "process": "CLEAN"
+    },
+    {
+      "id": "WET-B2",
+      "process": "CLEAN"
+    },
+    {
+      "id": "METROLOGY-01",
+      "process": "METROLOGY"
+    },
+    {
+      "id": "METROLOGY-02",
+      "process": "METROLOGY"
+    },
+    {
+      "id": "METROLOGY-03",
+      "process": "METROLOGY"
+    }
+  ],
+  "products": [
+    {
+      "id": "Orion-A1"
+    },
+    {
+      "id": "Orion-A2"
+    },
+    {
+      "id": "Nova-P1"
+    },
+    {
+      "id": "Nova-P2"
+    },
+    {
+      "id": "Atlas-M1"
+    }
+  ]
+}

@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import re
 
-from app.core.manufacturing_terms import MANUFACTURING_STEPS, PROCESS_ALIASES
 from .contracts import ManufacturingScopeResolution
-from .rules import _FAB_SCOPE_PATTERN, _contains
+from .rules import _FAB_SCOPE_PATTERN
 
 _SCOPE_NOUN_PATTERN = re.compile(
     r"(?:生产|制造|产线|生产线|机台|设备|制程|站点|运营|运行|良率|缺陷|能力|状况|情况|表现)",
@@ -15,14 +14,6 @@ _SCOPE_CODE_STOPWORDS = {
     "alarm", "cd", "cpk", "defect", "e10", "fab", "hold", "lot", "oee", "pareto",
     "pm", "semi", "sop", "wafer", "wip", "yield",
 }
-_KNOWN_PRODUCTS = ("Orion-A1", "Orion-A2", "Nova-P1", "Nova-P2", "Atlas-M1")
-def _process_steps(normalized: str, equipment_ids: tuple[str, ...]) -> tuple[str, ...]:
-    found: set[str] = {equipment_id.split("-", 1)[0] for equipment_id in equipment_ids}
-    for process_step, aliases in PROCESS_ALIASES.items():
-        terms = (process_step.lower(), *aliases)
-        if any(_contains(normalized, term.lower()) for term in terms):
-            found.add(process_step)
-    return tuple(step for step in MANUFACTURING_STEPS if step in found)
 
 
 def _scope_code_mentions(
@@ -51,11 +42,11 @@ def _scope_code_mentions(
 
 
 def _manufacturing_scope_resolution(
-    question: str,
     normalized: str,
     intent: str,
     process_steps: tuple[str, ...],
     equipment_ids: tuple[str, ...],
+    names,
 ) -> ManufacturingScopeResolution:
     manufacturing_intents = {
         "capability_excursion", "yield_decline", "equipment_fault", "lot_trace",
@@ -63,12 +54,14 @@ def _manufacturing_scope_resolution(
     }
     if intent not in manufacturing_intents:
         return ManufacturingScopeResolution("not_applicable", (), (), "deterministic", 1.0, False)
+    if names.unresolved:
+        return ManufacturingScopeResolution("unknown", (), names.unresolved, "deterministic", 0.99, True)
     if equipment_ids:
         return ManufacturingScopeResolution("equipment", equipment_ids, (), "deterministic", 1.0, False)
     if process_steps:
         return ManufacturingScopeResolution("process", process_steps, (), "deterministic", 1.0, False)
 
-    products = tuple(product for product in _KNOWN_PRODUCTS if product.lower() in normalized)
+    products = tuple(asset.id for asset in names.products)
     if products:
         return ManufacturingScopeResolution("product", products, (), "deterministic", 1.0, False)
 

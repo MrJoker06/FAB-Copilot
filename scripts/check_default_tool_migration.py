@@ -26,6 +26,7 @@ from app.bootstrap.tool_definitions import (
     BUSINESS_TOOL_DEFINITIONS,
     DEFAULT_CAPABILITY_VERSION,
 )
+from app.core.manufacturing_directory import ManufacturingDirectory
 from app.intent_runtime.routing import route_question
 from app.planning_runtime.named_playbooks import (
     NAMED_QUERY_CAPABILITY_VERSION,
@@ -156,15 +157,17 @@ def check(manifest_path: Path = MANIFEST_PATH) -> None:
         "追踪批次 LOT-001": "diagnostic:lot_trace",
         "查询 CMP 的 SOP": "sop-references",
     }
-    for question, expected_profile in cases.items():
-        route = route_question(question, current_date=date(2026, 10, 31))
-        prepared = asyncio.run(planning.plan_request(question, route, "native-migration-check", None))
-        plan = prepared.execution_plan
-        if "domain_playbook" in prepared.result_metadata or plan.playbook_id is not None:
-            raise AssertionError("default planning still selected a Playbook")
-        if plan.status != "ready" or plan.evidence_profile != expected_profile:
-            raise AssertionError(f"unexpected duty plan for {question!r}")
-        _assert_no_sql([dict(tool=step.tool, parameters=step.parameters) for step in plan.steps])
+    sample = PROJECT_DIR / "app" / "demo_data" / "manufacturing_directory.json"
+    with ManufacturingDirectory(json.loads(sample.read_text(encoding="utf-8"))).activate():
+        for question, expected_profile in cases.items():
+            route = route_question(question, current_date=date(2026, 10, 31))
+            prepared = asyncio.run(planning.plan_request(question, route, "native-migration-check", None))
+            plan = prepared.execution_plan
+            if "domain_playbook" in prepared.result_metadata or plan.playbook_id is not None:
+                raise AssertionError("default planning still selected a Playbook")
+            if plan.status != "ready" or plan.evidence_profile != expected_profile:
+                raise AssertionError(f"unexpected duty plan for {question!r}")
+            _assert_no_sql([dict(tool=step.tool, parameters=step.parameters) for step in plan.steps])
     _assert_sql_restoration_is_rejected(manifest)
 
 

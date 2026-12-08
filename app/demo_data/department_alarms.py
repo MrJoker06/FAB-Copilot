@@ -19,6 +19,10 @@ def last_night():
 class DepartmentAlarms:
     equipment: ClassVar[dict[str, tuple[str, ...]]] = {"ET": ("ET-A1",), "WET": ("WET-B1", "WET-B2")}
 
+    @classmethod
+    def supports(cls, department):
+        return department in cls.equipment
+
     def __init__(self, department, window):
         self.department = department
         self.window = window

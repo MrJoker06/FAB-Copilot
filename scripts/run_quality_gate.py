@@ -50,7 +50,7 @@ PLATFORM_BROWSER_SPECS = (
 def offline_environment() -> dict[str, str]:
     """Keep OS and test tooling settings and block application config discovery."""
     environment = {key: value for key, value in os.environ.items() if key.upper() in OFFLINE_ENVIRONMENT_KEYS}
-    environment.update(FAB_PROJECT_ENV_FILE=os.devnull, FAB_WORKSPACE_ENV_FILE=os.devnull)
+    environment.update(FAB_PROJECT_ENV_FILE=os.devnull, FAB_WORKSPACE_ENV_FILE=os.devnull, FAB_MANUFACTURING_DIRECTORY="demo")
     return environment
 
 

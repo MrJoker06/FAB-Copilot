@@ -457,3 +457,398 @@ class EmployeeConversationTests(unittest.TestCase):
         )
         self.checked(self.staff.get(ref_url), 404)
         self.checked(self.sign_in("MOCK005").get(ref_url), 404)
+
+
+class ManufacturingDirectoryChatTests(unittest.TestCase):
+    sign_in = permission_fixture.EmployeePermissionTests.sign_in
+    checked = permission_fixture.EmployeePermissionTests.checked
+
+    def setUp(self):
+        from app.model_gateway.gateway import HttpModelSession
+        from app.model_gateway.registry import ensure_model_catalog
+        from app.tools.named_queries.data_source import SQLiteNamedQueryAdapter
+
+        permission_fixture.EmployeePermissionTests.setUp(self)
+        self.path = self.root / "catalog.json"
+        self.document = {
+            "schema_version": 1,
+            "processes": [
+                {"id": "CMP", "department": "ET", "aliases": ["研磨段"]},
+                {"id": "CLEAN", "department": "WET", "aliases": ["WET", "湿法"]},
+                {"id": "EPI", "department": "EPI", "aliases": ["外延", "MOCVD"]},
+            ],
+            "equipment": [
+                {"id": "MXR-77", "process": "CMP", "aliases": ["磨机甲"]},
+                {"id": "AQ-96", "process": "CLEAN", "aliases": ["湿洗乙"]},
+            ],
+            "products": [
+                {"id": "GaN-R73", "department": "ET", "aliases": ["蓝晶七号"]}
+            ],
+        }
+        self.write_catalog()
+        equipment = self.root / "equipment.db"
+        with closing(sqlite3.connect(equipment)) as db, db:
+            db.execute(
+                "CREATE TABLE equipment_events(equipment_id TEXT, event_time TEXT,event_type TEXT,duration_minutes INT,severity TEXT,reason TEXT)"
+            )
+            db.executemany(
+                "INSERT INTO equipment_events VALUES (?,?,?,?,?,?)",
+                [
+                    (
+                        "MXR-77",
+                        "2026-08-07T09:00:00",
+                        "Alarm",
+                        5,
+                        "warning",
+                        "磨机甲测试记录",
+                    ),
+                    (
+                        "AQ-96",
+                        "2026-08-07T10:00:00",
+                        "Alarm",
+                        5,
+                        "warning",
+                        "其他部门受限记录",
+                    ),
+                    (
+                        "MXR-77",
+                        "2026-08-08T10:00:00",
+                        "Alarm",
+                        5,
+                        "warning",
+                        "下一日记录",
+                    ),
+                ],
+            )
+        self.enterContext(
+            patch.dict(
+                os.environ,
+                {
+                    "FAB_MANUFACTURING_DIRECTORY": str(self.path),
+                    "FAB_EQUIPMENT_DATABASE_PATH": str(equipment),
+                    "FAB_LOCAL_MODELS_PATH": str(self.root / "models.json"),
+                    "FAB_MODEL_CREDENTIALS_PATH": str(self.root / "credentials.json"),
+                    "FAB_MODEL_BASE_URL": "http://127.0.0.1:9",
+                },
+            )
+        )
+        ensure_model_catalog()
+        self.calls = []
+        original = SQLiteNamedQueryAdapter.fetch
+
+        def observe(adapter, query, principal):
+            self.calls.append(
+                (query.kind, query.equipment_id, str(query.start), str(query.end))
+            )
+            return original(adapter, query, principal)
+
+        self.enterContext(patch.object(SQLiteNamedQueryAdapter, "fetch", observe))
+        self.model = self.enterContext(
+            patch.object(
+                HttpModelSession, "stream", side_effect=AssertionError("model called")
+            )
+        )
+        self.demo = self.enterContext(
+            patch.object(
+                DepartmentAlarms, "fetch", side_effect=AssertionError("demo called")
+            )
+        )
+
+    def write_catalog(self):
+        self.path.write_text(
+            json.dumps(self.document, ensure_ascii=False), encoding="utf-8"
+        )
+
+    def post(self, stream, text, client=None, **fields):
+        return (client or self.staff).post(
+            "/api/chat/stream" if stream else "/api/chat",
+            json={"message": text, **fields},
+        )
+
+    def result(self, response, stream):
+        self.assertEqual(response.status_code, 200, response.text)
+        if not stream:
+            return response.json()
+        events = [json.loads(row) for row in response.text.splitlines() if row]
+        self.assertFalse([e for e in events if e["type"] == "error"], events)
+        return next(e["result"] for e in events if e["type"] == "result")
+
+    def test_new_machine_uses_its_exact_source_scope_in_both_chat_modes(self):
+        for stream in (False, True):
+            result = self.result(
+                self.post(stream, "查询 2026-08-07 磨机甲 的报警次数"), stream
+            )
+            self.assertEqual(result["intent_route"]["equipment_ids"], ["MXR-77"])
+            self.assertEqual(
+                result["execution_plan"]["steps"][0]["parameters"]["equipment_id"],
+                "MXR-77",
+            )
+            self.assertEqual(result["department_query"]["departments"], ["ET"])
+            self.assertEqual(
+                [
+                    (x["tool"], x["tool_status"], x["row_count"])
+                    for x in result["tool_trace"]
+                ],
+                [("get_equipment_event_timeline", "succeeded", 1)],
+            )
+            self.assertIn("1 条报警", result["answer"])
+            self.assertNotIn("其他部门受限记录", json.dumps(result, ensure_ascii=False))
+        self.assertEqual(
+            self.calls, [("equipment_events", "MXR-77", "2026-08-07", "2026-08-07")] * 2
+        )
+        self.model.assert_not_called()
+        self.demo.assert_not_called()
+
+    def test_denial_unknown_conflict_and_missing_catalog_have_zero_calls(self):
+        other_department = self.sign_in("MOCK012")
+        for stream in (False, True):
+            response = self.post(
+                stream, "查询 2026-08-07 磨机甲 的报警次数", client=other_department
+            )
+            self.assertEqual(response.status_code, 403, response.text)
+            self.assertNotIn("MXR-77", response.text)
+            self.assertNotIn("磨机甲测试记录", response.text)
+            for question, fields, code in (
+                ("查询 AQ-96 报警次数", {}, 403),
+                ("查询 磨机甲 报警次数", {"query_departments": ["WET"]}, 403),
+                ("查询 磨机甲 报警次数", {"equipment_id": "AQ-96"}, 409),
+                ("查询 MXR-999 的报警次数", {}, 409),
+                ("查询 磨机甲 和机台 UNKNOWN 的报警次数", {}, 409),
+                ("查询 磨机甲 与 GHOST 的报警次数", {}, 409),
+                ("查询研磨段机台幽灵号的制程能力", {}, 409),
+                ("查询 研磨段 中的报警", {"query_departments": ["WET"]}, 403),
+                ("查询 磨机甲 和 MXR-999 的报警次数", {}, 409),
+            ):
+                with self.subTest(question=question, fields=fields, stream=stream):
+                    response = self.post(stream, question, **fields)
+                    self.assertEqual(response.status_code, code, response.text)
+                    self.assertNotIn("其他部门受限记录", response.text)
+                    self.assertNotIn("AQ-96", response.text)
+            with patch.dict(
+                os.environ,
+                {"FAB_MANUFACTURING_DIRECTORY": str(self.root / "missing.json")},
+            ):
+                response = self.post(stream, "查询 ET 中的 ET-A1 报警次数")
+                self.assertEqual(response.status_code, 409, response.text)
+        self.document["equipment"].append(
+            {"id": "ZZ-15", "process": "CLEAN", "aliases": ["磨机甲"]}
+        )
+        self.write_catalog()
+        for stream in (False, True):
+            response = self.post(stream, "查询 磨机甲 的报警次数")
+            self.assertEqual(response.status_code, 409, response.text)
+            self.assertNotIn("ZZ-15", response.text)
+        self.assertEqual(self.calls, [])
+        self.model.assert_not_called()
+        self.demo.assert_not_called()
+
+    def test_catalog_product_aliases_and_unowned_scopes(self):
+        from app.core.manufacturing_directory import manufacturing_directory
+        from app.intent_runtime.routing import route_question
+
+        directory = manufacturing_directory()
+        for term, step, owner in (
+            ("湿法", "CLEAN", "WET"),
+            ("WET", "CLEAN", "WET"),
+            ("外延", "EPI", "EPI"),
+            ("MOCVD", "EPI", "EPI"),
+            ("研磨段", "CMP", "ET"),
+        ):
+            with self.subTest(term=term):
+                self.assertEqual(
+                    route_question("查" + term + "的制程能力").process_steps, (step,)
+                )
+                self.assertEqual(directory.department(directory.lookup(term)), owner)
+        from app.knowledge.search_query import tokenize_query
+
+        self.assertIn("epi", tokenize_query("MOCVD"))
+        self.assertNotIn("cvd", tokenize_query("MOCVD"))
+        route = route_question("查询 蓝晶七号 的生产情况")
+        self.assertEqual(
+            (route.scope_resolution.scope_type, route.scope_resolution.resolved_ids),
+            ("product", ("GaN-R73",)),
+        )
+        for stream in (False, True):
+            product = self.result(self.post(stream, "查询 蓝晶七号 的生产情况"), stream)
+            self.assertEqual(product["department_query"]["status"], "clarification")
+            self.assertEqual(product["department_query"]["departments"], ["ET"])
+            denied = self.post(
+                stream, "查询 蓝晶七号 的生产情况", client=self.sign_in("MOCK012")
+            )
+            self.assertEqual(denied.status_code, 403)
+            self.assertNotIn("GaN-R73", denied.text)
+        self.document["processes"][0].pop("department")
+        self.write_catalog()
+        self.assertEqual(self.post(False, "查询 磨机甲 报警次数").status_code, 409)
+        missing = self.result(self.post(True, "查询昨晚的设备报警"), True)
+        self.assertEqual(missing["department_query"]["status"], "choose_scope")
+        self.assertEqual(self.calls, [])
+        self.model.assert_not_called()
+
+    def test_missing_or_invalid_production_directory_never_uses_demo(self):
+        from app.core.manufacturing_directory import manufacturing_directory
+        from app.intent_runtime.routing import route_question
+
+        for mode in ("", "off", "relative.json", str(self.root / "absent")):
+            with (
+                self.subTest(mode=mode),
+                patch.dict(
+                    os.environ,
+                    {
+                        "FAB_MANUFACTURING_DIRECTORY": mode,
+                        "FAB_EMPLOYEE_LOGIN_MODE": "off",
+                    },
+                ),
+            ):
+                directory = manufacturing_directory()
+                self.assertFalse(directory.demo)
+                self.assertIsNone(directory.lookup("ET-A1"))
+                self.assertIsNone(directory.department(directory.lookup("CMP")))
+                self.assertTrue(
+                    route_question(
+                        "查询 CMP-02 报警次数"
+                    ).scope_resolution.clarification_needed
+                )
+        self.path.write_text("{", encoding="utf-8")
+        self.assertEqual(self.post(False, "查 ET 中的 ET-A1 报警").status_code, 409)
+        self.assertEqual(self.calls, [])
+        self.demo.assert_not_called()
+        self.model.assert_not_called()
+
+    def test_verified_identity_and_forged_department_headers(self):
+        from fastapi.testclient import TestClient
+
+        from app.core.identity import VERIFIED_IDENTITY_SCOPE_KEY
+        from app.core.identity_contracts import IdentityClaims
+
+        async def verified(scope, receive, send):
+            if scope["type"] == "http":
+                scope[VERIFIED_IDENTITY_SCOPE_KEY] = IdentityClaims(
+                    "p2",
+                    "directory-user",
+                    authentication_scheme="verified",
+                    modules=("ET",),
+                )
+            await permission_fixture.app(scope, receive, send)
+
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "FAB_EMPLOYEE_LOGIN_MODE": "off",
+                    "FAB_REQUIRE_VERIFIED_IDENTITY": "true",
+                },
+            ),
+            TestClient(verified) as client,
+        ):
+            for stream in (False, True):
+                result = self.result(
+                    self.post(stream, "查询 2026-08-07 磨机甲 报警次数", client=client),
+                    stream,
+                )
+                self.assertEqual(result["department_query"]["departments"], ["ET"])
+                self.assertIn("1 条报警", result["answer"])
+                session_id = result["session_id"]
+        self.assertEqual(len(self.calls), 2)
+        self.calls.clear()
+        with (
+            patch.dict(os.environ, {"FAB_EMPLOYEE_LOGIN_MODE": "off"}),
+            TestClient(
+                permission_fixture.app,
+                headers={"X-Modules": "ET", "X-Roles": "administrator", "X-User-ID": "directory-user", "X-Tenant-ID": "p2"},
+            ) as client,
+        ):
+            saved = self.checked(client.get("/api/sessions/" + session_id))
+            self.assertTrue(saved["access"]["read_only"])
+            self.assertNotIn("MXR-77", json.dumps(saved, ensure_ascii=False))
+            self.assertNotIn("磨机甲", json.dumps(saved, ensure_ascii=False))
+            for stream in (False, True):
+                response = self.post(stream, "查询 磨机甲 报警次数", client=client)
+                self.assertEqual(response.status_code, 403)
+                self.assertNotIn("MXR-77", response.text)
+        self.assertEqual(self.calls, [])
+        self.model.assert_not_called()
+
+    def test_directory_ownership_conflicts_and_shared_names(self):
+        # A department spelling can also be an explicitly configured process alias.
+        self.document["processes"][2]["department"] = "ET"
+        self.document["equipment"][1]["process"] = "WET"
+        self.write_catalog()
+        from app.core.manufacturing_directory import manufacturing_directory
+
+        directory = manufacturing_directory()
+        self.assertEqual(directory.lookup("湿洗乙").process, "CLEAN")
+        self.assertEqual(directory.recognize("EPI部门").processes, ())
+        for stream in (False, True):
+            self.assertEqual(self.post(stream, "查询 EPI 昨晚的报警").status_code, 409)
+            self.assertEqual(
+                self.post(stream, "查询 EPI部门 昨晚的报警").status_code, 403
+            )
+        self.document["equipment"][0]["department"] = "WET"
+        self.write_catalog()
+        for stream in (False, True):
+            result = self.post(stream, "查询 2026-08-07 磨机甲 的报警次数")
+            self.assertEqual(result.status_code, 409)
+            self.assertNotIn("MXR-77", result.text)
+        self.assertEqual(self.calls, [])
+        self.model.assert_not_called()
+
+    def test_process_vocabulary_without_registered_alias_cannot_authorize(self):
+        from app.intent_runtime.routing import route_question
+
+        self.document["processes"][1]["aliases"] = ["WET"]
+        self.write_catalog()
+        self.assertEqual(route_question("查询湿法制程能力").process_steps, ("CLEAN",))
+        wet_user = self.sign_in("MOCK012")
+        for stream in (False, True):
+            response = self.post(stream, "查询湿法制程能力", client=wet_user)
+            self.assertEqual(response.status_code, 409, response.text)
+        self.assertEqual(self.calls, [])
+        self.demo.assert_not_called()
+        self.model.assert_not_called()
+
+    def test_revoking_support_after_resolution_stops_before_source_and_model(self):
+        from app.tools.process_diagnostics.data_source import (
+            SQLiteProcessDiagnosticsAdapter,
+        )
+
+        endpoint = "/api/admin/employees/MOCK006/support"
+        resolve = department_chat.resolve_turn
+        with patch.object(
+            SQLiteProcessDiagnosticsAdapter,
+            "fetch",
+            side_effect=AssertionError("revoked source called"),
+        ) as source:
+            for stream in (False, True):
+                grant_id = self.checked(
+                    self.chief.post(endpoint, json={"department": "WET"})
+                )["grant_id"]
+
+                async def revoke_before_execution(
+                    guard, *args, current_grant_id=grant_id
+                ):
+                    result = await resolve(guard, *args)
+                    self.assertEqual(guard.departments, ("WET",))
+                    self.checked(self.chief.delete(f"{endpoint}/{current_grant_id}"))
+                    return result
+
+                with patch.object(
+                    department_chat, "resolve_turn", revoke_before_execution
+                ):
+                    response = self.post(stream, "查询 2026-08-07 湿法的制程能力")
+                if stream:
+                    events = [
+                        json.loads(row) for row in response.text.splitlines() if row
+                    ]
+                    self.assertEqual(
+                        events[-1]["error"]["error_code"], "QUERY_SCOPE_DENIED"
+                    )
+                    self.assertNotIn("result", [event["type"] for event in events])
+                else:
+                    self.assertEqual(response.status_code, 403, response.text)
+                    self.assertEqual(
+                        response.json()["error_code"], "QUERY_SCOPE_DENIED"
+                    )
+            source.assert_not_called()
+        self.assertEqual(self.calls, [])
+        self.model.assert_not_called()

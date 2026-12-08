@@ -116,6 +116,7 @@ SOURCE_FILES = (
     "app/tools/process_diagnostics/binding.py",
     "app/tools/process_diagnostics/contracts.py",
     "app/tools/process_diagnostics/handler.py",
+    "app/core/manufacturing_directory.py",
     "app/core/manufacturing_terms.py",
     "app/tools/production_reports/__init__.py",
     "app/tools/production_reports/binding.py",
@@ -183,6 +184,10 @@ for operation in (lambda:importlib.import_module('app.persistence'), lambda:os.e
  else: raise AssertionError('negative control')
 assert {x[0] for x in events}>={'import','env','socket.connect','socket.getaddrinfo','socket.gethostbyname','sqlite3.connect','subprocess.Popen','os.system'},events
 events.clear()
+from contextlib import ExitStack
+from app.core.manufacturing_directory import ManufacturingDirectory
+catalog_context = ExitStack()
+catalog_context.enter_context(ManufacturingDirectory({"schema_version": 1, "processes": [], "equipment": [], "products": []}).activate())
 from app.bootstrap.tool_sources_demo import AS_OF, build_fake_sources, run_tool_sources
 from app.agent_runtime.tools.tool_registry import DEFAULT_TOOL_REGISTRY
 names=('get_equipment_health','get_process_capability','get_sensor_summary','get_fab_overview','get_yield_trend','get_process_pass_rate','get_equipment_productivity','get_defect_pareto','get_recent_excursions','get_enterprise_data_manifest','get_enterprise_fab_summary','query_enterprise_data','search_knowledge','get_product_yield_breakdown','get_equipment_event_timeline','get_equipment_excursion_history','get_lot_identity','get_lot_process_history','get_lot_excursion_history','get_lot_defect_history','get_lot_wafer_map_patterns')
@@ -207,6 +212,7 @@ for name,module in list(sys.modules.items()):
  if name=='app' or name.startswith('app.'):
   origin=Path(module.__file__).resolve(); assert origin.is_relative_to(unit),origin; assert origin.relative_to(unit).as_posix() in allowed,origin
 print(json.dumps({'cases':cases,'file_count':len(allowed),'guard_events':len(events),'sqlite_calls':0,'network_calls':0}))
+catalog_context.close()
 """
             child_env = (
                 {}

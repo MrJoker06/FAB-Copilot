@@ -2,11 +2,15 @@ from __future__ import annotations
 
 from datetime import date
 
+from app.core.manufacturing_directory import manufacturing_directory
+
 
 def _metadata_rerank(candidates: list[dict], filters: dict, limit: int, source_types: list[str] | None) -> list[dict]:
     allowed_sources = set(source_types or ("personal", "knowledge", "case"))
     ranked: list[dict] = []
     source_ranks = {"personal": 0, "knowledge": 0, "case": 0}
+    equipment_id = filters.get("equipment_id")
+    equipment = manufacturing_directory().lookup(equipment_id, "equipment") if equipment_id else None
     for candidate in candidates:
         source_type = candidate["source_type"]
         if source_type not in allowed_sources:
@@ -16,7 +20,6 @@ def _metadata_rerank(candidates: list[dict], filters: dict, limit: int, source_t
         score = 100.0 / (60 + lexical_rank)
         reasons = [f"{source_type} lexical rank {lexical_rank}"]
         process_step = filters.get("process_step")
-        equipment_id = filters.get("equipment_id")
         defect_type = filters.get("defect_type")
 
         if source_type == "knowledge":
@@ -46,7 +49,7 @@ def _metadata_rerank(candidates: list[dict], filters: dict, limit: int, source_t
             if equipment_id and candidate.get("equipment_id") == equipment_id:
                 score += 2.2
                 reasons.append("exact equipment")
-            elif equipment_id and family == equipment_id.split("-", 1)[0]:
+            elif equipment and family == equipment.process:
                 score += 0.8
                 reasons.append("equipment family")
             if defect_type and candidate.get("defect_type", "").lower() == defect_type.lower():

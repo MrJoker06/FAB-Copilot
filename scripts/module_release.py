@@ -91,8 +91,8 @@ def ownership() -> tuple[dict[str, str], list[str]]:
     spec = load_spec()
     for member in spec.get("application_resources", []):
         relative = _safe(member)
-        if relative.parts[:2] != ("app", "skills") or member in result or not (ROOT / relative).is_file():
-            raise ValueError(f"invalid application skill resource: {member}")
+        if (relative.parts[:2] != ("app", "skills") and member != "app/demo_data/manufacturing_directory.json") or member in result or not (ROOT / relative).is_file():
+            raise ValueError(f"invalid application resource: {member}")
         result[member] = "application_bundle"
     for relative in spec.get("skill_assets", []):
         if not isinstance(relative, str):
@@ -133,12 +133,13 @@ def profile_sources(spec: dict[str, Any] | None = None) -> dict[str, list[str]]:
                 raise ValueError(f"unknown profile member for {name}: {item!r}")
     if sources["tool_sources"] != _json(TOOL_SOURCES)["portable_source_files"]:
         raise ValueError("tool_sources must exactly match MOD-009")
-    resources = spec["profiles"]["skill_release"].get("resource_files", [])
-    if not isinstance(resources, list) or len(resources) != len(set(resources)):
-        raise ValueError("skill_release resources are invalid")
-    for item in resources:
-        if not isinstance(item, str) or item not in owners:
-            raise ValueError(f"unknown skill resource: {item!r}")
+    for name in sources:
+        resources = spec["profiles"][name].get("resource_files", [])
+        if not isinstance(resources, list) or len(resources) != len(set(resources)):
+            raise ValueError(f"{name} resources are invalid")
+        for item in resources:
+            if not isinstance(item, str) or item not in owners:
+                raise ValueError(f"unknown {name} resource: {item!r}")
     return sources
 
 
@@ -189,7 +190,8 @@ def build(output: Path, *, build_id: str | None = None) -> dict[str, Any]:
         archives.append({"artifact": group, "filename": filename, "members": members})
     commit = _git_commit()
     selected = set().union(*map(set, sources.values()))
-    selected.update(spec["profiles"]["skill_release"].get("resource_files", []))
+    for name in sources:
+        selected.update(spec["profiles"][name].get("resource_files", []))
     release = {
         "schema_version": 1,
         "cohort": cohort,

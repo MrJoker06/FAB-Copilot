@@ -10,7 +10,7 @@ import app.tools.production_reports.reports as _report_app_tools_production_repo
 import app.api.report_service as _report_app_api_report_service
 import app.bootstrap.enterprise_data_assembly as enterprise_data
 import app.planning_runtime.playbooks as playbooks
-import app.core.manufacturing_terms as processes
+import app.core.manufacturing_directory as processes
 import app.demo_data.seed as seed
 from app.agent_runtime.tools import registry
 from scripts.check_module_boundaries import boundary_errors, load_manifest
@@ -22,7 +22,7 @@ class ManufacturingModuleBoundaryTests(unittest.TestCase):
         for name in ("processes", "domain_playbooks", "reports", "enterprise_data", "seed"):
             self.assertFalse((root / f"{name}.py").exists())
         owners = (
-            (processes.matched_process_step, "app.core.manufacturing_terms"),
+            (processes.process_query_terms, "app.core.manufacturing_directory"),
             (playbooks.DomainPlaybook, "app.planning_runtime.playbook_contracts"),
             (playbooks.select_playbook, "app.planning_runtime.playbooks"),
             (_report_app_api_report_service.report_bundle, "app.api.report_service"),

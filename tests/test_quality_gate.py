@@ -90,6 +90,7 @@ class QualityGateTests(unittest.TestCase):
             "FAB_AGENT_STATE_POSTGRESQL_DSN": "host-database",
             "FAB_POSTGRES_PILOT_TEST_DSN": "host-pilot",
             "FAB_FRONTEND_DIR": "external-ui", "FAB_DATABASE_DIR": "host-data",
+            "FAB_MANUFACTURING_DIRECTORY": "host-catalog",
             "FAB_PROJECT_ENV_FILE": "project.env", "FAB_WORKSPACE_ENV_FILE": "workspace.env",
             "HTTP_PROXY": "host-proxy",
         }
@@ -104,6 +105,7 @@ class QualityGateTests(unittest.TestCase):
         self.assertEqual(regression[1], {
             "PATH": os.defpath, "CI": "true", "PLAYWRIGHT_PORT": "28000",
             "FAB_PROJECT_ENV_FILE": os.devnull, "FAB_WORKSPACE_ENV_FILE": os.devnull,
+            "FAB_MANUFACTURING_DIRECTORY": "demo",
         })
 
     def test_postgres_requires_explicit_disposable_dsn_and_only_passes_it_to_tests(self):

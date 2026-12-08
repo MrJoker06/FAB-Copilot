@@ -100,6 +100,7 @@ SOURCE_FILES = (
     "app/tools/process_diagnostics/binding.py",
     "app/tools/process_diagnostics/contracts.py",
     "app/tools/process_diagnostics/handler.py",
+    "app/core/manufacturing_directory.py",
     "app/core/manufacturing_terms.py",
     "app/planning_runtime/__init__.py",
     "app/planning_runtime/contracts.py",
@@ -222,6 +223,10 @@ try: asyncio.run(async_network_negative_control())
 except AssertionError: pass
 else: raise AssertionError('async socket control')
 events.clear()
+from contextlib import ExitStack
+from app.core.manufacturing_directory import ManufacturingDirectory
+catalog_context = ExitStack()
+catalog_context.enter_context(ManufacturingDirectory({"schema_version": 1, "processes": [], "equipment": [], "products": []}).activate())
 from app.bootstrap.litho_cpk_demo import run_litho_cpk_demo_sync
 for mode, calls in (('ready', 0), ('loop', 2)):
  result = run_litho_cpk_demo_sync(mode, package_root=str(asset_root))
@@ -263,6 +268,7 @@ for name, module in list(sys.modules.items()):
   assert origin.relative_to(unit).as_posix() in allowed, origin
 assert not events
 assert not any(name == item or name.startswith(item + '.') for name in sys.modules for item in blocked)
+catalog_context.close()
 """
             # Windows requires its system roots while importing the Proactor
             # event-loop implementation.  The child replaces this minimal

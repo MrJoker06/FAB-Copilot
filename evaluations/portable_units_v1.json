@@ -25,6 +25,8 @@
         "app/__init__.py",
         "app/core/__init__.py",
         "app/core/call_scope.py",
+        "app/core/manufacturing_directory.py",
+        "app/demo_data/manufacturing_directory.json",
         "app/core/manufacturing_terms.py",
         "app/planning_runtime/playbooks.py",
         "app/intent_runtime/__init__.py",
@@ -92,6 +94,8 @@
       "description": "Offline deterministic retrieval ranking and grounding/fallback policy; SQLite retrieval, personal store, and ACL enforcement remain outside this unit.",
       "files": [
         "app/__init__.py",
+        "app/core/__init__.py",
+        "app/core/manufacturing_directory.py",
         "app/core/manufacturing_terms.py",
         "app/knowledge/__init__.py",
         "app/knowledge/decision.py",
@@ -104,6 +108,8 @@
       "description": "Offline factory knowledge/case search and catalog-response protocols plus query token helpers; SQLite, personal storage, and production ACL adapters remain outside this unit.",
       "files": [
         "app/__init__.py",
+        "app/core/__init__.py",
+        "app/core/manufacturing_directory.py",
         "app/core/manufacturing_terms.py",
         "app/knowledge/__init__.py",
         "app/knowledge/search_contracts.py",

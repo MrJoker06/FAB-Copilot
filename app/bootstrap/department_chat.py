@@ -9,13 +9,13 @@ from uuid import uuid4
 
 from ..agent_runtime.tools.contracts import ToolExecutionContext, ToolExecutionLimits
 from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem
-from ..core.settings import get_settings
-from ..demo_data.department_alarms import DepartmentAlarms, last_night
+from ..core.manufacturing_directory import directory_mode, manufacturing_directory
 from ..demo_data.shift_checklist import SHIFT_TZ
 from ..intent_runtime.routing import route_question
+from ..intent_runtime.rules import _active_request_text
 from ..tools.named_queries.binding import create_named_query_binding
 from . import capability_catalog as catalog
-from .conversation_access import PROCESS_DEPARTMENTS, scoped_principal
+from .conversation_access import scoped_principal
 from .duty_chat_skill import _installed, require_skill
 
 ALARM_TOOL = "get_equipment_event_timeline"
@@ -24,9 +24,6 @@ _DEPT = re.compile(
     + "|".join(sorted(OPEN_DEPARTMENTS | {"MFG"}))
     + r")(?![A-Z0-9_-])",
     re.IGNORECASE,
-)
-_MACHINE = re.compile(
-    r"(?<![A-Z0-9_-])([A-Z]{2,8}-[A-Z0-9]+(?:-[A-Z0-9]+)*)(?![A-Z0-9_-])", re.IGNORECASE
 )
 _FOLLOW = re.compile(r"哪台|重复最多|同批|这些|这批|明细|继续|上一条|刚才")
 _ALARM = re.compile(r"报警|告警|设备异常排查")
@@ -57,6 +54,10 @@ class DepartmentAlarmWorkflow:
         return create_duty_plan(question, route)
 
     def query(self, guard, principal, department, window, machine, run_id):
+        from ..demo_data.department_alarms import DepartmentAlarms
+
+        if not manufacturing_directory().demo:
+            raise _scope_problem()
         # The provider is bound to one authorized department; no all-department fetch exists.
         guard.check()
         subject = scoped_principal(principal, (department,))
@@ -107,6 +108,8 @@ def _window(question, previous):
     ):
         return tuple(datetime.fromisoformat(t) for t in previous["window"])
     if "昨晚" in question or "昨夜" in question:
+        from ..demo_data.department_alarms import last_night
+
         return last_night()
     route = route_question(question)
     start = datetime.combine(
@@ -120,29 +123,147 @@ def _window(question, previous):
     return start, end
 
 
-def check_requested_scope(request, principal):
-    departments = list(
-        dict.fromkeys(
-            request.query_departments
-            or [v.upper() for v in _DEPT.findall(request.message)]
-        )
+def _scope_problem():
+    return LoginProblem(
+        409,
+        "QUERY_SCOPE_UNAVAILABLE",
+        "请确认查询对象及部门，当前目录无法核实这个范围。",
     )
-    machines = {v.upper() for v in _MACHINE.findall(request.message)}
-    if request.equipment_id:
-        machines.add(request.equipment_id.upper())
-    available = catalog.capability_departments(principal)
-    if any(d not in available for d in departments):
-        raise LoginProblem(403, "QUERY_SCOPE_DENIED", "请求的部门超出当前业务权限。")
+
+
+def _denied():
+    return LoginProblem(403, "QUERY_SCOPE_DENIED", "当前身份无权查询所选范围。")
+
+
+def _mentioned_departments(question, directory):
+    found = []
+    for match in _DEPT.finditer(question):
+        code = match[0].upper()
+        entry = directory.lookup(code)
+        suffix = question[match.end() :].lstrip()
+        if (
+            entry
+            and not suffix.startswith("部门")
+            and directory.department(entry) != code
+        ):
+            if suffix.startswith(("制程", "工序", "工艺")):
+                continue
+            raise _scope_problem()
+        if code not in found:
+            found.append(code)
+    return found
+
+
+def _request_assets(request, question, principal, directory):
+    with directory.activate():
+        route = route_question(question)
+    names = directory.recognize(_active_request_text(question.lower()))
+    selected = (
+        directory.lookup(request.equipment_id, "equipment")
+        if request.equipment_id
+        else None
+    )
+    if request.equipment_id and (
+        selected is None or names.equipment and selected not in names.equipment
+    ):
+        raise _scope_problem()
+    equipment = names.equipment or ((selected,) if selected else ())
+    mentioned = set(_mentioned_departments(question, directory))
+    explicit = set(request.query_departments or ())
+    permitted = set(catalog.capability_departments(principal))
+    if not (mentioned | explicit) <= permitted:
+        raise _denied()
+    unresolved = set(names.unresolved) | set(route.scope_resolution.unresolved_mentions)
     if (
-        _ALARM.search(request.message)
-        and departments
-        and machines
+        equipment
+        or names.products
+        or explicit
+        or (
+            route.request_type not in {"explanation", "conversation"}
+            and (
+                route.scope_resolution.clarification_needed
+                or names.processes
+                or mentioned
+                or re.search(r"设备|机台|产品|型号|制程|工艺|报警|生产|产线", question)
+            )
+        )
+    ) and unresolved - mentioned:
+        raise _scope_problem()
+    if (
+        not directory.demo
+        and names.processes
+        and route.request_type not in {"explanation", "conversation"}
         and (
-            len(departments) != 1
-            or not machines <= set(DepartmentAlarms.equipment.get(departments[0], ()))
+            (not equipment and re.search(r"机台|设备", question))
+            or (not names.products and re.search(r"产品|型号", question))
         )
     ):
-        raise LoginProblem(403, "QUERY_SCOPE_DENIED", "机台不属于所选部门。")
+        # A process name alone cannot narrow a source to an unnamed machine or product.
+        raise _scope_problem()
+    entities = [*equipment, *names.products]
+    owners = {directory.department(asset) for asset in entities}
+    if None in owners:
+        raise _scope_problem()
+    if (
+        entities
+        and principal.tenant_id != catalog.get_settings().enterprise_default_tenant_id
+    ) or not owners <= permitted:
+        raise _denied()
+    if owners and any(scope and not owners <= scope for scope in (mentioned, explicit)):
+        raise _denied()
+    if len(equipment) > 1 or len(names.products) > 1 or equipment and names.products:
+        raise _scope_problem()
+    if equipment and any(step != equipment[0].process for step in names.processes):
+        raise _scope_problem()
+    if (
+        names.products
+        and names.processes
+        and any(step != names.products[0].process for step in names.processes)
+    ):
+        raise _scope_problem()
+    if names.processes and route.request_type not in {"explanation", "conversation"}:
+        registered_steps = set(names.registered_processes) | {
+            asset.process for asset in equipment
+        }
+        if set(names.processes) - registered_steps:
+            raise _scope_problem()
+        for step in names.processes:
+            owner = directory.department(directory.lookup(step, "process"))
+            # An individual machine may have an explicit owner in a shared process.
+            if owner is None and not equipment:
+                raise _scope_problem()
+            if owner and (
+                owner not in permitted
+                or principal.tenant_id
+                != catalog.get_settings().enterprise_default_tenant_id
+            ):
+                raise _denied()
+    return route, equipment, names.products, owners
+
+
+def check_requested_scope(request, principal, *, continuous):
+    if not continuous and directory_mode() == "demo":
+        return
+    route, equipment, products, owners = _request_assets(
+        request, request.message, principal, manufacturing_directory()
+    )
+    if not continuous and (
+        equipment
+        or products
+        or request.query_departments
+        or route.intent
+        in {
+            "capability_excursion",
+            "yield_decline",
+            "equipment_fault",
+            "defect_analysis",
+            "fab_diagnostic",
+            "fab_overview",
+            "enterprise_data",
+        }
+    ):
+        # A demo header can identify a session, but it never supplies trusted department membership.
+        raise _denied() if owners else _scope_problem()
 
 
 def _alarm_skills(principal, rules, requested, version, question):
@@ -176,7 +297,8 @@ async def resolve_turn(guard, request, principal, history, progress):
         ),
         {},
     )
-    mentioned = list(dict.fromkeys(v.upper() for v in _DEPT.findall(question)))
+    directory = manufacturing_directory()
+    mentioned = _mentioned_departments(question, directory)
     explicit = list(dict.fromkeys(request.query_departments))
     available = list(dict.fromkeys(catalog.capability_departments(principal)))
     scope_reply = bool(
@@ -204,7 +326,10 @@ async def resolve_turn(guard, request, principal, history, progress):
                 previous.get("selected_version"),
             )
         guard.question = previous.get("question", question)
-    route = route_question(guard.question or question)
+    route, equipment, products, owners = _request_assets(request, guard.question or question, principal, directory)
+    if request.equipment_id and equipment and not route.equipment_ids:
+        guard.question = (guard.question or question) + " " + equipment[0].id
+        route = route_question(guard.question)
     package = require_skill(principal, selected) if selected else None
     choice = (
         {"selected_skill": selected, "selected_version": version} if selected else {}
@@ -238,6 +363,16 @@ async def resolve_turn(guard, request, principal, history, progress):
             )
         )
     )
+    if (
+        principal.management is None and not (equipment or products or route.process_steps or explicit or mentioned or alarm)
+        and route.intent in {"lot_commonality", "lot_trace", "general_knowledge", "conversation", "sop_lookup", "unknown", "ambiguous"}
+    ):
+        # Independent Lot handlers already restrict rows/references to the current tenant and owner.
+        from ..core.lot_commonality_view import MODEL_VIEWS
+        from ..tools.named_queries.contracts import LOT_QUERY_TOOLS
+
+        guard.tools = frozenset({"search_knowledge", *MODEL_VIEWS, *LOT_QUERY_TOOLS})
+        return None
     if not business:
         guard.tools = frozenset({"search_knowledge"})
         if len(mentioned) == 1 and mentioned[0] in available:
@@ -254,30 +389,34 @@ async def resolve_turn(guard, request, principal, history, progress):
             question=question,
             **choice,
         )
-    machines = set(_MACHINE.findall(question))
-    if request.equipment_id:
-        machines.add(request.equipment_id)
-    machines = {v.upper() for v in machines}
-    owners = {
-        d for d, ids in DepartmentAlarms.equipment.items() if machines.intersection(ids)
-    }
+    machines = {asset.id for asset in equipment}
     resolved = explicit or mentioned
+    step_owners = {
+        directory.department(directory.lookup(step, "process"))
+        for step in route.process_steps
+    }
+    if step_owners - {None} - set(available):
+        raise _denied()
+    if None in step_owners and not owners:
+        raise _scope_problem()
+    defined_step_owners = step_owners - {None}
+    if any(
+        scope and not defined_step_owners <= set(scope)
+        for scope in (explicit, mentioned)
+    ):
+        raise _scope_problem()
     if not resolved:
-        if follow and previous.get("departments"):
+        if owners:
+            resolved = sorted(owners)
+        elif step_owners:
+            resolved = sorted(step_owners)
+        elif follow and previous.get("departments"):
             resolved = previous["departments"]
-        elif len(owners) == 1:
-            resolved = list(owners)
-        elif route.process_steps and all(
-            s in PROCESS_DEPARTMENTS for s in route.process_steps
-        ):
-            resolved = list(
-                dict.fromkeys(PROCESS_DEPARTMENTS[s] for s in route.process_steps)
-            )
-        elif len(available) == 1:
-            resolved = available
     if not resolved:
         return _decision(
-            "查" + "还是".join(available) + "？",
+            ("请指定本次查询的部门（" + "、".join(available) + "）。")
+            if available
+            else "当前身份没有可查询的部门。",
             choices=available,
             status="choose_scope",
             topic="alarms" if alarm else "query",
@@ -293,47 +432,36 @@ async def resolve_turn(guard, request, principal, history, progress):
             question=question,
             **choice,
         )
-    if (
-        any(d not in available for d in resolved)
-        or alarm
-        and machines
-        and (
-            len(machines) != 1
-            or len(resolved) != 1
-            or not machines <= set(DepartmentAlarms.equipment.get(resolved[0], ()))
-        )
-    ):
-        raise LoginProblem(
-            403, "QUERY_SCOPE_DENIED", "所选部门或机台不属于本轮获准范围。"
-        )
+    if set(resolved) - set(available) or not owners <= set(resolved):
+        raise _denied()
     guard.departments = tuple(resolved)
+    guard.equipment_ids = tuple(asset.id for asset in equipment)
+    guard.process_steps = route.process_steps
+    if products:
+        # Existing yield plans include fab-wide steps. They cannot prove a product-only employee scope.
+        return _decision(
+            "已识别产品。请指定可按该产品限定的查询，当前流程未读取业务数据。",
+            resolved,
+            status="clarification",
+            topic="query",
+        )
+    if package and version != package.manifest.version:
+        raise LoginProblem(409, "SKILL_VERSION_MISMATCH", "请重新选择当前发布版本的技能。")
+    if alarm and not directory.demo:
+        if not machines or len(resolved) != 1 or package:
+            raise _scope_problem()
+        guard.tools = frozenset({ALARM_TOOL})
+        guard.pending = [{"tool": ALARM_TOOL, "department": resolved[0]}]
+        guard.check()
+        return None
     if not alarm:
-        if len(resolved) > 1:
-            raise LoginProblem(
-                409, "QUERY_SCOPE_UNAVAILABLE", "该来源尚不能按部门分别查询比较。"
-            )
-        if package and version != package.manifest.version:
-            raise LoginProblem(
-                409, "SKILL_VERSION_MISMATCH", "请重新选择当前发布版本的技能。"
-            )
-        if (
-            request.equipment_id
-            or not route.process_steps
-            or any(
-                PROCESS_DEPARTMENTS.get(step) not in resolved
-                for step in route.process_steps
-            )
-        ):
-            raise LoginProblem(
-                409,
-                "QUERY_SCOPE_UNAVAILABLE",
-                "该业务来源无法核实所选部门和对象，未执行查询。",
-            )
+        if len(resolved) != 1 or not route.process_steps or not step_owners <= set(resolved):
+            raise _scope_problem()
         guard.tools = _PROCESS_TOOLS | {"search_knowledge"}
         return None
-    if get_settings().employee_login_mode != "local_mock" or not all(
-        d in DepartmentAlarms.equipment for d in resolved
-    ):
+    from ..demo_data.department_alarms import DepartmentAlarms
+
+    if not all(DepartmentAlarms.supports(d) for d in resolved):
         raise LoginProblem(
             409,
             "QUERY_SCOPE_UNAVAILABLE",

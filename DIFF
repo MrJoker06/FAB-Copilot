@@ -1,23 +1,23 @@
 依赖变更
 ========
-B002（2148281）至 Tool / Skill 装配首批的交付源码树。累计包含 Tool 大结果卸载、P1 工号登录、P2 管理与支援、P3 对话持续授权及 P4 能力目录与 Skill 发布。
+B002 至制造资产目录整改第二批，累计含 Tool 大结果卸载、员工登录与授权、Tool/Skill 目录及第一批装配整改。
 - Python 和 Node/npm 包清单、锁文件、运行平台及 MOD-024 环境锁均无变更。Windows 和 Linux/WSL 沿用原环境，无新增离线安装组件。
 - 可选配置 FAB_EMPLOYEE_LOGIN_MODE（默认 off）、FAB_INITIAL_SUPER_ADMIN_ID_NO（默认空）。local_mock 使用进程提供的测试密码，仅限本机。首位负责人可来自任一经过认证且人员表匹配的部门。之后由实名超级管理员任命，沿用现有角色表和会话库。公司认证与 Oracle 驱动待 P5。
 - 累计存储变更包括员工登录、管理员、支援及审计。会话和独立结果库以现有 JSON 元数据登记授权依据。P4 在 capability_directory.db 中增加 Skill 导入和发布记录，发布文件位于相邻 skill-packages/。停服时配套备份。升级须沿用原模型运行库、本地模型能力配置、用户选择及凭据路径。
+- 本批新增可选环境变量 FAB_MANUFACTURING_DIRECTORY，Windows、Linux/WSL 均使用部署机可读的绝对 JSON 路径。目录由现场维护者另行提供，项目自带合成目录只供显式 demo/local_mock 和离线样例使用。沿用现有 SQLite 具名查询、依赖和数据库结构。
 
 版本与范围
 ==========
-内网基线编号 B002，维护者于 2026-12-05 确认已安装。
+内网基线编号 B002，维护者确认已安装，现场记录见 docs/manual-update-guide.md。
 内网基线提交：2148281fc7134cfbab5a5cabd39ccfa42fcf2a2f
 开发分支：feat/pe-ee-duty-workspace
-装配整改的开发起点：98e5c08e34bbf7d1f4dd15724849075e42a09f24
-独立验收的装配源码树：807bcf2b5b1b2f54884f6e09b3449acbea7f8bbe
-本次累计补丁目标树：807bcf2b5b1b2f54884f6e09b3449acbea7f8bbe
-本批提交的 app 目录树：45c745221b1bbf5137adc22475416542d9ccba02
-该树仅在开发起点上叠加本批七个运行模块。检出本批提交后可用 git rev-parse HEAD 取得源码提交号，交付路径与本树一致。
-累计交付 80 个文件，新增 21 个、修改 59 个，删除和重命名均为零。
-其中 76 个为应用、前端、配置模板和 README。另有 3 个模块包构建输入（scripts/module_release.py 及 MOD-003、MOD-024 两份清单）和 1 份仓库交付约定 AGENTS.md。
-开发文档与测试在开发分支维护。内网实际安装版本仍为 B002。手动更新步骤见 docs/manual-update-guide.md。
+本批开发起点：50a193416e5e0005aaf0cd448caa182ce380769e
+本批独立验收的候选树：14277f93402e7c89d4aa8057894dc74f308ff971
+本批 app 目录树：16ed47e90bb36dc4b30ed383140fc7ddb9e171f9
+累计补丁目标：14277f93402e7c89d4aa8057894dc74f308ff971
+共 100 个交付文件，新增 23 个、修改 77 个。删除与重命名均为零。目标包含 Git 中已提交的前端版本。
+文件清单包含发布资源、必要的构建与独立验收脚本和模块清单。开发回归、验收报告及独立在制前端预览由开发分支维护。
+用 git rev-parse HEAD:app 可核实本批的应用内容。源码提交与其交付候选树在下列所有路径上一致。
 
 文件清单
 ========
@@ -64,10 +64,20 @@ M  app/bootstrap/tool_definitions.py
 M  app/conversation/sessions.py
 A  app/core/employee_directory.py
 M  app/core/identity.py
+A  app/core/manufacturing_directory.py
+M  app/core/manufacturing_terms.py
 M  app/core/settings.py
 M  app/core/tool_result_units.py
 A  app/demo_data/department_alarms.py
 A  app/demo_data/employee_directory.py
+A  app/demo_data/manufacturing_directory.json
+M  app/intent_runtime/routing.py
+M  app/intent_runtime/rules.py
+M  app/intent_runtime/scope.py
+M  app/knowledge/decision.py
+M  app/knowledge/ranking.py
+M  app/knowledge/search_policy.py
+M  app/knowledge/search_query.py
 M  app/knowledge/shared_documents.py
 M  app/main.py
 M  app/persistence/department_schemas.py
@@ -76,14 +86,22 @@ A  app/persistence/employee_sessions.py
 M  app/persistence/execution_store.py
 A  app/persistence/personnel_directory.py
 M  app/persistence/tool_result_store.py
+M  app/personal_knowledge_runtime/metadata.py
+M  app/personal_knowledge_runtime/service.py
+M  app/planning_runtime/duty_planner.py
+M  app/planning_runtime/scope.py
 A  app/skills/et-equipment-diagnostic/SKILL.md
 A  app/skills/et-equipment-diagnostic/manifest.json
 A  app/skills/import_package.py
 A  app/skills/wet-equipment-diagnostic/SKILL.md
 A  app/skills/wet-equipment-diagnostic/manifest.json
 M  app/telemetry/http.py
+M  app/tools/knowledge_search/runtime_search.py
+M  app/tools/named_queries/contracts.py
 M  evaluations/mod_003_boundaries_v1.json
+M  evaluations/mod_009_tool_sources_v1.json
 M  evaluations/mod_024_release_v1.json
+M  evaluations/portable_units_v1.json
 M  frontend/static/admin.css
 M  frontend/static/admin.html
 M  frontend/static/admin.js
@@ -100,20 +118,25 @@ A  frontend/static/employee-permissions.js
 M  frontend/static/index.html
 A  frontend/static/login.html
 M  frontend/static/styles.css
+M  scripts/build_portable_unit.py
 M  scripts/module_release.py
+M  scripts/verify_module_release.py
 
 累计逐行差异
 ============
-下方为两端 Git 树直接比较的零行上下文补丁。
+以下补丁直接比较固定 B002 与目标。已在独立 Git 索引上回放，并逐个交付路径核对。
 
 diff --git a/.env.example b/.env.example
-index 9c63f39e616ec8046487f7462ee59ba558d93a18..9838f295278a615c615b3a6f54895750622f60f8 100644
+index 9c63f39e616ec8046487f7462ee59ba558d93a18..653ee02c8a9399a791df911845850f9f9808e112 100644
 --- a/.env.example
 +++ b/.env.example
-@@ -35,0 +36,6 @@ FAB_REQUIRE_VERIFIED_IDENTITY=false
+@@ -35,0 +36,9 @@ FAB_REQUIRE_VERIFIED_IDENTITY=false
 +# Explicit local employee login. Set FAB_MOCK_EMPLOYEE_PASSWORD in the process
 +# environment for local_mock; use only a disposable test value on loopback.
 +FAB_EMPLOYEE_LOGIN_MODE=off
++# Trusted JSON directory (absolute native path). Normal startup has no manufacturing directory by default.
++# Use demo for synthetic assets; local_mock selects it when unset. Explicit off always disables it.
++# FAB_MANUFACTURING_DIRECTORY=/absolute/path/to/manufacturing-directory.json
 +# Optional first super admin for a tenant with no super admin. Any confirmed
 +# employee ID_NO is eligible, including employees outside the business departments.
 +FAB_INITIAL_SUPER_ADMIN_ID_NO=
@@ -1468,7 +1491,7 @@ index ba704b594b6b5e186a5d029494f40cfa435c10a8..9f89228b35a71d06189a954d978330b9
 +                raise runtime["http_problem"](403, "QUERY_SCOPE_UNAVAILABLE", "附件缺少可核实的部门范围，无法加入对话。", False)
 +        summary = service.read(reference, principal)
 diff --git a/app/api/services/chat.py b/app/api/services/chat.py
-index 45264a229db1e7fd3b75455d085c9cc8b4f6ef38..00423afab89b6b813b326aa5f21d69289235d788 100644
+index 45264a229db1e7fd3b75455d085c9cc8b4f6ef38..a9bb4116f1b016a3cc5dceb5067e89f6d8544733 100644
 --- a/app/api/services/chat.py
 +++ b/app/api/services/chat.py
 @@ -20,0 +21,5 @@ from ...bootstrap.result_access_assembly import (
@@ -1476,8 +1499,15 @@ index 45264a229db1e7fd3b75455d085c9cc8b4f6ef38..00423afab89b6b813b326aa5f21d6928
 +    UNKNOWN, current_turn, employee, message_claims, require_session,
 +    scoped_principal, start_turn, visible_history,
 +)
-+from ...core.lot_commonality_view import CREATE_TOOL
-@@ -32,0 +38,39 @@ def _checklist_item(runtime, principal, reference):
++from ...core.lot_commonality_view import CREATE_TOOL, MEMBERS_TOOL, RECORDS_TOOL
+@@ -32,0 +38,46 @@ def _checklist_item(runtime, principal, reference):
++def authorized_question(runtime, request, principal):
++    from ...bootstrap.department_chat import check_requested_scope
++
++    check_requested_scope(request, principal, continuous=employee(principal))
++    return attached_question(runtime, request, principal)
++
++
 +def seal_result(principal, result, user_message):
 +    if not employee(principal):
 +        return
@@ -1517,7 +1547,7 @@ index 45264a229db1e7fd3b75455d085c9cc8b4f6ef38..00423afab89b6b813b326aa5f21d6928
 +    return message
 +
 +
-@@ -33,0 +78,24 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
+@@ -33,0 +85,27 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
 +    guard = current_turn() if employee(principal) else None
 +    if guard:
 +        guard.check()
@@ -1530,69 +1560,71 @@ index 45264a229db1e7fd3b75455d085c9cc8b4f6ef38..00423afab89b6b813b326aa5f21d6928
 +                if request.skill_id:
 +                    decision["requested_skill_id"] = request.skill_id
 +                return decision
++            guard.check()
 +            question = guard.question or question
 +        if request.duty_check_ref:
 +            guard.used({"duty_check": request.duty_check_ref})
 +        if request.analysis_ref:
 +            service = runtime["lot_commonality_service"]()
 +            stored = service.store_factory().load(principal=principal, analysis_ref=request.analysis_ref, now=service.clock())
-+            guard.used({"tool": CREATE_TOOL}, *stored.content["_chat_access"], {"analysis": request.analysis_ref})
++            if principal.management is None:
++                guard.tools = frozenset({MEMBERS_TOOL, RECORDS_TOOL})
++            guard.used({"tool": CREATE_TOOL}, *stored.content.get("_chat_access", ()), {"analysis": request.analysis_ref})
 +        if history:
 +            if guard.departments:
 +                scoped = scoped_principal(principal, guard.departments)
 +                history = visible_history(history, scoped)
 +            guard.used(*(c for group in message_claims(history) for c in group))
-@@ -66,2 +134,3 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
+@@ -66,2 +144,3 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
 -    skill = choose_chat_skill(question, getattr(request, "skill_id", None), principal, trusted_history)
 -    selection = ChatSkillRequest(principal, skill)
-+    subject = scoped_principal(principal, guard.departments) if guard else principal
++    subject = guard.subject(principal) if guard else principal
 +    skill = choose_chat_skill(question, getattr(request, "skill_id", None), subject, trusted_history)
 +    selection = ChatSkillRequest(subject, skill)
-@@ -82,0 +152,2 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
+@@ -82,0 +162,2 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
 +        if guard and guard.departments:
 +            result["department_query"] = {"departments": list(guard.departments), "topic": "query", "status": "executed"}
-@@ -92,0 +164,6 @@ class ChatService:
+@@ -92,0 +174,2 @@ class ChatService:
 +        principal = runtime["current_principal"]()
 +        continuous = employee(principal)
-+        if continuous:
-+            from ...bootstrap.department_chat import check_requested_scope
-+
-+            check_requested_scope(request, principal)
-@@ -112,0 +190,2 @@ class ChatService:
+@@ -112,0 +196,2 @@ class ChatService:
 +        if continuous:
 +            require_session(session_id)
-@@ -120,0 +200,3 @@ class ChatService:
+@@ -120,0 +206,3 @@ class ChatService:
 +        request_scope = {k: getattr(request, k, None) for k in ("skill_version", "query_departments", "equipment_id",
 +                                                                "analysis_ref", "tool_result_ref", "tool_result_cursor")
 +                         if getattr(request, k, None)}
-@@ -121,0 +204,2 @@ class ChatService:
+@@ -121,0 +210,2 @@ class ChatService:
 +            if continuous and cached.get("requested_scope", {}) != request_scope:
 +                raise runtime["http_problem"](409, "IDEMPOTENCY_CONFLICT", "同一客户端消息编号不能更改查询范围。", False)
-@@ -137,0 +222,2 @@ class ChatService:
+@@ -137,0 +228,2 @@ class ChatService:
 +        if continuous:
 +            metadata.update(access_basis={"version": 1, "claims": []}, requested_scope=request_scope)
-@@ -147,0 +234 @@ class ChatService:
+@@ -147,0 +240 @@ class ChatService:
 +            **({"authorize": lambda: require_session(session_id)} if continuous else {}),
-@@ -152,0 +240 @@ class ChatService:
+@@ -152,0 +246 @@ class ChatService:
 +            or continuous and (message.get("metadata") or {}).get("requested_scope", {}) != request_scope
-@@ -161,0 +250,2 @@ class ChatService:
+@@ -161,0 +256,2 @@ class ChatService:
 +        if continuous:
 +            start_turn(session_id, message)
-@@ -227,0 +318,2 @@ class ChatService:
+@@ -223 +319 @@ class ChatService:
+-        question = attached_question(runtime, request, principal)
++        question = authorized_question(runtime, request, principal)
+@@ -227,0 +324,2 @@ class ChatService:
 +            if employee(principal):
 +                require_session(session_id)
-@@ -238,0 +331,5 @@ class ChatService:
+@@ -238,0 +337,5 @@ class ChatService:
 +            async def observe(event):
 +                if employee(principal):
 +                    current_turn().check()
 +                await recorder.observe(event)
 +
-@@ -241,2 +338,2 @@ class ChatService:
+@@ -241,2 +344,2 @@ class ChatService:
 -                history or [item.model_dump() for item in request.history],
 -                recorder.observe,
 +                history if employee(principal) else history or [item.model_dump() for item in request.history],
 +                observe,
-@@ -250,17 +347 @@ class ChatService:
+@@ -250,17 +353 @@ class ChatService:
 -            recorder.complete(result)
 -            references = analysis_references(result, getattr(request, "analysis_ref", None))
 -            if references:
@@ -1611,40 +1643,42 @@ index 45264a229db1e7fd3b75455d085c9cc8b4f6ef38..00423afab89b6b813b326aa5f21d6928
 -                question=request.message,
 -            )
 +            message = persist_answer(runtime, principal, session_id, result, user_message, request, recorder)
-@@ -279,0 +361,2 @@ class ChatService:
+@@ -279,0 +367,2 @@ class ChatService:
 +            if employee(principal):
 +                current_turn().check()
-@@ -306,0 +390,2 @@ class ChatService:
+@@ -306,0 +396,2 @@ class ChatService:
 +            if employee(principal):
 +                current_turn().check()
 diff --git a/app/api/services/chat_stream.py b/app/api/services/chat_stream.py
-index 19d48dae3d336c746cfd630e6b9d9a284d3a61dd..7face3414cba43187fd91e779eee7e91b36f19c6 100644
+index 19d48dae3d336c746cfd630e6b9d9a284d3a61dd..64b36d59613e178bbdf89dfc30a7499caa0d9256 100644
 --- a/app/api/services/chat_stream.py
 +++ b/app/api/services/chat_stream.py
 @@ -9,0 +10 @@ from fastapi.responses import StreamingResponse
 +from ...bootstrap.conversation_access import current_turn, employee, require_session
-@@ -11,2 +12,3 @@ from ...bootstrap.duty_chat_skill import DutySkillError
+@@ -11,2 +12,2 @@ from ...bootstrap.duty_chat_skill import DutySkillError
 -from .analysis_attachment import analysis_references, attached_question
 -from .chat import run_chat_agent
 +from ...core.employee_directory import LoginProblem
-+from .analysis_attachment import attached_question
-+from .chat import persist_answer, run_chat_agent
-@@ -35,0 +38 @@ class ChatStreamService:
++from .chat import authorized_question, persist_answer, run_chat_agent
+@@ -34 +35 @@ class ChatStreamService:
+-        question = attached_question(runtime, request, principal)
++        question = authorized_question(runtime, request, principal)
+@@ -35,0 +37 @@ class ChatStreamService:
 +        guard = current_turn() if employee(principal) and not cached else None
-@@ -45,0 +49,6 @@ class ChatStreamService:
+@@ -45,0 +48,6 @@ class ChatStreamService:
 +                if employee(principal):
 +                    try:
 +                        require_session(session_id)
 +                    except LoginProblem as exc:
 +                        yield runtime["_stream_line"]("error", detail=exc.detail, error=runtime["error_payload"](exc.code, exc.detail, False))
 +                        return
-@@ -69,0 +79,2 @@ class ChatStreamService:
+@@ -69,0 +78,2 @@ class ChatStreamService:
 +                if guard:
 +                    guard.check()
-@@ -124,0 +136,2 @@ class ChatStreamService:
+@@ -124,0 +135,2 @@ class ChatStreamService:
 +                    if guard:
 +                        guard.check()
-@@ -143,19 +156 @@ class ChatStreamService:
+@@ -143,19 +155 @@ class ChatStreamService:
 -                recorder.complete(result)
 -                references = analysis_references(result, getattr(request, "analysis_ref", None))
 -                if references:
@@ -1665,10 +1699,10 @@ index 19d48dae3d336c746cfd630e6b9d9a284d3a61dd..7face3414cba43187fd91e779eee7e91
 -                    question=request.message,
 -                )
 +                message = persist_answer(runtime, principal, session_id, result, user_message, request, recorder)
-@@ -188,0 +184,2 @@ class ChatStreamService:
+@@ -188,0 +183,2 @@ class ChatStreamService:
 +                if guard:
 +                    guard.check()
-@@ -189,0 +187,7 @@ class ChatStreamService:
+@@ -189,0 +186,7 @@ class ChatStreamService:
 +            except LoginProblem as exc:
 +                task.cancel()
 +                await asyncio.gather(task, return_exceptions=True)
@@ -2012,10 +2046,10 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..d23fa14e5a1d91c1548a51f0a7248e22
 +                item.pop("requires", None)
 diff --git a/app/bootstrap/conversation_access.py b/app/bootstrap/conversation_access.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..88b2983a0f58daf44ec133f71910ac39cf4e1e6e
+index 0000000000000000000000000000000000000000..ca6524bb522af2d3bd9aedebacbbda713fcd3b6b
 --- /dev/null
 +++ b/app/bootstrap/conversation_access.py
-@@ -0,0 +1,354 @@
+@@ -0,0 +1,375 @@
 +"""Continuous authorization for employee conversations, using server-recorded evidence."""
 +
 +from __future__ import annotations
@@ -2028,6 +2062,7 @@ index 0000000000000000000000000000000000000000..88b2983a0f58daf44ec133f71910ac39
 +from ..conversation import sessions
 +from ..core.employee_directory import LoginProblem
 +from ..core.identity import current_principal, refresh_principal
++from ..core.manufacturing_directory import directory_mode, manufacturing_directory
 +from . import capability_catalog as catalog
 +from .result_access_assembly import _access_claims, _sources_allowed
 +
@@ -2037,7 +2072,13 @@ index 0000000000000000000000000000000000000000..88b2983a0f58daf44ec133f71910ac39
 +
 +
 +def employee(principal):
-+    return getattr(principal, "management", None) is not None
++    if getattr(principal, "management", None) is not None:
++        return True
++    mode = directory_mode()
++    # A configured directory also protects existing sessions when no verified departments are supplied.
++    return mode not in {"demo", "off"} or (
++        mode == "off" and getattr(principal, "authentication_scheme", "") == "verified"
++    )
 +
 +
 +@contextmanager
@@ -2095,11 +2136,14 @@ index 0000000000000000000000000000000000000000..88b2983a0f58daf44ec133f71910ac39
 +        for source in sources:
 +            scope = source.get("scope", {}) if isinstance(source, dict) else {}
 +            steps = scope.get("process_steps") or ()
-+            if not steps or any(step not in PROCESS_DEPARTMENTS for step in steps):
++            directory = manufacturing_directory()
++            # Historic receipts have no directory revision. Only the fixed local fixture can attest them.
++            owners = [directory.department(directory.lookup(step, "process")) for step in steps]
++            if not directory.demo or not owners or not all(owners):
 +                return [*claims, UNKNOWN]
 +            claims.extend(
 +                {
-+                    "department": PROCESS_DEPARTMENTS[step],
++                    "department": owner,
 +                    "tool": item["tool"],
 +                    **(
 +                        {"version": item["tool_version"]}
@@ -2107,7 +2151,7 @@ index 0000000000000000000000000000000000000000..88b2983a0f58daf44ec133f71910ac39
 +                        else {}
 +                    ),
 +                }
-+                for step in steps
++                for owner in owners
 +            )
 +    if (
 +        metadata.get("analysis_refs")
@@ -2118,9 +2162,6 @@ index 0000000000000000000000000000000000000000..88b2983a0f58daf44ec133f71910ac39
 +    if not claims and metadata.get("tool_trace") and not metadata.get("sources"):
 +        return []  # Only fully identified, unsuccessful calls remain.
 +    return unique(claims or [UNKNOWN])
-+
-+
-+PROCESS_DEPARTMENTS = {"LITHO": "PH", "ETCH": "ET", "EPI": "EPI", "WET": "WET"}
 +
 +
 +def successful(entry):
@@ -2200,7 +2241,11 @@ index 0000000000000000000000000000000000000000..88b2983a0f58daf44ec133f71910ac39
 +                    )
 +                ),
 +            )
-+            return bool(stored.get("content", {}).get("_chat_access"))
++            content = stored.get("content", {})
++            if "_chat_access" in content:
++                return bool(content["_chat_access"])
++            # Existing owner-bound Lot snapshots predate employee department receipts.
++            return getattr(principal, "management", None) is None
 +        if "duty_check" in claim:
 +            from ..demo_data.shift_checklist import read_check
 +
@@ -2338,15 +2383,25 @@ index 0000000000000000000000000000000000000000..88b2983a0f58daf44ec133f71910ac39
 +    message_id: int
 +    claims: list = field(default_factory=list)
 +    departments: tuple = ()
++    equipment_ids: tuple = ()
++    process_steps: tuple = ()
 +    tools: frozenset = frozenset()
 +    question: str = ""
 +    pending: list = field(default_factory=list)
++
++    def subject(self, principal):
++        if not self.departments and getattr(principal, "management", None) is None:
++            return principal
++        return scoped_principal(principal, self.departments)
 +
 +    def check(self):
 +        principal = refresh_principal()
 +        require_session(self.session_id, principal)
 +        require_claims(principal, self.claims)
-+        if self.pending and evaluate(principal, self.pending)["read_only"]:
++        if (
++            not set(self.departments) <= set(catalog.capability_departments(principal))
++            or self.pending and evaluate(principal, self.pending)["read_only"]
++        ):
 +            raise LoginProblem(
 +                403, "QUERY_SCOPE_DENIED", "当前权限已变化，本轮受限查询已停止。"
 +            )
@@ -2383,7 +2438,7 @@ index 035ab8a594cc58f03c29c86d9df17b9e27bf3879..f697126331daacfcf1dfdad51ce8bc90
 -                    return validation
 +            return check_workflow_evidence(skill.workflow, plan, observations)
 diff --git a/app/bootstrap/default_tool_assembly.py b/app/bootstrap/default_tool_assembly.py
-index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..d5a00d66fc4fa7ca0c703e143ab8d6b22b0dbf9a 100644
+index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..06b004ef5334d1533814886e080734bd297fe497 100644
 --- a/app/bootstrap/default_tool_assembly.py
 +++ b/app/bootstrap/default_tool_assembly.py
 @@ -8,0 +9 @@ from datetime import datetime, timezone
@@ -2430,23 +2485,56 @@ index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..d5a00d66fc4fa7ca0c703e143ab8d6b2
 @@ -77 +53 @@ _LOT_COMMONALITY_CAPABILITIES = frozenset(LOT_COMMONALITY_DEFINITIONS)
 -_PROFILE_DEFINITIONS = {**_DECLARED_DEFINITIONS, **LOT_COMMONALITY_DEFINITIONS}
 +_PROFILE_DEFINITIONS = {name: tool.definition for name, tool in BUILTIN_TOOLS.items()}
-@@ -249,0 +226,15 @@ class _DefaultToolPolicy:
-+        from .conversation_access import (
-+            PROCESS_DEPARTMENTS,
-+            current_turn,
-+            scoped_principal,
+@@ -249,0 +226,48 @@ class _DefaultToolPolicy:
++        from ..core.manufacturing_directory import (
++            directory_mode,
++            manufacturing_directory,
 +        )
++        from ..tools.named_queries.contracts import LOT_QUERY_TOOLS
++        from .conversation_access import current_turn
 +
++        lot_scoped = name in _LOT_COMMONALITY_CAPABILITIES or (name in LOT_QUERY_TOOLS and bool(scope.lot_ids))
 +        guard = current_turn()
++        if (
++            guard is None
++            and directory_mode() != "demo"
++            and name not in _KNOWLEDGE_CAPABILITIES
++            and not lot_scoped
++        ):
++            return PolicyDecision(False, "SCOPE_DENIED", "缺少已经核实的本轮查询范围。")
 +        if guard is not None:
-+            current = scoped_principal(guard.check(), guard.departments)
-+            if not self.management.tool_allowed(name, current) or (
-+                name != "search_knowledge" and (
-+                    not scope.process_steps or any(PROCESS_DEPARTMENTS.get(step) not in guard.departments for step in scope.process_steps)
++            current = guard.subject(guard.check())
++            if not self.management.tool_allowed(name, current):
++                return PolicyDecision(
++                    False, "CAPABILITY_DENIED", "This tool is not authorized."
 +                )
-+            ):
-+                return PolicyDecision(False, "SCOPE_DENIED", "来源不能限定本轮部门或对象。")
-@@ -277,0 +269,21 @@ class _DefaultToolPolicy:
++            native_lot_scope = (
++                lot_scoped
++                and not guard.departments
++                and getattr(current, "management", None) is None
++            )
++            if name != "search_knowledge" and not native_lot_scope:
++                directory = manufacturing_directory()
++                owners = [
++                    directory.department(directory.lookup(step, "process"))
++                    for step in scope.process_steps
++                ]
++                owners += [
++                    directory.department(directory.lookup(item, "equipment"))
++                    for item in scope.equipment_ids
++                ]
++                if (
++                    not owners
++                    or not set(owners) <= set(guard.departments)
++                    or guard.equipment_ids
++                    and set(scope.equipment_ids) != set(guard.equipment_ids)
++                    or not set(scope.process_steps) <= set(guard.process_steps)
++                    or not set(scope.equipment_ids) <= set(guard.equipment_ids)
++                ):
++                    return PolicyDecision(
++                        False, "SCOPE_DENIED", "来源不能限定本轮部门或对象。"
++                    )
+@@ -277,0 +302,21 @@ class _DefaultToolPolicy:
 +class _EmployeeDispatcher(ToolDispatcher):
 +    async def dispatch(self, name, raw_arguments, context):
 +        from .conversation_access import current_turn
@@ -2460,7 +2548,7 @@ index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..d5a00d66fc4fa7ca0c703e143ab8d6b2
 +                      for d in ((None,) if name == "search_knowledge" else guard.departments or (None,))]
 +            if skill := current_chat_skill():
 +                claims.extend({"skill": skill.package.manifest.skill_id, "version": skill.package.manifest.version,
-+                               "department": d} for d in guard.departments)
++                               **({"department": d} if d else {})} for d in guard.departments or (None,))
 +            if name == "search_knowledge" and isinstance(result.data, list):
 +                from .result_access_assembly import _access_claims
 +                claims.extend(_access_claims({"sources": result.data}))
@@ -2468,10 +2556,10 @@ index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..d5a00d66fc4fa7ca0c703e143ab8d6b2
 +        return result
 +
 +
-@@ -329 +341 @@ def build_default_run_tools(
+@@ -329 +374 @@ def build_default_run_tools(
 -    registry = _RunRegistry(live, baseline)
 +    registry = _RunRegistry({}, {}) if skill is not None else _RunRegistry(live, baseline)
-@@ -386,0 +399,18 @@ def build_default_run_tools(
+@@ -386,0 +432,18 @@ def build_default_run_tools(
 +    from app.tools.capability_trend.sqlite_source import SQLiteCapabilityTrendSource
 +
 +    @cache
@@ -2490,7 +2578,7 @@ index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..d5a00d66fc4fa7ca0c703e143ab8d6b2
 +        trend=_LazyPort(lambda: SQLiteCapabilityTrendSource(manufacturing, demo_tenant_id=tenant)),
 +        lot_bindings=lot_bindings,
 +    )
-@@ -393,11 +423,14 @@ def build_default_run_tools(
+@@ -393,11 +456,14 @@ def build_default_run_tools(
 -    if declared == _KNOWLEDGE_CAPABILITIES:
 -        bindings = (
 -            create_knowledge_search_binding(knowledge, default_tenant_id=tenant),
@@ -2516,7 +2604,7 @@ index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..d5a00d66fc4fa7ca0c703e143ab8d6b2
 +    if management is not None:
 +        rules = management.policies()
 +        allowed = frozenset(name for name in route_tools if management.tool_allowed(name, principal, rules))
-@@ -405,25 +438 @@ def build_default_run_tools(
+@@ -405,25 +471 @@ def build_default_run_tools(
 -        bindings = (
 -            create_equipment_health_binding(health, today=lambda: today),
 -            create_process_capability_binding(diagnostics, today=lambda: today),
@@ -2543,7 +2631,7 @@ index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..d5a00d66fc4fa7ca0c703e143ab8d6b2
 -    if {binding.definition.name for binding in bindings} != declared:
 -        raise RuntimeError("default native bindings do not match declared capabilities")
 +        allowed = frozenset(route_tools)
-@@ -438,15 +447,11 @@ def build_default_run_tools(
+@@ -438,15 +480,11 @@ def build_default_run_tools(
 -    allowed = declared
 -    route_tools = set(declared)
 -    if management is not None:
@@ -2559,23 +2647,23 @@ index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..d5a00d66fc4fa7ca0c703e143ab8d6b2
 -                    raise ValueError("plugin binding differs from installed definition")
 -                registry.register_native(binding)
 -                allowed = allowed | {name}
-+    from .conversation_access import current_turn, scoped_principal
++    from .conversation_access import current_turn
 +
 +    turn = current_turn()
 +    if turn is not None:
-+        subject = scoped_principal(turn.check(), turn.departments)
++        subject = turn.subject(turn.check())
 +        needed = skill.tools if skill else {step.tool for step in plan.steps} | {"search_knowledge"}
 +        allowed = frozenset(name for name in allowed if name in turn.tools and name in needed and management.tool_allowed(name, subject))
 +    if skill is not None and not skill.tools <= allowed:
 +        from .duty_chat_skill import DutySkillError
 +
 +        raise DutySkillError("SKILL_DEPENDENCY_UNAVAILABLE", "所选技能的运行依赖不可用。", 409)
-@@ -455,4 +459,0 @@ def build_default_run_tools(
+@@ -455,4 +492,0 @@ def build_default_run_tools(
 -    if skill is not None:
 -        skill.require_current()
 -        if not skill.tools <= allowed:
 -            from .duty_chat_skill import DutySkillError
-@@ -460 +461,17 @@ def build_default_run_tools(
+@@ -460 +494,17 @@ def build_default_run_tools(
 -            raise DutySkillError("SKILL_DEPENDENCY_UNAVAILABLE", "所选技能的运行依赖不可用。", 409)
 +    def bind_registered(name):
 +        tool = installed[name]
@@ -2594,17 +2682,17 @@ index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..d5a00d66fc4fa7ca0c703e143ab8d6b2
 +    for name in sorted(additional):
 +        registry.register_native(bind_registered(name))
 +    if skill is not None:
-@@ -462,2 +479,2 @@ def build_default_run_tools(
+@@ -462,2 +512,2 @@ def build_default_run_tools(
 -        allowed = skill.tools
 -    dispatcher = ToolDispatcher(
 +    dispatcher_class = _EmployeeDispatcher if turn else ToolDispatcher
 +    dispatcher = dispatcher_class(
 diff --git a/app/bootstrap/department_chat.py b/app/bootstrap/department_chat.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..f5b1acb1494d755f52953360565414987b7b547d
+index 0000000000000000000000000000000000000000..c79f6d16781a4721f9b2694d99ed95e6741a0a87
 --- /dev/null
 +++ b/app/bootstrap/department_chat.py
-@@ -0,0 +1,472 @@
+@@ -0,0 +1,600 @@
 +"""Resolve an employee's query scope before giving a source or model any business context."""
 +
 +from __future__ import annotations
@@ -2616,13 +2704,13 @@ index 0000000000000000000000000000000000000000..f5b1acb1494d755f5295336056541498
 +
 +from ..agent_runtime.tools.contracts import ToolExecutionContext, ToolExecutionLimits
 +from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem
-+from ..core.settings import get_settings
-+from ..demo_data.department_alarms import DepartmentAlarms, last_night
++from ..core.manufacturing_directory import directory_mode, manufacturing_directory
 +from ..demo_data.shift_checklist import SHIFT_TZ
 +from ..intent_runtime.routing import route_question
++from ..intent_runtime.rules import _active_request_text
 +from ..tools.named_queries.binding import create_named_query_binding
 +from . import capability_catalog as catalog
-+from .conversation_access import PROCESS_DEPARTMENTS, scoped_principal
++from .conversation_access import scoped_principal
 +from .duty_chat_skill import _installed, require_skill
 +
 +ALARM_TOOL = "get_equipment_event_timeline"
@@ -2631,9 +2719,6 @@ index 0000000000000000000000000000000000000000..f5b1acb1494d755f5295336056541498
 +    + "|".join(sorted(OPEN_DEPARTMENTS | {"MFG"}))
 +    + r")(?![A-Z0-9_-])",
 +    re.IGNORECASE,
-+)
-+_MACHINE = re.compile(
-+    r"(?<![A-Z0-9_-])([A-Z]{2,8}-[A-Z0-9]+(?:-[A-Z0-9]+)*)(?![A-Z0-9_-])", re.IGNORECASE
 +)
 +_FOLLOW = re.compile(r"哪台|重复最多|同批|这些|这批|明细|继续|上一条|刚才")
 +_ALARM = re.compile(r"报警|告警|设备异常排查")
@@ -2664,6 +2749,10 @@ index 0000000000000000000000000000000000000000..f5b1acb1494d755f5295336056541498
 +        return create_duty_plan(question, route)
 +
 +    def query(self, guard, principal, department, window, machine, run_id):
++        from ..demo_data.department_alarms import DepartmentAlarms
++
++        if not manufacturing_directory().demo:
++            raise _scope_problem()
 +        # The provider is bound to one authorized department; no all-department fetch exists.
 +        guard.check()
 +        subject = scoped_principal(principal, (department,))
@@ -2714,6 +2803,8 @@ index 0000000000000000000000000000000000000000..f5b1acb1494d755f5295336056541498
 +    ):
 +        return tuple(datetime.fromisoformat(t) for t in previous["window"])
 +    if "昨晚" in question or "昨夜" in question:
++        from ..demo_data.department_alarms import last_night
++
 +        return last_night()
 +    route = route_question(question)
 +    start = datetime.combine(
@@ -2727,29 +2818,147 @@ index 0000000000000000000000000000000000000000..f5b1acb1494d755f5295336056541498
 +    return start, end
 +
 +
-+def check_requested_scope(request, principal):
-+    departments = list(
-+        dict.fromkeys(
-+            request.query_departments
-+            or [v.upper() for v in _DEPT.findall(request.message)]
-+        )
++def _scope_problem():
++    return LoginProblem(
++        409,
++        "QUERY_SCOPE_UNAVAILABLE",
++        "请确认查询对象及部门，当前目录无法核实这个范围。",
 +    )
-+    machines = {v.upper() for v in _MACHINE.findall(request.message)}
-+    if request.equipment_id:
-+        machines.add(request.equipment_id.upper())
-+    available = catalog.capability_departments(principal)
-+    if any(d not in available for d in departments):
-+        raise LoginProblem(403, "QUERY_SCOPE_DENIED", "请求的部门超出当前业务权限。")
++
++
++def _denied():
++    return LoginProblem(403, "QUERY_SCOPE_DENIED", "当前身份无权查询所选范围。")
++
++
++def _mentioned_departments(question, directory):
++    found = []
++    for match in _DEPT.finditer(question):
++        code = match[0].upper()
++        entry = directory.lookup(code)
++        suffix = question[match.end() :].lstrip()
++        if (
++            entry
++            and not suffix.startswith("部门")
++            and directory.department(entry) != code
++        ):
++            if suffix.startswith(("制程", "工序", "工艺")):
++                continue
++            raise _scope_problem()
++        if code not in found:
++            found.append(code)
++    return found
++
++
++def _request_assets(request, question, principal, directory):
++    with directory.activate():
++        route = route_question(question)
++    names = directory.recognize(_active_request_text(question.lower()))
++    selected = (
++        directory.lookup(request.equipment_id, "equipment")
++        if request.equipment_id
++        else None
++    )
++    if request.equipment_id and (
++        selected is None or names.equipment and selected not in names.equipment
++    ):
++        raise _scope_problem()
++    equipment = names.equipment or ((selected,) if selected else ())
++    mentioned = set(_mentioned_departments(question, directory))
++    explicit = set(request.query_departments or ())
++    permitted = set(catalog.capability_departments(principal))
++    if not (mentioned | explicit) <= permitted:
++        raise _denied()
++    unresolved = set(names.unresolved) | set(route.scope_resolution.unresolved_mentions)
 +    if (
-+        _ALARM.search(request.message)
-+        and departments
-+        and machines
++        equipment
++        or names.products
++        or explicit
++        or (
++            route.request_type not in {"explanation", "conversation"}
++            and (
++                route.scope_resolution.clarification_needed
++                or names.processes
++                or mentioned
++                or re.search(r"设备|机台|产品|型号|制程|工艺|报警|生产|产线", question)
++            )
++        )
++    ) and unresolved - mentioned:
++        raise _scope_problem()
++    if (
++        not directory.demo
++        and names.processes
++        and route.request_type not in {"explanation", "conversation"}
 +        and (
-+            len(departments) != 1
-+            or not machines <= set(DepartmentAlarms.equipment.get(departments[0], ()))
++            (not equipment and re.search(r"机台|设备", question))
++            or (not names.products and re.search(r"产品|型号", question))
 +        )
 +    ):
-+        raise LoginProblem(403, "QUERY_SCOPE_DENIED", "机台不属于所选部门。")
++        # A process name alone cannot narrow a source to an unnamed machine or product.
++        raise _scope_problem()
++    entities = [*equipment, *names.products]
++    owners = {directory.department(asset) for asset in entities}
++    if None in owners:
++        raise _scope_problem()
++    if (
++        entities
++        and principal.tenant_id != catalog.get_settings().enterprise_default_tenant_id
++    ) or not owners <= permitted:
++        raise _denied()
++    if owners and any(scope and not owners <= scope for scope in (mentioned, explicit)):
++        raise _denied()
++    if len(equipment) > 1 or len(names.products) > 1 or equipment and names.products:
++        raise _scope_problem()
++    if equipment and any(step != equipment[0].process for step in names.processes):
++        raise _scope_problem()
++    if (
++        names.products
++        and names.processes
++        and any(step != names.products[0].process for step in names.processes)
++    ):
++        raise _scope_problem()
++    if names.processes and route.request_type not in {"explanation", "conversation"}:
++        registered_steps = set(names.registered_processes) | {
++            asset.process for asset in equipment
++        }
++        if set(names.processes) - registered_steps:
++            raise _scope_problem()
++        for step in names.processes:
++            owner = directory.department(directory.lookup(step, "process"))
++            # An individual machine may have an explicit owner in a shared process.
++            if owner is None and not equipment:
++                raise _scope_problem()
++            if owner and (
++                owner not in permitted
++                or principal.tenant_id
++                != catalog.get_settings().enterprise_default_tenant_id
++            ):
++                raise _denied()
++    return route, equipment, names.products, owners
++
++
++def check_requested_scope(request, principal, *, continuous):
++    if not continuous and directory_mode() == "demo":
++        return
++    route, equipment, products, owners = _request_assets(
++        request, request.message, principal, manufacturing_directory()
++    )
++    if not continuous and (
++        equipment
++        or products
++        or request.query_departments
++        or route.intent
++        in {
++            "capability_excursion",
++            "yield_decline",
++            "equipment_fault",
++            "defect_analysis",
++            "fab_diagnostic",
++            "fab_overview",
++            "enterprise_data",
++        }
++    ):
++        # A demo header can identify a session, but it never supplies trusted department membership.
++        raise _denied() if owners else _scope_problem()
 +
 +
 +def _alarm_skills(principal, rules, requested, version, question):
@@ -2783,7 +2992,8 @@ index 0000000000000000000000000000000000000000..f5b1acb1494d755f5295336056541498
 +        ),
 +        {},
 +    )
-+    mentioned = list(dict.fromkeys(v.upper() for v in _DEPT.findall(question)))
++    directory = manufacturing_directory()
++    mentioned = _mentioned_departments(question, directory)
 +    explicit = list(dict.fromkeys(request.query_departments))
 +    available = list(dict.fromkeys(catalog.capability_departments(principal)))
 +    scope_reply = bool(
@@ -2811,7 +3021,10 @@ index 0000000000000000000000000000000000000000..f5b1acb1494d755f5295336056541498
 +                previous.get("selected_version"),
 +            )
 +        guard.question = previous.get("question", question)
-+    route = route_question(guard.question or question)
++    route, equipment, products, owners = _request_assets(request, guard.question or question, principal, directory)
++    if request.equipment_id and equipment and not route.equipment_ids:
++        guard.question = (guard.question or question) + " " + equipment[0].id
++        route = route_question(guard.question)
 +    package = require_skill(principal, selected) if selected else None
 +    choice = (
 +        {"selected_skill": selected, "selected_version": version} if selected else {}
@@ -2845,6 +3058,16 @@ index 0000000000000000000000000000000000000000..f5b1acb1494d755f5295336056541498
 +            )
 +        )
 +    )
++    if (
++        principal.management is None and not (equipment or products or route.process_steps or explicit or mentioned or alarm)
++        and route.intent in {"lot_commonality", "lot_trace", "general_knowledge", "conversation", "sop_lookup", "unknown", "ambiguous"}
++    ):
++        # Independent Lot handlers already restrict rows/references to the current tenant and owner.
++        from ..core.lot_commonality_view import MODEL_VIEWS
++        from ..tools.named_queries.contracts import LOT_QUERY_TOOLS
++
++        guard.tools = frozenset({"search_knowledge", *MODEL_VIEWS, *LOT_QUERY_TOOLS})
++        return None
 +    if not business:
 +        guard.tools = frozenset({"search_knowledge"})
 +        if len(mentioned) == 1 and mentioned[0] in available:
@@ -2861,30 +3084,34 @@ index 0000000000000000000000000000000000000000..f5b1acb1494d755f5295336056541498
 +            question=question,
 +            **choice,
 +        )
-+    machines = set(_MACHINE.findall(question))
-+    if request.equipment_id:
-+        machines.add(request.equipment_id)
-+    machines = {v.upper() for v in machines}
-+    owners = {
-+        d for d, ids in DepartmentAlarms.equipment.items() if machines.intersection(ids)
-+    }
++    machines = {asset.id for asset in equipment}
 +    resolved = explicit or mentioned
++    step_owners = {
++        directory.department(directory.lookup(step, "process"))
++        for step in route.process_steps
++    }
++    if step_owners - {None} - set(available):
++        raise _denied()
++    if None in step_owners and not owners:
++        raise _scope_problem()
++    defined_step_owners = step_owners - {None}
++    if any(
++        scope and not defined_step_owners <= set(scope)
++        for scope in (explicit, mentioned)
++    ):
++        raise _scope_problem()
 +    if not resolved:
-+        if follow and previous.get("departments"):
++        if owners:
++            resolved = sorted(owners)
++        elif step_owners:
++            resolved = sorted(step_owners)
++        elif follow and previous.get("departments"):
 +            resolved = previous["departments"]
-+        elif len(owners) == 1:
-+            resolved = list(owners)
-+        elif route.process_steps and all(
-+            s in PROCESS_DEPARTMENTS for s in route.process_steps
-+        ):
-+            resolved = list(
-+                dict.fromkeys(PROCESS_DEPARTMENTS[s] for s in route.process_steps)
-+            )
-+        elif len(available) == 1:
-+            resolved = available
 +    if not resolved:
 +        return _decision(
-+            "查" + "还是".join(available) + "？",
++            ("请指定本次查询的部门（" + "、".join(available) + "）。")
++            if available
++            else "当前身份没有可查询的部门。",
 +            choices=available,
 +            status="choose_scope",
 +            topic="alarms" if alarm else "query",
@@ -2900,47 +3127,36 @@ index 0000000000000000000000000000000000000000..f5b1acb1494d755f5295336056541498
 +            question=question,
 +            **choice,
 +        )
-+    if (
-+        any(d not in available for d in resolved)
-+        or alarm
-+        and machines
-+        and (
-+            len(machines) != 1
-+            or len(resolved) != 1
-+            or not machines <= set(DepartmentAlarms.equipment.get(resolved[0], ()))
-+        )
-+    ):
-+        raise LoginProblem(
-+            403, "QUERY_SCOPE_DENIED", "所选部门或机台不属于本轮获准范围。"
-+        )
++    if set(resolved) - set(available) or not owners <= set(resolved):
++        raise _denied()
 +    guard.departments = tuple(resolved)
++    guard.equipment_ids = tuple(asset.id for asset in equipment)
++    guard.process_steps = route.process_steps
++    if products:
++        # Existing yield plans include fab-wide steps. They cannot prove a product-only employee scope.
++        return _decision(
++            "已识别产品。请指定可按该产品限定的查询，当前流程未读取业务数据。",
++            resolved,
++            status="clarification",
++            topic="query",
++        )
++    if package and version != package.manifest.version:
++        raise LoginProblem(409, "SKILL_VERSION_MISMATCH", "请重新选择当前发布版本的技能。")
++    if alarm and not directory.demo:
++        if not machines or len(resolved) != 1 or package:
++            raise _scope_problem()
++        guard.tools = frozenset({ALARM_TOOL})
++        guard.pending = [{"tool": ALARM_TOOL, "department": resolved[0]}]
++        guard.check()
++        return None
 +    if not alarm:
-+        if len(resolved) > 1:
-+            raise LoginProblem(
-+                409, "QUERY_SCOPE_UNAVAILABLE", "该来源尚不能按部门分别查询比较。"
-+            )
-+        if package and version != package.manifest.version:
-+            raise LoginProblem(
-+                409, "SKILL_VERSION_MISMATCH", "请重新选择当前发布版本的技能。"
-+            )
-+        if (
-+            request.equipment_id
-+            or not route.process_steps
-+            or any(
-+                PROCESS_DEPARTMENTS.get(step) not in resolved
-+                for step in route.process_steps
-+            )
-+        ):
-+            raise LoginProblem(
-+                409,
-+                "QUERY_SCOPE_UNAVAILABLE",
-+                "该业务来源无法核实所选部门和对象，未执行查询。",
-+            )
++        if len(resolved) != 1 or not route.process_steps or not step_owners <= set(resolved):
++            raise _scope_problem()
 +        guard.tools = _PROCESS_TOOLS | {"search_knowledge"}
 +        return None
-+    if get_settings().employee_login_mode != "local_mock" or not all(
-+        d in DepartmentAlarms.equipment for d in resolved
-+    ):
++    from ..demo_data.department_alarms import DepartmentAlarms
++
++    if not all(DepartmentAlarms.supports(d) for d in resolved):
 +        raise LoginProblem(
 +            409,
 +            "QUERY_SCOPE_UNAVAILABLE",
@@ -4154,6 +4370,342 @@ index 609177ea5905224239b4984152ab47da1c32c2ee..f2a35bde09add07fee91367627b17968
 +        if not scope.get("path", "").startswith("/api/"):
 +            await self.app(scope, receive, send)
 +            return
+diff --git a/app/core/manufacturing_directory.py b/app/core/manufacturing_directory.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..da40ad5a1ee03b9b4c947b58e0572533c55ba69f
+--- /dev/null
++++ b/app/core/manufacturing_directory.py
+@@ -0,0 +1,306 @@
++"""Resolve manufacturing names from a deployment-owned, read-only directory."""
++
++from __future__ import annotations
++
++import json
++import os
++import re
++from contextlib import contextmanager
++from contextvars import ContextVar
++from dataclasses import dataclass, replace
++from functools import lru_cache
++from pathlib import Path
++
++from .manufacturing_terms import PROCESS_ALIASES
++
++_SETTING = "FAB_MANUFACTURING_DIRECTORY"
++_DEMO_PATH = (
++    Path(__file__).resolve().parents[1] / "demo_data" / "manufacturing_directory.json"
++)
++_CODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
++_TOKEN = re.compile(
++    r"(?<![a-z0-9_.-])[a-z0-9][a-z0-9_.-]{0,63}(?![a-z0-9_.-])", re.IGNORECASE
++)
++_OBJECT_CODE = re.compile(
++    r"(?:机台|设备|产品|型号)(?:编号|代码|ID)?[\s：:#]*$", re.IGNORECASE
++)
++_LIST_SEPARATOR = re.compile(r"\s*(?:和|与|以及|、|，|,|及|\band\b)\s*", re.IGNORECASE)
++_KEYWORDS = {
++    "id",
++    "alarm",
++    "alarms",
++    "cpk",
++    "e10",
++    "mes",
++    "oee",
++    "pm",
++    "sop",
++    "wip",
++    "lot",
++    "yield",
++}
++_LOT = re.compile(r"(?:l\d{4,}-\d+|lot[-_]?[a-z0-9-]+|lca_[a-z0-9]+)", re.IGNORECASE)
++
++
++def directory_mode():
++    setting = os.getenv(_SETTING)
++    if setting is None or not setting.strip():
++        return (
++            "demo"
++            if os.getenv("FAB_EMPLOYEE_LOGIN_MODE", "").lower() == "local_mock"
++            else "off"
++        )
++    return setting.strip()
++
++
++@dataclass(frozen=True)
++class Asset:
++    kind: str
++    id: str
++    process: str
++    department: str
++
++
++@dataclass(frozen=True)
++class Mentions:
++    equipment: tuple[Asset, ...]
++    products: tuple[Asset, ...]
++    processes: tuple[str, ...]
++    registered_processes: tuple[str, ...]
++    unresolved: tuple[str, ...]
++
++
++def _match(text, name):
++    return (
++        re.search(
++            r"(?<![a-z0-9_.-])" + re.escape(name) + r"(?![a-z0-9_.-])",
++            text,
++            re.IGNORECASE,
++        )
++        if name.isascii()
++        else name.casefold() in text
++    )
++
++
++class ManufacturingDirectory:
++    def __init__(self, document, *, demo=False):
++        self.demo = demo
++        self.names = {}
++        self.entries = {}
++        self.entry_names = {}
++        if (
++            not isinstance(document, dict)
++            or type(document.get("schema_version")) is not int
++            or document["schema_version"] != 1
++        ):
++            raise ValueError("invalid manufacturing directory")
++        for kind, group in (
++            ("process", "processes"),
++            ("equipment", "equipment"),
++            ("product", "products"),
++        ):
++            rows = document.get(group)
++            if not isinstance(rows, list):
++                raise TypeError("invalid directory list")
++            for row in rows:
++                name, department = row["id"], row.get("department", "")
++                process = row.get("process", "") if kind != "process" else name
++                aliases = row.get("aliases", [])
++                if (
++                    not isinstance(name, str)
++                    or not _CODE.fullmatch(name)
++                    or not isinstance(process, str)
++                    or (process and not _CODE.fullmatch(process))
++                    or (kind == "equipment" and not process)
++                    or not isinstance(department, str)
++                    or (department and not _CODE.fullmatch(department))
++                    or not isinstance(aliases, list)
++                    or not all(
++                        isinstance(a, str) and 0 < len(a.strip()) <= 80 for a in aliases
++                    )
++                ):
++                    raise ValueError("invalid manufacturing entry")
++                asset = Asset(kind, name, process.upper(), department.upper())
++                key = (kind, name.casefold())
++                self.entries.setdefault(key, set()).add(asset)
++                for alias in (name, *aliases):
++                    normalized = alias.strip().casefold()
++                    self.names.setdefault(normalized, set()).add(key)
++                    self.entry_names.setdefault(key, {})[normalized] = None
++
++        self.phrases = tuple(name for name in self.names if not _CODE.fullmatch(name))
++
++    @contextmanager
++    def activate(self):
++        """Bind an explicitly supplied catalog for an embedded or offline execution."""
++        token = _bound.set(self)
++        try:
++            yield self
++        finally:
++            _bound.reset(token)
++
++    def aliases(self, kind, name):
++        key = (kind, name.casefold())
++        return tuple(
++            alias for alias in self.entry_names.get(key, ()) if self.lookup(alias, kind)
++        )
++
++    def process_terms(self, step):
++        terms = []
++        for alias in PROCESS_ALIASES.get(step, ()):
++            asset = self.lookup(alias, "process")
++            if alias.casefold() not in self.names or asset and asset.id.upper() == step:
++                terms.append(alias)
++        return tuple(
++            dict.fromkeys((*terms, *self.aliases("process", step), step.lower()))
++        )
++
++    def lookup(self, text, kind=None):
++        keys = self.names.get(text.casefold(), ())
++        if len(keys) != 1:
++            return None
++        key = next(iter(keys))
++        if len(self.entries[key]) != 1 or self.names[key[1]] != {key}:
++            return None
++        asset = next(iter(self.entries[key]))
++        if kind and asset.kind != kind:
++            return None
++        if asset.kind != "process" and asset.process:
++            process = self.lookup(asset.process, "process")
++            if process and process.id.upper() != asset.process:
++                return replace(asset, process=process.id.upper())
++        return asset
++
++    def department(self, asset):
++        if asset is None:
++            return None
++        step = self.lookup(asset.process, "process") if asset.process else None
++        if asset.process and step is None:
++            return None
++        if (
++            step
++            and asset.department
++            and step.department
++            and asset.department != step.department
++        ):
++            return None
++        return asset.department or (step.department if step else None) or None
++
++    def recognize(self, text, *, check_unknown=True):
++        text = re.sub(
++            r"(?<![a-z0-9_.-])[a-z][a-z0-9_-]*\s*(?=部门)", "", text.casefold()
++        )
++        equipment, products, processes, unknown = [], [], [], []
++        consumed = set()
++        matches = list(_TOKEN.finditer(text))
++        tokens = [match[0].rstrip(".") for match in matches]
++        codes = (token for token in tokens if token in self.names)
++        for alias in dict.fromkeys(
++            (*codes, *(name for name in self.phrases if _match(text, name)))
++        ):
++            consumed.add(alias)
++            asset = self.lookup(alias)
++            if asset is None:
++                unknown.append(alias.upper())
++            elif asset.kind == "process":
++                processes.append(asset.id.upper())
++            elif asset.kind == "equipment":
++                equipment.append(asset)
++            else:
++                products.append(asset)
++        registered = tuple(
++            dict.fromkeys((*processes, *(asset.process for asset in equipment)))
++        )
++        # General vocabulary can identify a topic; authorization uses only registered_processes.
++        for step, aliases in PROCESS_ALIASES.items():
++            if any(
++                alias.casefold() not in self.names and _match(text, alias.casefold())
++                for alias in (step, *aliases)
++            ):
++                processes.append(step)
++        result = Mentions(
++            tuple(dict.fromkeys(equipment)),
++            tuple(dict.fromkeys(products)),
++            tuple(dict.fromkeys((*processes, *(a.process for a in equipment)))),
++            registered,
++            tuple(dict.fromkeys(unknown)),
++        )
++        if not check_unknown:
++            return result
++        for match, word in zip(matches, tokens):
++            if word in consumed or word in _KEYWORDS or _LOT.fullmatch(word):
++                continue
++            if any(
++                _match(word, term)
++                for step in processes
++                for term in (step, *PROCESS_ALIASES.get(step, ()))
++            ):
++                continue
++            has_letter = any(c.isalpha() for c in word)
++            is_identifier = has_letter and any(c.isdigit() for c in word)
++            if not has_letter:
++                continue
++            if is_identifier:
++                unknown.append(word.upper())
++                continue
++            # Up to 80 characters per alias. Bound lookaround even on long uploaded text.
++            prefix = text[max(0, match.start() - 100) : match.start()]
++            suffix = text[match.end() : match.end() + 100]
++            before = _LIST_SEPARATOR.split(prefix)
++            after = _LIST_SEPARATOR.split(suffix, maxsplit=1)
++            listed = (
++                len(before) > 1
++                and not before[-1]
++                and any(before[-2].endswith(alias) for alias in consumed)
++                or len(after) > 1
++                and not after[0]
++                and any(after[1].startswith(alias) for alias in consumed)
++            )
++            if listed or _OBJECT_CODE.search(prefix):
++                unknown.append(word.upper())
++        return replace(result, unresolved=tuple(dict.fromkeys(unknown)))
++
++
++_bound = ContextVar("manufacturing_directory", default=None)
++_EMPTY = ManufacturingDirectory(
++    {"schema_version": 1, "processes": [], "equipment": [], "products": []}
++)
++
++
++@lru_cache(maxsize=8)
++def _load(path, identity, demo):
++    return ManufacturingDirectory(
++        json.loads(path.read_text(encoding="utf-8")), demo=demo
++    )
++
++
++def manufacturing_directory():
++    bound = _bound.get()
++    if bound is not None:
++        return bound
++    mode = directory_mode()
++    if mode == "off":
++        return _EMPTY
++    path = _DEMO_PATH if mode == "demo" else Path(mode)
++    try:
++        if not path.is_absolute():
++            return _EMPTY
++        info = path.stat()
++        return _load(
++            path,
++            (info.st_ino, info.st_ctime_ns, info.st_mtime_ns, info.st_size),
++            mode == "demo",
++        )
++    except (OSError, UnicodeError, ValueError, KeyError, TypeError, AttributeError):
++        return _EMPTY
++
++
++def process_query_terms(text: str) -> tuple[str, ...]:
++    directory = manufacturing_directory()
++    return tuple(
++        dict.fromkeys(
++            term
++            for step in directory.recognize(text, check_unknown=False).processes
++            for term in directory.process_terms(step)
++        )
++    )
+diff --git a/app/core/manufacturing_terms.py b/app/core/manufacturing_terms.py
+index 84773f13fdc94cdfecbc257b5473810b26f6ec9a..a99253b41d332a9086695df3fad647c3e267cde1 100644
+--- a/app/core/manufacturing_terms.py
++++ b/app/core/manufacturing_terms.py
+@@ -32,19 +31,0 @@ PROCESS_ALIASES = {
+-def matched_process_step(text: str) -> str | None:
+-    compact = text.lower().replace(" ", "")
+-    return next(
+-        (
+-            step
+-            for step, aliases in PROCESS_ALIASES.items()
+-            if step.lower() in text.lower()
+-            or any(alias.lower().replace(" ", "") in compact for alias in aliases)
+-        ),
+-        None,
+-    )
+-
+-
+-def process_query_terms(text: str) -> tuple[str, ...]:
+-    step = matched_process_step(text)
+-    if step is None:
+-        return ()
+-    return tuple(dict.fromkeys((*PROCESS_ALIASES[step], step.lower())))
+-
 diff --git a/app/core/settings.py b/app/core/settings.py
 index 3898a13e6fa9e5aee7da3e92143b9f72cb9033a8..d787ad0a94a448d6a177f56185e2ddc47fee2afb 100644
 --- a/app/core/settings.py
@@ -4282,10 +4834,10 @@ index 1c298ca410fbcbb777ef343ffab41f26619bee1b..a82d46e315a33d7bcf230b2cc0c83c7e
 +
 diff --git a/app/demo_data/department_alarms.py b/app/demo_data/department_alarms.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..c6f886e126275bc4ee7a5deb5cde8dde0ec75b76
+index 0000000000000000000000000000000000000000..9cdf1f1a3a67f648e602dc0a52ff25c1b3bb83c6
 --- /dev/null
 +++ b/app/demo_data/department_alarms.py
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,65 @@
 +"""Department-bound alarm source for the explicit local employee fixture."""
 +
 +from datetime import datetime, time, timedelta
@@ -4306,6 +4858,10 @@ index 0000000000000000000000000000000000000000..c6f886e126275bc4ee7a5deb5cde8dde
 +
 +class DepartmentAlarms:
 +    equipment: ClassVar[dict[str, tuple[str, ...]]] = {"ET": ("ET-A1",), "WET": ("WET-B1", "WET-B2")}
++
++    @classmethod
++    def supports(cls, department):
++        return department in cls.equipment
 +
 +    def __init__(self, department, window):
 +        self.department = department
@@ -4418,6 +4974,408 @@ index 0000000000000000000000000000000000000000..a8085e2dbe8fa7bc77b2f4719dd2f0ff
 +        verify_mock_credentials,
 +        PersonnelQuery(mock_personnel_table, "employees", "department"),
 +    )
+diff --git a/app/demo_data/manufacturing_directory.json b/app/demo_data/manufacturing_directory.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..a30a2d6079d276195dafc12f23cf6714fbad136b
+--- /dev/null
++++ b/app/demo_data/manufacturing_directory.json
+@@ -0,0 +1,244 @@
++{
++  "schema_version": 1,
++  "processes": [
++    {
++      "id": "LITHO",
++      "department": "PH",
++      "aliases": [
++        "光刻",
++        "曝光",
++        "lithography",
++        "photolithography"
++      ]
++    },
++    {
++      "id": "ETCH",
++      "department": "ET",
++      "aliases": [
++        "刻蚀",
++        "蚀刻",
++        "etching"
++      ]
++    },
++    {
++      "id": "CVD",
++      "aliases": [
++        "化学气相沉积",
++        "chemical vapor deposition"
++      ]
++    },
++    {
++      "id": "PVD",
++      "aliases": [
++        "物理气相沉积",
++        "溅射",
++        "physical vapor deposition",
++        "sputtering"
++      ]
++    },
++    {
++      "id": "DIFFUSION",
++      "aliases": [
++        "扩散",
++        "炉管",
++        "氧化炉",
++        "oxidation furnace"
++      ]
++    },
++    {
++      "id": "IMPLANT",
++      "aliases": [
++        "离子注入",
++        "注入机",
++        "ion implantation"
++      ]
++    },
++    {
++      "id": "CMP",
++      "aliases": [
++        "化学机械研磨",
++        "化学机械抛光",
++        "chemical mechanical polishing"
++      ]
++    },
++    {
++      "id": "CLEAN",
++      "department": "WET",
++      "aliases": [
++        "WET",
++        "湿法",
++        "清洗",
++        "cleaning",
++        "wet clean"
++      ]
++    },
++    {
++      "id": "METROLOGY",
++      "aliases": [
++        "量测",
++        "测量",
++        "检测",
++        "inspection"
++      ]
++    },
++    {
++      "id": "EPI",
++      "department": "EPI",
++      "aliases": [
++        "外延",
++        "MOCVD"
++      ]
++    }
++  ],
++  "equipment": [
++    {
++      "id": "LITHO-01",
++      "process": "LITHO"
++    },
++    {
++      "id": "LITHO-02",
++      "process": "LITHO"
++    },
++    {
++      "id": "LITHO-03",
++      "process": "LITHO"
++    },
++    {
++      "id": "ETCH-01",
++      "process": "ETCH"
++    },
++    {
++      "id": "ETCH-02",
++      "process": "ETCH"
++    },
++    {
++      "id": "ETCH-03",
++      "process": "ETCH"
++    },
++    {
++      "id": "ETCH-04",
++      "process": "ETCH"
++    },
++    {
++      "id": "ETCH-07",
++      "process": "ETCH"
++    },
++    {
++      "id": "ET-A1",
++      "process": "ETCH"
++    },
++    {
++      "id": "CVD-01",
++      "process": "CVD"
++    },
++    {
++      "id": "CVD-02",
++      "process": "CVD"
++    },
++    {
++      "id": "CVD-03",
++      "process": "CVD"
++    },
++    {
++      "id": "PVD-01",
++      "process": "PVD"
++    },
++    {
++      "id": "PVD-02",
++      "process": "PVD"
++    },
++    {
++      "id": "PVD-03",
++      "process": "PVD"
++    },
++    {
++      "id": "DIFFUSION-01",
++      "process": "DIFFUSION"
++    },
++    {
++      "id": "DIFFUSION-02",
++      "process": "DIFFUSION"
++    },
++    {
++      "id": "DIFFUSION-03",
++      "process": "DIFFUSION"
++    },
++    {
++      "id": "IMPLANT-01",
++      "process": "IMPLANT"
++    },
++    {
++      "id": "IMPLANT-02",
++      "process": "IMPLANT"
++    },
++    {
++      "id": "IMPLANT-03",
++      "process": "IMPLANT"
++    },
++    {
++      "id": "CMP-01",
++      "process": "CMP"
++    },
++    {
++      "id": "CMP-02",
++      "process": "CMP"
++    },
++    {
++      "id": "CMP-03",
++      "process": "CMP"
++    },
++    {
++      "id": "CMP-12A",
++      "process": "CMP"
++    },
++    {
++      "id": "CLEAN-01",
++      "process": "CLEAN"
++    },
++    {
++      "id": "CLEAN-02",
++      "process": "CLEAN"
++    },
++    {
++      "id": "CLEAN-03",
++      "process": "CLEAN"
++    },
++    {
++      "id": "WET-B1",
++      "process": "CLEAN"
++    },
++    {
++      "id": "WET-B2",
++      "process": "CLEAN"
++    },
++    {
++      "id": "METROLOGY-01",
++      "process": "METROLOGY"
++    },
++    {
++      "id": "METROLOGY-02",
++      "process": "METROLOGY"
++    },
++    {
++      "id": "METROLOGY-03",
++      "process": "METROLOGY"
++    }
++  ],
++  "products": [
++    {
++      "id": "Orion-A1"
++    },
++    {
++      "id": "Orion-A2"
++    },
++    {
++      "id": "Nova-P1"
++    },
++    {
++      "id": "Nova-P2"
++    },
++    {
++      "id": "Atlas-M1"
++    }
++  ]
++}
+diff --git a/app/intent_runtime/routing.py b/app/intent_runtime/routing.py
+index a365761c7d7366acdf5e7a2c23e978f1323c3383..825dec7f5aef455ea677fb5b474f3e96c7d47200 100644
+--- a/app/intent_runtime/routing.py
++++ b/app/intent_runtime/routing.py
+@@ -5,0 +6,2 @@ from datetime import date
++from app.core.manufacturing_directory import manufacturing_directory
++
+@@ -12 +13,0 @@ from .rules import (
+-    _EQUIPMENT_PATTERN,
+@@ -28 +29 @@ from .rules import (
+-from .scope import _manufacturing_scope_resolution, _process_steps
++from .scope import _manufacturing_scope_resolution
+@@ -35,2 +36,4 @@ def route_question(question: str, current_date: date | None = None) -> IntentRou
+-    equipment_ids = tuple(dict.fromkeys(match.group(0).upper() for match in _EQUIPMENT_PATTERN.finditer(normalized)))
+-    process_steps = _process_steps(normalized, equipment_ids)
++    names = manufacturing_directory().recognize(normalized)
++    equipment_ids = tuple(asset.id for asset in names.equipment)
++    process_steps = names.processes
++    named_asset = bool(names.equipment or names.products)
+@@ -38 +41 @@ def route_question(question: str, current_date: date | None = None) -> IntentRou
+-    request_type = _request_type(normalized, scores)
++    request_type = _request_type(normalized, scores, named_asset)
+@@ -61 +64 @@ def route_question(question: str, current_date: date | None = None) -> IntentRou
+-        _has_operation_target(_active_request_text(normalized))
++        _has_operation_target(_active_request_text(normalized), named_asset)
+@@ -121 +123,0 @@ def route_question(question: str, current_date: date | None = None) -> IntentRou
+-        normalized,
+@@ -125,0 +128 @@ def route_question(question: str, current_date: date | None = None) -> IntentRou
++        names,
+@@ -130 +133 @@ def route_question(question: str, current_date: date | None = None) -> IntentRou
+-            f"未能将{mentions}映射到现有制程、产品或设备组。请确认它代表什么，或明确是否需要整厂分析。"
++            f"未能将{mentions}映射到现有制程、产品或设备组。请确认对象的登记名称或补充所属部门。"
+diff --git a/app/intent_runtime/rules.py b/app/intent_runtime/rules.py
+index bf195e81ec47d674a09f00723c683615d6681ef4..dfb0d5c4929d68d5ebe9f3809a81f5d9ae449044 100644
+--- a/app/intent_runtime/rules.py
++++ b/app/intent_runtime/rules.py
+@@ -5 +4,0 @@ import re
+-from app.core.manufacturing_terms import MANUFACTURING_STEPS
+@@ -121,4 +119,0 @@ _INTENT_PRIORITY = tuple(_INTENT_RULES)
+-_EQUIPMENT_PATTERN = re.compile(
+-    rf"(?<![0-9A-Za-z])(?:{'|'.join(MANUFACTURING_STEPS)})-[0-9]{{1,3}}[A-Z]?(?![0-9A-Za-z])",
+-    re.IGNORECASE,
+-)
+@@ -268 +263 @@ def _active_request_text(normalized: str) -> str:
+-def _has_operation_target(normalized: str) -> bool:
++def _has_operation_target(normalized: str, named_asset: bool = False) -> bool:
+@@ -270 +265 @@ def _has_operation_target(normalized: str) -> bool:
+-        _OPERATION_TARGET.search(normalized) or _EQUIPMENT_PATTERN.search(normalized)
++        _OPERATION_TARGET.search(normalized) or named_asset
+@@ -281 +276 @@ def _business_topics(scores: dict[str, int], process_steps: tuple[str, ...]) ->
+-def _request_type(normalized: str, scores: dict[str, int]) -> RequestType:
++def _request_type(normalized: str, scores: dict[str, int], named_asset: bool = False) -> RequestType:
+@@ -287 +282 @@ def _request_type(normalized: str, scores: dict[str, int]) -> RequestType:
+-    live = _has_operation_target(text)
++    live = _has_operation_target(text, named_asset)
+diff --git a/app/intent_runtime/scope.py b/app/intent_runtime/scope.py
+index 05f4cb00c3088b91e3d480b963af451ac439dccc..f61304644fad1fe1a05af8406b345407dcff5a6b 100644
+--- a/app/intent_runtime/scope.py
++++ b/app/intent_runtime/scope.py
+@@ -5 +4,0 @@ import re
+-from app.core.manufacturing_terms import MANUFACTURING_STEPS, PROCESS_ALIASES
+@@ -7 +6 @@ from .contracts import ManufacturingScopeResolution
+-from .rules import _FAB_SCOPE_PATTERN, _contains
++from .rules import _FAB_SCOPE_PATTERN
+@@ -18,8 +16,0 @@ _SCOPE_CODE_STOPWORDS = {
+-_KNOWN_PRODUCTS = ("Orion-A1", "Orion-A2", "Nova-P1", "Nova-P2", "Atlas-M1")
+-def _process_steps(normalized: str, equipment_ids: tuple[str, ...]) -> tuple[str, ...]:
+-    found: set[str] = {equipment_id.split("-", 1)[0] for equipment_id in equipment_ids}
+-    for process_step, aliases in PROCESS_ALIASES.items():
+-        terms = (process_step.lower(), *aliases)
+-        if any(_contains(normalized, term.lower()) for term in terms):
+-            found.add(process_step)
+-    return tuple(step for step in MANUFACTURING_STEPS if step in found)
+@@ -54 +44,0 @@ def _manufacturing_scope_resolution(
+-    question: str,
+@@ -58,0 +49 @@ def _manufacturing_scope_resolution(
++    names,
+@@ -65,0 +57,2 @@ def _manufacturing_scope_resolution(
++    if names.unresolved:
++        return ManufacturingScopeResolution("unknown", (), names.unresolved, "deterministic", 0.99, True)
+@@ -71 +64 @@ def _manufacturing_scope_resolution(
+-    products = tuple(product for product in _KNOWN_PRODUCTS if product.lower() in normalized)
++    products = tuple(asset.id for asset in names.products)
+diff --git a/app/knowledge/decision.py b/app/knowledge/decision.py
+index 9f9f28a354541b421d64d22e403121b38c86cb24..054eab05ac7db71a980692405aeeb36571ccc5cd 100644
+--- a/app/knowledge/decision.py
++++ b/app/knowledge/decision.py
+@@ -8 +8 @@ from typing import Any, Literal
+-from app.core.manufacturing_terms import process_query_terms
++from app.core.manufacturing_directory import process_query_terms
+diff --git a/app/knowledge/ranking.py b/app/knowledge/ranking.py
+index 141d1623ef4851141fdf9e1e8daba44ac9cd3ec0..b3fe5d6bc00484709f387e22337b8cd1250705b2 100644
+--- a/app/knowledge/ranking.py
++++ b/app/knowledge/ranking.py
+@@ -4,0 +5,2 @@ from datetime import date
++from app.core.manufacturing_directory import manufacturing_directory
++
+@@ -9,0 +12,2 @@ def _metadata_rerank(candidates: list[dict], filters: dict, limit: int, source_t
++    equipment_id = filters.get("equipment_id")
++    equipment = manufacturing_directory().lookup(equipment_id, "equipment") if equipment_id else None
+@@ -19 +22,0 @@ def _metadata_rerank(candidates: list[dict], filters: dict, limit: int, source_t
+-        equipment_id = filters.get("equipment_id")
+@@ -49 +52 @@ def _metadata_rerank(candidates: list[dict], filters: dict, limit: int, source_t
+-            elif equipment_id and family == equipment_id.split("-", 1)[0]:
++            elif equipment and family == equipment.process:
+diff --git a/app/knowledge/search_policy.py b/app/knowledge/search_policy.py
+index 3214b939bf59b39e8a1c0b4be12bc29b2ba5f6e3..c393c65c753260ecde28392d28355073a45428be 100644
+--- a/app/knowledge/search_policy.py
++++ b/app/knowledge/search_policy.py
+@@ -8,5 +8,2 @@ from collections.abc import Mapping
+-from app.core.manufacturing_terms import (
+-    ANALYSIS_SCOPES,
+-    MANUFACTURING_STEPS,
+-    matched_process_step,
+-)
++from app.core.manufacturing_directory import manufacturing_directory
++from app.core.manufacturing_terms import ANALYSIS_SCOPES
+@@ -38,5 +35,4 @@ def infer_filters_from_aliases(
+-    equipment_families = "|".join(re.escape(step) for step in MANUFACTURING_STEPS)
+-    inferred_equipment = (
+-        equipment_id.upper()
+-        if equipment_id
+-        else next(iter(re.findall(rf"\b(?:{equipment_families})-\d+\b", upper)), None)
++    directory = manufacturing_directory()
++    names = directory.recognize(query)
++    asset = directory.lookup(equipment_id, "equipment") if equipment_id else (
++        names.equipment[0] if len(names.equipment) == 1 and not names.unresolved else None
+@@ -44,3 +40,7 @@ def infer_filters_from_aliases(
+-    inferred_step = process_step.upper() if process_step else None
+-    if inferred_step is None and inferred_equipment:
+-        inferred_step = inferred_equipment.split("-", 1)[0]
++    inferred_equipment = asset.id if asset else equipment_id
++    explicit_step = directory.lookup(process_step, "process") if process_step else None
++    inferred_step = explicit_step.id if explicit_step else process_step.upper() if process_step else None
++    if inferred_step is None and asset:
++        inferred_step = asset.process
++    if inferred_step is None and not names.unresolved:
++        inferred_step = next(iter(names.processes), None)
+@@ -48,5 +48 @@ def infer_filters_from_aliases(
+-        inferred_step = next(
+-            (step for step in PROCESS_STEPS if re.search(rf"\b{step}\b", upper)), None
+-        )
+-    if inferred_step is None:
+-        inferred_step = matched_process_step(query)
++        inferred_step = next((step for step in ("WIP", "YIELD", "EQUIPMENT") if re.search(rf"\b{step}\b", upper)), None)
+diff --git a/app/knowledge/search_query.py b/app/knowledge/search_query.py
+index 06136899de8511f11ea00b1c5a8ef2277428666c..7d50cf19530843021974459130cfcc6dd6762bb5 100644
+--- a/app/knowledge/search_query.py
++++ b/app/knowledge/search_query.py
+@@ -6 +6 @@ import re
+-from app.core.manufacturing_terms import process_query_terms
++from app.core.manufacturing_directory import process_query_terms
 diff --git a/app/knowledge/shared_documents.py b/app/knowledge/shared_documents.py
 index 3aaa6dbb38fb1ef4fa18053d90afe9fe1239d6e4..6eac3bc752a46bbc7ed1ea49ab3bf5cd8b378363 100644
 --- a/app/knowledge/shared_documents.py
@@ -5104,6 +6062,48 @@ index e0cdb2a95eb165204ad8effb69760695401d36b6..b688f512c410fa7ba0fe33cf4322249a
 @@ -310 +310 @@ class ToolResultStore:
 -                if not authorize_snapshot(metadata, content):
 +                if not authorize_snapshot({**metadata, "result_ref": result_ref}, content):
+diff --git a/app/personal_knowledge_runtime/metadata.py b/app/personal_knowledge_runtime/metadata.py
+index 203ad7fd48c9a741b40f7a7eedb163d740bb7f9c..166dc6565196badc9c122458b4f09bdc749ecac7 100644
+--- a/app/personal_knowledge_runtime/metadata.py
++++ b/app/personal_knowledge_runtime/metadata.py
+@@ -10 +10 @@ from pydantic import ValidationError
+-from app.core.manufacturing_terms import MANUFACTURING_STEPS, PROCESS_ALIASES
++from app.core.manufacturing_directory import manufacturing_directory
+@@ -82,7 +82 @@ def _automatic_tags(title: str, filename: str, sections: Iterable[ExtractedSecti
+-    tags: list[str] = []
+-    for step in MANUFACTURING_STEPS:
+-        aliases = PROCESS_ALIASES[step]
+-        if step.casefold() in text.casefold() or any(
+-            alias.casefold().replace(" ", "") in compact for alias in aliases
+-        ):
+-            tags.append(step)
++    tags = list(manufacturing_directory().recognize(text, check_unknown=False).processes)
+diff --git a/app/personal_knowledge_runtime/service.py b/app/personal_knowledge_runtime/service.py
+index e0e0d02d409f9893a5e5da0009e19ed0ffae7589..b9c319a19a492eda6884ceaead94928b33a4812c 100644
+--- a/app/personal_knowledge_runtime/service.py
++++ b/app/personal_knowledge_runtime/service.py
+@@ -38 +38 @@ from .metadata import (
+-from app.core.manufacturing_terms import process_query_terms
++from app.core.manufacturing_directory import process_query_terms
+diff --git a/app/planning_runtime/duty_planner.py b/app/planning_runtime/duty_planner.py
+index 872d73790a10f3a73689c701bd196704311a0cbd..f54d6ac51f6ecb0b57523d5e2e60769b37fdda49 100644
+--- a/app/planning_runtime/duty_planner.py
++++ b/app/planning_runtime/duty_planner.py
+@@ -8,0 +9 @@ from datetime import date
++from ..core.manufacturing_directory import manufacturing_directory
+@@ -68 +69 @@ def resolve_lookup_reply(question: str, history: list[dict]) -> str | None:
+-        or not re.fullmatch(r"[A-Z]+-[0-9]{1,3}[A-Z]?", ids[0])
++        or manufacturing_directory().lookup(ids[0], "equipment") is None
+diff --git a/app/planning_runtime/scope.py b/app/planning_runtime/scope.py
+index b5625fe20602575fb28ba8b40ca20c0316462309..93943ae483ec616151b46ccf2880b5021a258602 100644
+--- a/app/planning_runtime/scope.py
++++ b/app/planning_runtime/scope.py
+@@ -7 +7 @@ from ..intent_runtime.contracts import IntentRoute
+-from app.core.manufacturing_terms import PROCESS_ALIASES
++from app.core.manufacturing_directory import manufacturing_directory
+@@ -22 +22 @@ def _analysis_scope_contract(route: IntentRoute, resolved: dict[str, Any] | None
+-            labels.extend(PROCESS_ALIASES.get(process_step, ()))
++            labels.extend(manufacturing_directory().process_terms(process_step))
 diff --git a/app/skills/et-equipment-diagnostic/SKILL.md b/app/skills/et-equipment-diagnostic/SKILL.md
 new file mode 100644
 index 0000000000000000000000000000000000000000..d5d1495a06dfc1092e2f55e94c083ab0741109fc
@@ -5355,8 +6355,21 @@ index 155813a151644e401cd8c21d8f6a75912e74765c..bb669b77b3bc9e35d29cd8cb3f01c0ef
 @@ -133 +136 @@ class RequestAuditMiddleware:
 -                    full_content={"error_message": str(exc), "traceback": traceback.format_exc()},
 +                    full_content=None if auth_request else {"error_message": str(exc), "traceback": traceback.format_exc()},
+diff --git a/app/tools/knowledge_search/runtime_search.py b/app/tools/knowledge_search/runtime_search.py
+index 81cd9ace23e40d09824e3b7164484d4093e5e402..436305f217c3510c8d7bdafc651a05456b978aa3 100644
+--- a/app/tools/knowledge_search/runtime_search.py
++++ b/app/tools/knowledge_search/runtime_search.py
+@@ -18 +18 @@ from app.knowledge.sqlite_backend import SqliteFactorySearchBackend
+-from app.core.manufacturing_terms import process_query_terms
++from app.core.manufacturing_directory import process_query_terms
+diff --git a/app/tools/named_queries/contracts.py b/app/tools/named_queries/contracts.py
+index f30fcc18789e0eef2869542d16c6883f9c597a48..b74e82decfc90eadab74d46f3da0c5403f5289ea 100644
+--- a/app/tools/named_queries/contracts.py
++++ b/app/tools/named_queries/contracts.py
+@@ -45,0 +46 @@ _LOT_KINDS = _KINDS - _DATED_KINDS
++LOT_QUERY_TOOLS = frozenset(name for name, kind in TOOL_KINDS.items() if kind in _LOT_KINDS)
 diff --git a/evaluations/mod_003_boundaries_v1.json b/evaluations/mod_003_boundaries_v1.json
-index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..9ee17b159979fbb2d2cb32a32199ac28f2904b0f 100644
+index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..63d92a4d5049d2c31f9b780b572b5778950dfb6e 100644
 --- a/evaluations/mod_003_boundaries_v1.json
 +++ b/evaluations/mod_003_boundaries_v1.json
 @@ -374,0 +375,10 @@
@@ -5394,7 +6407,13 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..9ee17b159979fbb2d2cb32a32199ac28
 +      "primary_module": "core_contracts_configuration",
 +      "artifact_group": "platform_core"
 +    },
-@@ -781,0 +812,10 @@
+@@ -719,0 +750,5 @@
++    {
++      "path": "app/core/manufacturing_directory.py",
++      "primary_module": "core_contracts_configuration",
++      "artifact_group": "platform_core"
++    },
+@@ -781,0 +817,10 @@
 +    {
 +      "path": "app/demo_data/department_alarms.py",
 +      "primary_module": "simulation",
@@ -5405,7 +6424,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..9ee17b159979fbb2d2cb32a32199ac28
 +      "primary_module": "simulation",
 +      "artifact_group": "simulation_fixtures"
 +    },
-@@ -1076,0 +1117,10 @@
+@@ -1076,0 +1122,10 @@
 +    {
 +      "path": "app/persistence/employee_access.py",
 +      "primary_module": "persistence",
@@ -5416,19 +6435,25 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..9ee17b159979fbb2d2cb32a32199ac28
 +      "primary_module": "persistence",
 +      "artifact_group": "enterprise_adapters"
 +    },
-@@ -1086,0 +1137,5 @@
+@@ -1086,0 +1142,5 @@
 +    {
 +      "path": "app/persistence/personnel_directory.py",
 +      "primary_module": "persistence",
 +      "artifact_group": "enterprise_adapters"
 +    },
-@@ -1261,0 +1317,5 @@
+@@ -1261,0 +1322,5 @@
 +    {
 +      "path": "app/skills/import_package.py",
 +      "primary_module": "skills",
 +      "artifact_group": "platform_core"
 +    },
-@@ -2414,0 +2475,15 @@
+@@ -1766,0 +1832,5 @@
++    {
++      "path": "app/core/manufacturing_directory.py",
++      "reason": "Decision routing and the two retrieval ZIPs resolve names from the same read-only directory.",
++      "unique_owner": "platform_core"
++    },
+@@ -2414,0 +2485,15 @@
 +    {
 +      "source_file": "app/bootstrap/skill_imports.py",
 +      "imports": [
@@ -5444,9 +6469,9 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..9ee17b159979fbb2d2cb32a32199ac28
 +      ],
 +      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
 +    },
-@@ -2444,0 +2520 @@
+@@ -2444,0 +2530 @@
 +        "db.execute",
-@@ -2510,0 +2587,15 @@
+@@ -2510,0 +2597,15 @@
 +    {
 +      "source_file": "app/demo_data/employee_directory.py",
 +      "imports": [
@@ -5462,7 +6487,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..9ee17b159979fbb2d2cb32a32199ac28
 +      ],
 +      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
 +    },
-@@ -2611,0 +2703,31 @@
+@@ -2611,0 +2713,31 @@
 +    {
 +      "source_file": "app/persistence/employee_access.py",
 +      "imports": [
@@ -5494,7 +6519,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..9ee17b159979fbb2d2cb32a32199ac28
 +      ],
 +      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
 +    },
-@@ -2652,0 +2775,9 @@
+@@ -2652,0 +2785,9 @@
 +    {
 +      "source_file": "app/persistence/personnel_directory.py",
 +      "imports": [],
@@ -5504,7 +6529,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..9ee17b159979fbb2d2cb32a32199ac28
 +      "table_hints": [],
 +      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
 +    },
-@@ -2999,0 +3131,8 @@
+@@ -2999,0 +3141,8 @@
 +      {
 +        "source_file": "app/demo_data/employee_directory.py",
 +        "owner": "simulation",
@@ -5513,10 +6538,10 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..9ee17b159979fbb2d2cb32a32199ac28
 +        "init_effects": "Each explicit mock lookup builds an isolated fixture table and switches the connection to query-only.",
 +        "exit_task": "P5"
 +      },
-@@ -3012 +3151 @@
+@@ -3012 +3161 @@
 -        "stores": "documents (dedicated documents.db) and uploaded source files",
 +        "stores": "documents, area policies and personal administrator resource audit (dedicated documents.db), plus uploaded source files",
-@@ -3055,0 +3195,16 @@
+@@ -3055,0 +3205,16 @@
 +      {
 +        "source_file": "app/persistence/employee_access.py",
 +        "owner": "persistence",
@@ -5533,7 +6558,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..9ee17b159979fbb2d2cb32a32199ac28
 +        "init_effects": "An admitted login rotates an opaque session. Protected requests refresh membership on expiry and logout deletes the session.",
 +        "exit_task": "P5"
 +      },
-@@ -3071,0 +3227,8 @@
+@@ -3071,0 +3237,8 @@
 +      {
 +        "source_file": "app/persistence/personnel_directory.py",
 +        "owner": "persistence",
@@ -5542,10 +6567,10 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..9ee17b159979fbb2d2cb32a32199ac28
 +        "init_effects": "One bound SELECT through the configured connection. No personnel writes; P1 uses an offline fixture.",
 +        "exit_task": "P5"
 +      },
-@@ -3228 +3391 @@
+@@ -3228 +3401 @@
 -        "stores": "Instance-local capability directory registrations",
 +        "stores": "Instance-local capability registrations and personal administrator resource audit",
-@@ -3230,0 +3394,8 @@
+@@ -3230,0 +3404,8 @@
 +      },
 +      {
 +        "source_file": "app/bootstrap/skill_imports.py",
@@ -5554,17 +6579,45 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..9ee17b159979fbb2d2cb32a32199ac28
 +        "stores": "Instance-local Skill drafts, published versions and declarative package files",
 +        "exit_task": "Retained application-owned Skill publication store",
 +        "init_effects": "An administrator import creates draft and version tables in capability_directory.db. Publishing writes immutable package files and promotes the registration in one database transaction."
+diff --git a/evaluations/mod_009_tool_sources_v1.json b/evaluations/mod_009_tool_sources_v1.json
+index 99759b1edc06b9d20101862b19b4bcccc00c8e67..5099dadb05494bc0d99b5bc2c253fe3f531a9083 100644
+--- a/evaluations/mod_009_tool_sources_v1.json
++++ b/evaluations/mod_009_tool_sources_v1.json
+@@ -142,0 +143 @@
++    "app/core/manufacturing_directory.py",
 diff --git a/evaluations/mod_024_release_v1.json b/evaluations/mod_024_release_v1.json
-index ea57ffe3b84fd4efec41b52daa490855fc987372..d97a1e8e90b38323bc0373eceff32d0fc490ee28 100644
+index ea57ffe3b84fd4efec41b52daa490855fc987372..aa90f1358efb22e3e1f7b89f354120651397e680 100644
 --- a/evaluations/mod_024_release_v1.json
 +++ b/evaluations/mod_024_release_v1.json
-@@ -4,0 +5,6 @@
+@@ -4,0 +5,7 @@
 +  "application_resources": [
++    "app/demo_data/manufacturing_directory.json",
 +    "app/skills/et-equipment-diagnostic/SKILL.md",
 +    "app/skills/et-equipment-diagnostic/manifest.json",
 +    "app/skills/wet-equipment-diagnostic/SKILL.md",
 +    "app/skills/wet-equipment-diagnostic/manifest.json"
 +  ],
+@@ -12,0 +20 @@
++      "resource_files": ["app/demo_data/manufacturing_directory.json"],
+@@ -108,0 +117 @@
++        "app/core/manufacturing_directory.py",
+@@ -207,0 +217 @@
++        "app/core/manufacturing_directory.py",
+@@ -245,0 +256 @@
++        "app/demo_data/manufacturing_directory.json",
+diff --git a/evaluations/portable_units_v1.json b/evaluations/portable_units_v1.json
+index 2ff3f64f5ee0c4384ba66ac585b8bc24afbbfc03..ccf210fc6db41ef47b7a3e8652b05194b24e77be 100644
+--- a/evaluations/portable_units_v1.json
++++ b/evaluations/portable_units_v1.json
+@@ -27,0 +28,2 @@
++        "app/core/manufacturing_directory.py",
++        "app/demo_data/manufacturing_directory.json",
+@@ -94,0 +97,2 @@
++        "app/core/__init__.py",
++        "app/core/manufacturing_directory.py",
+@@ -106,0 +111,2 @@
++        "app/core/__init__.py",
++        "app/core/manufacturing_directory.py",
 diff --git a/frontend/static/admin.css b/frontend/static/admin.css
 index dcc1b0227c59c79762d8faa620dd8de889859603..7af4f89d6b4761a5a0a8096c0a5cd688731f21bd 100644
 --- a/frontend/static/admin.css
@@ -6646,8 +7699,20 @@ index 4b589862f983b0aca53aeb2a8d643e4aa28a761f..da5f6856c6cee319cc6754ff766be283
 -[data-my-catalog-body] summary { cursor: pointer; font-size: 14px; overflow-wrap: anywhere; }
 -[data-my-catalog-body] small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
 -[data-my-catalog-body] p { color: var(--ink-2); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+diff --git a/scripts/build_portable_unit.py b/scripts/build_portable_unit.py
+index cbd1726b240d39c91f736dde60f61d9346c39258..65029b7fc29815b57bf90badc4150f31d7d89ffd 100644
+--- a/scripts/build_portable_unit.py
++++ b/scripts/build_portable_unit.py
+@@ -248 +248,6 @@ def verify_bundle(archive_path: Path) -> None:
+-                "report = evaluator.evaluate(evaluator.DEFAULT_DATASET)\n"
++                "import json\n"
++                "from pathlib import Path\n"
++                "from app.core.manufacturing_directory import ManufacturingDirectory\n"
++                "sample = json.loads(Path('app/demo_data/manufacturing_directory.json').read_text(encoding='utf-8'))\n"
++                "with ManufacturingDirectory(sample).activate():\n"
++                "    report = evaluator.evaluate(evaluator.DEFAULT_DATASET)\n"
 diff --git a/scripts/module_release.py b/scripts/module_release.py
-index e38990f3415c4f345264673167784b77b1e3976c..7eea3deac2ee66e5ac8c45318e73f1403f800a40 100644
+index e38990f3415c4f345264673167784b77b1e3976c..bdce58a7f015f2a15b53b39c7f3fc5c9fa5e7207 100644
 --- a/scripts/module_release.py
 +++ b/scripts/module_release.py
 @@ -91 +91,7 @@ def ownership() -> tuple[dict[str, str], list[str]]:
@@ -6655,7 +7720,38 @@ index e38990f3415c4f345264673167784b77b1e3976c..7eea3deac2ee66e5ac8c45318e73f140
 +    spec = load_spec()
 +    for member in spec.get("application_resources", []):
 +        relative = _safe(member)
-+        if relative.parts[:2] != ("app", "skills") or member in result or not (ROOT / relative).is_file():
-+            raise ValueError(f"invalid application skill resource: {member}")
++        if (relative.parts[:2] != ("app", "skills") and member != "app/demo_data/manufacturing_directory.json") or member in result or not (ROOT / relative).is_file():
++            raise ValueError(f"invalid application resource: {member}")
 +        result[member] = "application_bundle"
 +    for relative in spec.get("skill_assets", []):
+@@ -130,6 +136,7 @@ def profile_sources(spec: dict[str, Any] | None = None) -> dict[str, list[str]]:
+-    resources = spec["profiles"]["skill_release"].get("resource_files", [])
+-    if not isinstance(resources, list) or len(resources) != len(set(resources)):
+-        raise ValueError("skill_release resources are invalid")
+-    for item in resources:
+-        if not isinstance(item, str) or item not in owners:
+-            raise ValueError(f"unknown skill resource: {item!r}")
++    for name in sources:
++        resources = spec["profiles"][name].get("resource_files", [])
++        if not isinstance(resources, list) or len(resources) != len(set(resources)):
++            raise ValueError(f"{name} resources are invalid")
++        for item in resources:
++            if not isinstance(item, str) or item not in owners:
++                raise ValueError(f"unknown {name} resource: {item!r}")
+@@ -186 +193,2 @@ def build(output: Path, *, build_id: str | None = None) -> dict[str, Any]:
+-    selected.update(spec["profiles"]["skill_release"].get("resource_files", []))
++    for name in sources:
++        selected.update(spec["profiles"][name].get("resource_files", []))
+diff --git a/scripts/verify_module_release.py b/scripts/verify_module_release.py
+index 704cfa82a13845da5169ea55899aa3c8a68f8327..ce93bd2331ce137ee5a519931229921e8aaf6cad 100644
+--- a/scripts/verify_module_release.py
++++ b/scripts/verify_module_release.py
+@@ -179,0 +180,6 @@ import asyncio
++from contextlib import ExitStack
++from app.core.manufacturing_directory import ManufacturingDirectory
++from app import core
++catalog_path = Path(core.__file__).resolve().parents[1] / 'demo_data' / 'manufacturing_directory.json'
++catalog_context = ExitStack()
++catalog_context.enter_context(ManufacturingDirectory(json.loads(catalog_path.read_text(encoding='utf-8'))).activate())
+@@ -227,0 +234 @@ else: raise AssertionError('disabled release accepted a new application run')
++catalog_context.close()

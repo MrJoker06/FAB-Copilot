@@ -511,6 +511,38 @@ class RegisteredMemberSkillTests(unittest.TestCase):
                 self.assertEqual(page["members"], expected["members"])
         self.assertEqual(self.calls, [(self.name, self.subject.user_id)] * 2)
 
+    def test_setting_a_real_directory_preserves_owner_bound_snapshot_skill(self):
+        with tempfile.TemporaryDirectory() as raw:
+            path = Path(raw) / "directory.json"
+            path.write_text('{"schema_version":1,"equipment":[],"products":[],"processes":[]}', encoding="utf-8")
+            with patch.dict(os.environ, {"FAB_MANUFACTURING_DIRECTORY": str(path)}):
+                for stream in (False, True):
+                    result = self.result(self.chat(stream, "复核快照成员 " + self.ref), stream)
+                    self.assertEqual(result["skill_execution"]["id"], self.name)
+                    self.assertIn("命中 6，未命中 1，未知 1，分母 8", result["answer"])
+                self.assertEqual(self.calls, [(self.name, self.subject.user_id)] * 2)
+
+    def test_verified_owner_can_use_the_same_snapshot_with_configured_directory(self):
+        from app.core.identity import VERIFIED_IDENTITY_SCOPE_KEY
+        from app.core.identity_contracts import IdentityClaims
+
+        async def upstream(scope, receive, send):
+            if scope["type"] == "http":
+                scope[VERIFIED_IDENTITY_SCOPE_KEY] = IdentityClaims(
+                    self.subject.tenant_id, self.subject.user_id, authentication_scheme="verified", modules=("ET",)
+                )
+            await main.app(scope, receive, send)
+
+        with tempfile.TemporaryDirectory() as raw, TestClient(upstream) as client:
+            path = Path(raw) / "directory.json"
+            path.write_text('{"schema_version":1,"equipment":[],"products":[],"processes":[]}', encoding="utf-8")
+            with patch.object(self, "client", client), patch.dict(os.environ, {"FAB_MANUFACTURING_DIRECTORY": str(path), "FAB_REQUIRE_VERIFIED_IDENTITY": "true"}):
+                for stream in (False, True):
+                    result = self.result(self.chat(stream, "复核快照成员 " + self.ref), stream)
+                    self.assertEqual(result["skill_execution"]["id"], self.name)
+                    self.assertIn("命中 6，未命中 1，未知 1，分母 8", result["answer"])
+                self.assertEqual(self.calls, [(self.name, self.subject.user_id)] * 2)
+
     def test_clarification_resumes_the_same_version(self):
         asked = self.result(self.chat(False, "复核快照成员"), False)
         self.assertEqual(asked["skill_execution"]["missing_inputs"], ["analysis_ref"])

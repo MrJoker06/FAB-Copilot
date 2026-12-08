@@ -7,7 +7,7 @@ from typing import Iterable
 
 from pydantic import ValidationError
 
-from app.core.manufacturing_terms import MANUFACTURING_STEPS, PROCESS_ALIASES
+from app.core.manufacturing_directory import manufacturing_directory
 from .contracts import ExtractedSection, PersonalDocumentMetadata, PersonalKnowledgeError
 
 
@@ -79,13 +79,7 @@ def _automatic_tags(title: str, filename: str, sections: Iterable[ExtractedSecti
         remaining -= len(part)
     text = "\n".join(parts)
     compact = text.casefold().replace(" ", "")
-    tags: list[str] = []
-    for step in MANUFACTURING_STEPS:
-        aliases = PROCESS_ALIASES[step]
-        if step.casefold() in text.casefold() or any(
-            alias.casefold().replace(" ", "") in compact for alias in aliases
-        ):
-            tags.append(step)
+    tags = list(manufacturing_directory().recognize(text, check_unknown=False).processes)
     # Ordinary prose is excluded by requiring a digit, dash, or underscore.
     equipment_pattern = (
         r"\b(?=[A-Za-z][A-Za-z0-9_-]{1,31}\b)"

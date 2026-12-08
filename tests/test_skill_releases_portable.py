@@ -24,7 +24,7 @@ ASSETS = (
 
 class SkillReleasesPortableTests(unittest.TestCase):
     def test_released_ready_and_loop_use_only_the_explicit_107_file_slice(self) -> None:
-        self.assertEqual(len(SOURCE_FILES), 116)
+        self.assertEqual(len(SOURCE_FILES), 117)
         with tempfile.TemporaryDirectory() as temporary:
             unit = Path(temporary) / "unit"
             for relative in SOURCE_FILES:
@@ -101,6 +101,10 @@ try: asyncio.run(async_network_negative_control())
 except AssertionError: pass
 else: raise AssertionError('async socket control')
 events.clear()
+from contextlib import ExitStack
+from app.core.manufacturing_directory import ManufacturingDirectory
+catalog_context = ExitStack()
+catalog_context.enter_context(ManufacturingDirectory({"schema_version": 1, "processes": [], "equipment": [], "products": []}).activate())
 from app.agent_runtime.definition import AgentDefinition, ComponentReference
 from app.agent_runtime.execution.loop_dispatch import execute_dispatched_loop_round
 from app.agent_runtime.execution.loop_guard import ToolLoopGuard
@@ -167,6 +171,7 @@ for name,module in list(sys.modules.items()):
  if name == 'app' or name.startswith('app.'):
   origin=Path(module.__file__).resolve(); assert origin.is_relative_to(unit),origin; assert origin.relative_to(unit).as_posix() in allowed,origin
 assert not events and not any(name == item or name.startswith(item+'.') for name in sys.modules for item in blocked)
+catalog_context.close()
 """
             child_env = {
                 key: value

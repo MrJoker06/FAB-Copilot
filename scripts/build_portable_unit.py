@@ -245,7 +245,12 @@ def verify_bundle(archive_path: Path) -> None:
             assert_bundle_imports(root, "app.planning_runtime.service")
             smoke = (
                 "from scripts import evaluate_playbooks as evaluator\n"
-                "report = evaluator.evaluate(evaluator.DEFAULT_DATASET)\n"
+                "import json\n"
+                "from pathlib import Path\n"
+                "from app.core.manufacturing_directory import ManufacturingDirectory\n"
+                "sample = json.loads(Path('app/demo_data/manufacturing_directory.json').read_text(encoding='utf-8'))\n"
+                "with ManufacturingDirectory(sample).activate():\n"
+                "    report = evaluator.evaluate(evaluator.DEFAULT_DATASET)\n"
                 "assert report['passed'] and report['cases'] == 12, report\n"
             )
             environment = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}

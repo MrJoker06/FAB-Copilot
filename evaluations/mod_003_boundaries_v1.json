@@ -748,6 +748,11 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/core/manufacturing_directory.py",
+      "primary_module": "core_contracts_configuration",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/core/manufacturing_terms.py",
       "primary_module": "core_contracts_configuration",
       "artifact_group": "platform_core"
@@ -1823,6 +1828,11 @@
       "path": "app/__init__.py",
       "reason": "isolated ZIP validation currently duplicates package anchors/shared pure vocabulary",
       "unique_owner": "application_bundle"
+    },
+    {
+      "path": "app/core/manufacturing_directory.py",
+      "reason": "Decision routing and the two retrieval ZIPs resolve names from the same read-only directory.",
+      "unique_owner": "platform_core"
     },
     {
       "path": "app/core/manufacturing_terms.py",

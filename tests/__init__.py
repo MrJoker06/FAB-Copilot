@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import gc
+import os
 import tempfile
 import time
+
+# Frozen manufacturing examples in the offline suite explicitly select synthetic master data.
+os.environ.setdefault("FAB_MANUFACTURING_DIRECTORY", "demo")
 
 _original_cleanup = tempfile.TemporaryDirectory.cleanup
 

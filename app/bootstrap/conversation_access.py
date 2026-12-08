@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 from ..conversation import sessions
 from ..core.employee_directory import LoginProblem
 from ..core.identity import current_principal, refresh_principal
+from ..core.manufacturing_directory import directory_mode, manufacturing_directory
 from . import capability_catalog as catalog
 from .result_access_assembly import _access_claims, _sources_allowed
 
@@ -19,7 +20,13 @@ _turn = ContextVar("employee_chat_turn", default=None)
 
 
 def employee(principal):
-    return getattr(principal, "management", None) is not None
+    if getattr(principal, "management", None) is not None:
+        return True
+    mode = directory_mode()
+    # A configured directory also protects existing sessions when no verified departments are supplied.
+    return mode not in {"demo", "off"} or (
+        mode == "off" and getattr(principal, "authentication_scheme", "") == "verified"
+    )
 
 
 @contextmanager
@@ -77,11 +84,14 @@ def result_claims(metadata):
         for source in sources:
             scope = source.get("scope", {}) if isinstance(source, dict) else {}
             steps = scope.get("process_steps") or ()
-            if not steps or any(step not in PROCESS_DEPARTMENTS for step in steps):
+            directory = manufacturing_directory()
+            # Historic receipts have no directory revision. Only the fixed local fixture can attest them.
+            owners = [directory.department(directory.lookup(step, "process")) for step in steps]
+            if not directory.demo or not owners or not all(owners):
                 return [*claims, UNKNOWN]
             claims.extend(
                 {
-                    "department": PROCESS_DEPARTMENTS[step],
+                    "department": owner,
                     "tool": item["tool"],
                     **(
                         {"version": item["tool_version"]}
@@ -89,7 +99,7 @@ def result_claims(metadata):
                         else {}
                     ),
                 }
-                for step in steps
+                for owner in owners
             )
     if (
         metadata.get("analysis_refs")
@@ -100,9 +110,6 @@ def result_claims(metadata):
     if not claims and metadata.get("tool_trace") and not metadata.get("sources"):
         return []  # Only fully identified, unsuccessful calls remain.
     return unique(claims or [UNKNOWN])
-
-
-PROCESS_DEPARTMENTS = {"LITHO": "PH", "ETCH": "ET", "EPI": "EPI", "WET": "WET"}
 
 
 def successful(entry):
@@ -182,7 +189,11 @@ def allowed(principal, claim, rules):
                     )
                 ),
             )
-            return bool(stored.get("content", {}).get("_chat_access"))
+            content = stored.get("content", {})
+            if "_chat_access" in content:
+                return bool(content["_chat_access"])
+            # Existing owner-bound Lot snapshots predate employee department receipts.
+            return getattr(principal, "management", None) is None
         if "duty_check" in claim:
             from ..demo_data.shift_checklist import read_check
 
@@ -320,15 +331,25 @@ class TurnAccess:
     message_id: int
     claims: list = field(default_factory=list)
     departments: tuple = ()
+    equipment_ids: tuple = ()
+    process_steps: tuple = ()
     tools: frozenset = frozenset()
     question: str = ""
     pending: list = field(default_factory=list)
+
+    def subject(self, principal):
+        if not self.departments and getattr(principal, "management", None) is None:
+            return principal
+        return scoped_principal(principal, self.departments)
 
     def check(self):
         principal = refresh_principal()
         require_session(self.session_id, principal)
         require_claims(principal, self.claims)
-        if self.pending and evaluate(principal, self.pending)["read_only"]:
+        if (
+            not set(self.departments) <= set(catalog.capability_departments(principal))
+            or self.pending and evaluate(principal, self.pending)["read_only"]
+        ):
             raise LoginProblem(
                 403, "QUERY_SCOPE_DENIED", "当前权限已变化，本轮受限查询已停止。"
             )

@@ -10,8 +10,7 @@ from fastapi.responses import StreamingResponse
 from ...bootstrap.conversation_access import current_turn, employee, require_session
 from ...bootstrap.duty_chat_skill import DutySkillError
 from ...core.employee_directory import LoginProblem
-from .analysis_attachment import attached_question
-from .chat import persist_answer, run_chat_agent
+from .chat import authorized_question, persist_answer, run_chat_agent
 
 
 class ChatStreamService:
@@ -33,7 +32,7 @@ class ChatStreamService:
             thinking_effort, thinking_dialect = "off", ""
         else:
             principal, selected_model, thinking_effort, thinking_dialect = validated
-        question = attached_question(runtime, request, principal)
+        question = authorized_question(runtime, request, principal)
         session_id, history, cached, user_message = runtime["_prepare_chat"](request)
         guard = current_turn() if employee(principal) and not cached else None
         recorder = runtime["RunExecutionRecorder"](

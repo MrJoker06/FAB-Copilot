@@ -223,21 +223,54 @@ class _DefaultToolPolicy:
     def authorize(
         self, principal: object, name: str, scope: ToolScope
     ) -> PolicyDecision:
-        from .conversation_access import (
-            PROCESS_DEPARTMENTS,
-            current_turn,
-            scoped_principal,
+        from ..core.manufacturing_directory import (
+            directory_mode,
+            manufacturing_directory,
         )
+        from ..tools.named_queries.contracts import LOT_QUERY_TOOLS
+        from .conversation_access import current_turn
 
+        lot_scoped = name in _LOT_COMMONALITY_CAPABILITIES or (name in LOT_QUERY_TOOLS and bool(scope.lot_ids))
         guard = current_turn()
+        if (
+            guard is None
+            and directory_mode() != "demo"
+            and name not in _KNOWLEDGE_CAPABILITIES
+            and not lot_scoped
+        ):
+            return PolicyDecision(False, "SCOPE_DENIED", "缺少已经核实的本轮查询范围。")
         if guard is not None:
-            current = scoped_principal(guard.check(), guard.departments)
-            if not self.management.tool_allowed(name, current) or (
-                name != "search_knowledge" and (
-                    not scope.process_steps or any(PROCESS_DEPARTMENTS.get(step) not in guard.departments for step in scope.process_steps)
+            current = guard.subject(guard.check())
+            if not self.management.tool_allowed(name, current):
+                return PolicyDecision(
+                    False, "CAPABILITY_DENIED", "This tool is not authorized."
                 )
-            ):
-                return PolicyDecision(False, "SCOPE_DENIED", "来源不能限定本轮部门或对象。")
+            native_lot_scope = (
+                lot_scoped
+                and not guard.departments
+                and getattr(current, "management", None) is None
+            )
+            if name != "search_knowledge" and not native_lot_scope:
+                directory = manufacturing_directory()
+                owners = [
+                    directory.department(directory.lookup(step, "process"))
+                    for step in scope.process_steps
+                ]
+                owners += [
+                    directory.department(directory.lookup(item, "equipment"))
+                    for item in scope.equipment_ids
+                ]
+                if (
+                    not owners
+                    or not set(owners) <= set(guard.departments)
+                    or guard.equipment_ids
+                    and set(scope.equipment_ids) != set(guard.equipment_ids)
+                    or not set(scope.process_steps) <= set(guard.process_steps)
+                    or not set(scope.equipment_ids) <= set(guard.equipment_ids)
+                ):
+                    return PolicyDecision(
+                        False, "SCOPE_DENIED", "来源不能限定本轮部门或对象。"
+                    )
         if (
             name not in self._declared
             or (self.management and not self.management.tool_allowed(name, principal))
@@ -279,7 +312,7 @@ class _EmployeeDispatcher(ToolDispatcher):
                       for d in ((None,) if name == "search_knowledge" else guard.departments or (None,))]
             if skill := current_chat_skill():
                 claims.extend({"skill": skill.package.manifest.skill_id, "version": skill.package.manifest.version,
-                               "department": d} for d in guard.departments)
+                               **({"department": d} if d else {})} for d in guard.departments or (None,))
             if name == "search_knowledge" and isinstance(result.data, list):
                 from .result_access_assembly import _access_claims
                 claims.extend(_access_claims({"sources": result.data}))
@@ -444,11 +477,11 @@ def build_default_run_tools(
     projector = ReadyResultPolicy(
         frozenset({"search_knowledge"}), usable_knowledge_result
     )
-    from .conversation_access import current_turn, scoped_principal
+    from .conversation_access import current_turn
 
     turn = current_turn()
     if turn is not None:
-        subject = scoped_principal(turn.check(), turn.departments)
+        subject = turn.subject(turn.check())
         needed = skill.tools if skill else {step.tool for step in plan.steps} | {"search_knowledge"}
         allowed = frozenset(name for name in allowed if name in turn.tools and name in needed and management.tool_allowed(name, subject))
     if skill is not None and not skill.tools <= allowed:

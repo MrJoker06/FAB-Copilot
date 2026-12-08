@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import re
 
-from app.core.manufacturing_terms import MANUFACTURING_STEPS
 from .contracts import RequestType, RiskLevel
 
 INTENT_LABELS: dict[str, str] = {
@@ -118,10 +117,6 @@ _DATA_REQUIREMENTS: dict[str, tuple[str, ...]] = {
 }
 
 _INTENT_PRIORITY = tuple(_INTENT_RULES)
-_EQUIPMENT_PATTERN = re.compile(
-    rf"(?<![0-9A-Za-z])(?:{'|'.join(MANUFACTURING_STEPS)})-[0-9]{{1,3}}[A-Z]?(?![0-9A-Za-z])",
-    re.IGNORECASE,
-)
 _LOT_PATTERN = re.compile(
     r"\b(?:LOT[-_ ]?[A-Z0-9]+(?:-[A-Z0-9]+)*|L\d{4,}-\d{3,})\b",
     re.IGNORECASE,
@@ -265,9 +260,9 @@ def _active_request_text(normalized: str) -> str:
     return focused or active
 
 
-def _has_operation_target(normalized: str) -> bool:
+def _has_operation_target(normalized: str, named_asset: bool = False) -> bool:
     return bool(
-        _OPERATION_TARGET.search(normalized) or _EQUIPMENT_PATTERN.search(normalized)
+        _OPERATION_TARGET.search(normalized) or named_asset
         or _LOT_PATTERN.search(normalized) or _EXPLICIT_DATE_PATTERN.search(normalized)
         or _RELATIVE_RANGE_PATTERN.search(normalized)
     )
@@ -278,13 +273,13 @@ def _business_topics(scores: dict[str, int], process_steps: tuple[str, ...]) -> 
     return topics or (("process",) if process_steps else ())
 
 
-def _request_type(normalized: str, scores: dict[str, int]) -> RequestType:
+def _request_type(normalized: str, scores: dict[str, int], named_asset: bool = False) -> RequestType:
     text = _active_request_text(normalized)
     if _looks_like_conversation(text):
         return "conversation"
     explanation = bool(_EXPLANATION_REQUEST.search(text))
     data = bool(_DATA_REQUEST.search(text))
-    live = _has_operation_target(text)
+    live = _has_operation_target(text, named_asset)
     causal = bool(_CAUSAL_REQUEST.search(text))
     diagnosis = bool(_DIAGNOSIS_REQUEST.search(text))
     advice = bool(_ADVICE_REQUEST.search(text))
