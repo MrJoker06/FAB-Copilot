@@ -16,7 +16,6 @@ from app.skills.standard import StandardSkill
 from app.skills.versions import parse_version_requirement
 
 from . import capability_catalog as catalog
-from .litho_cpk_workflow import LithoCpkWorkflowError
 from .skill_assembly import (
     SkillAssemblyConfiguration,
     SkillAssemblyError,
@@ -25,18 +24,6 @@ from .skill_assembly import (
     resolve_skill_binding,
 )
 
-_SKILL = "litho-cpk-diagnostic"
-_TITLE = "光刻 Cpk 排查"
-_SHIFT = re.compile(r"昨晚|昨班|当班|本班|上班次|夜班|白班|早班|晚班|班次")
-_DATE_REPLY = re.compile(
-    r"(?:(?:就查|改查|查|看|用|范围是)\s*)?"
-    r"(?:今天|昨天|前天|(?:最|过|之)?近[ \d]+天|过去[ \d]+天|"
-    r"\d{4}-\d{2}-\d{2}(?:\s*(?:到|至|~|～)\s*\d{4}-\d{2}-\d{2})?)"
-    r"[。！!]?\Z"
-)
-_SCOPE_REPLY = re.compile(
-    r"(?:就查|改查|查|看)?\s*(?:整个|全)?(?:光刻|LITHO)(?:制程|站点)?[。！!]?\Z", re.I
-)
 _REQUEST_STANDARD_WORKFLOW = re.compile(
     r"按(?:照)?.{0,20}(?:标准流程|排查流程|已发布技能).{0,20}(?:排查|执行|处理|诊断)"
 )
@@ -82,17 +69,10 @@ def _installed(principal, name, *, required, rules=None):
                 "SKILL_UNAVAILABLE", "所选技能的已发布工作流不可用。", 409
             )
         return None
-    definitions = {
-        definition.name: definition for definition in catalog.BUSINESS_TOOL_DEFINITIONS
-    }
-    definitions.update(
-        (name, provider.definition) for name, provider in catalog.plugin_tools().items()
-    )
+    installed = catalog.installed_tools()
     if not all(
-        item.name in definitions
-        and parse_version_requirement(item.version).matches(
-            definitions[item.name].version
-        )
+        (tool := installed.get(item.name)) is not None
+        and parse_version_requirement(item.version).matches(tool.definition.version)
         and catalog.tool_allowed(item.name, principal, rules)
         for item in manifest.tools
     ):
@@ -150,7 +130,7 @@ class DutyChatSkill:
 
     @property
     def title(self):
-        return _TITLE if self.package.manifest.skill_id == _SKILL else self.package.manifest.title
+        return getattr(self.workflow, "chat_title", self.package.manifest.title)
 
     def authorized(self):
         from .conversation_access import current_turn, scoped_principal
@@ -158,10 +138,8 @@ class DutyChatSkill:
         guard = current_turn()
         principal = scoped_principal(guard.check(), guard.departments) if guard else self.principal
         rules = catalog.policies()
-        return (catalog.skill_path(self.package.manifest.skill_id, rules) == self.package.root
-                and catalog.skill_allowed(self.package.manifest.skill_id, principal, rules)) and all(
-            catalog.tool_allowed(name, principal, rules) for name in self.tools
-        )
+        current = _installed(principal, self.package.manifest.skill_id, required=False, rules=rules)
+        return bool(current and current.root == self.package.root and current.manifest == self.package.manifest)
 
     def require_current(self):
         if not self.authorized():
@@ -171,20 +149,8 @@ class DutyChatSkill:
 
     def planning(self, route, default_plan):
         self.require_current()
-        questions = {}
-        if self.package.manifest.skill_id == _SKILL and (
-            route.scope_resolution.scope_type != "process"
-            or route.scope_resolution.resolved_ids != ("LITHO",)
-        ):
-            questions["process_step"] = (
-                "此技能按光刻制程汇总。请确认是否分析整个光刻站点。"
-            )
-        if "time_range" in self.package.manifest.required_inputs and _SHIFT.search(self.question):
-            questions["time_range"] = (
-                "此技能按日期查询。请提供需要核对的日期或起止日期。"
-            )
-        elif "time_range" in self.package.manifest.required_inputs and route.time_range.assumed:
-            questions["time_range"] = "请提供要分析的日期或起止日期。"
+        clarify = getattr(self.workflow, "clarification_questions", None)
+        questions = clarify(self.question, route) if clarify else {}
         if questions:
             self.missing = tuple(questions)
             return replace(
@@ -199,7 +165,7 @@ class DutyChatSkill:
             )
         try:
             plan = self.workflow.build(self.question, route)
-        except (LithoCpkWorkflowError, SkillAssemblyError) as error:
+        except ValueError as error:
             raise DutySkillError(
                 "SKILL_UNAVAILABLE", "当前请求无法生成技能执行计划。", 409
             ) from error
@@ -248,24 +214,20 @@ class DutyChatSkill:
 
     def metadata(self):
         self.require_current()
-        return {
+        metadata = {
             "id": self.package.manifest.skill_id,
             "title": self.title,
             "version": self.package.manifest.version,
             "workflow_version": self.workflow.version,
             "selection": self.origin,
             "status": "clarification" if self.missing else "executed" if self.binding else "not_executed",
-            **(
-                {
-                    "missing_inputs": list(self.missing),
-                    "confirmed_time_range": None
-                    if "time_range" in self.missing
-                    else self.route.time_range.__dict__,
-                }
-                if self.missing
-                else {}
-            ),
         }
+        if self.missing:
+            metadata["missing_inputs"] = list(self.missing)
+            context = getattr(self.workflow, "clarification_context", None)
+            if context is not None:
+                metadata["clarification_context"] = context(self.question, self.route, self.missing)
+        return metadata
 
 
 @dataclass(slots=True)
@@ -312,46 +274,31 @@ def current_chat_skill():
 
 def choose_chat_skill(question, selected, principal, history):
     """Honor explicit or narrowly recognized clarification replies."""
-    origin = "manual"
-    pending = (
-        history[-1].get("metadata", {})
-        if history and history[-1].get("role") == "assistant"
-        else {}
-    )
-    prior = pending.get("skill_execution") if isinstance(pending, dict) else None
-    if not selected:
-        if not (
-            isinstance(prior, dict)
-            and prior.get("id") == _SKILL
-            and prior.get("status") == "clarification"
-        ):
+    prior = None
+    if selected:
+        package = require_skill(principal, selected)
+    else:
+        last = history[-1] if history else {}
+        if last.get("role") != "assistant":
             return None
-        missing = prior.get("missing_inputs") or ()
-        is_date = "time_range" in missing and _DATE_REPLY.fullmatch(question.strip())
-        is_scope = "process_step" in missing and _SCOPE_REPLY.fullmatch(
-            question.strip()
-        )
-        if not is_date and not is_scope:
+        prior = (last.get("metadata") or {}).get("skill_execution")
+        if not isinstance(prior, dict) or prior.get("status") != "clarification":
             return None
-        selected, origin = _SKILL, "followup"
-        dates = prior.get("confirmed_time_range")
-        if is_scope and isinstance(dates, dict):
-            question += f" {dates['start']} 至 {dates['end']}"
-        if is_date and "process_step" in missing:
-            # Preserve the unresolved scope rather than widening a machine request.
-            route = route_question("光刻 Cpk 异常排查。 " + question)
-            route = replace(
-                route,
-                scope_resolution=replace(
-                    route.scope_resolution, scope_type="unknown", resolved_ids=()
-                ),
-            )
-            return DutyChatSkill(
-                principal, require_skill(principal, selected), origin, question, route
-            )
-    package = require_skill(principal, selected)
+        package = _installed(principal, prior.get("id"), required=False)
+        if package is None or package.manifest.version != prior.get("version"):
+            return None
+    workflow = catalog.workflow_for(package.manifest)
+    if prior is not None and prior.get("workflow_version") != workflow.version:
+        return None
     route = route_question(question)
-    if selected == _SKILL and route.intent != "capability_excursion":
-        question = "光刻 Cpk 异常排查。 " + question
-        route = route_question(question)
-    return DutyChatSkill(principal, package, origin, question, route)
+    prepare = getattr(workflow, "prepare_chat_input", None)
+    if prepare:
+        prepared = prepare(question, route, prior)
+        if prepared is None:
+            if prior is None:
+                raise DutySkillError("SKILL_UNAVAILABLE", "所选技能不适用于本轮输入。", 409)
+            return None
+        question, route = prepared
+    elif prior is not None:
+        return None
+    return DutyChatSkill(principal, package, "followup" if prior else "manual", question, route)

@@ -21,7 +21,6 @@ from ..skills.discovery import DiscoveryQuery, discover
 from ..skills.frontmatter import parse_skill_document
 from ..skills.loader import SkillLoader, SkillSnapshot
 from ..skills.manifest import load_manifest
-from .litho_cpk_workflow import LithoCpkWorkflowError
 from ..evidence.validator import assess_validation
 from ..skills.policies.capability import policy_from_requirements
 
@@ -29,7 +28,6 @@ if TYPE_CHECKING:
     from ..evidence.validator import EvidenceObservation, EvidenceValidation
     from ..planning_runtime.contracts import ExecutionPlan
     from ..skills.releases import SkillReleaseStore
-    from ..skills.policies.manufacturing import EvidenceRequirement
 
 
 class SkillAssemblyError(ValueError):
@@ -44,16 +42,25 @@ class SkillAssemblyError(ValueError):
 class ControlledWorkflow(Protocol):
     workflow_id: str
     version: str
-    required_evidence_policy: ComponentReference
-    evidence_requirements: tuple[EvidenceRequirement, ...]
 
     def matches(self, question: str, route: IntentRoute) -> bool: ...
 
     def build(self, question: str, route: IntentRoute) -> ExecutionPlan: ...
 
-    def evidence_validator(
-        self, plan: ExecutionPlan, observations: list[EvidenceObservation],
-    ) -> EvidenceValidation: ...
+
+def workflow_evidence_policy(workflow: ControlledWorkflow) -> ComponentReference | None:
+    return getattr(workflow, "required_evidence_policy", None)
+
+
+def valid_workflow(workflow: object) -> bool:
+    if not isinstance(workflow, ControlledWorkflow):
+        return False
+    policy = workflow_evidence_policy(workflow)
+    return policy is None or (
+        isinstance(policy, ComponentReference)
+        and getattr(workflow, "evidence_requirements", None) is not None
+        and callable(getattr(workflow, "evidence_validator", None))
+    )
 
 
 EVIDENCE_NOT_CONFIGURED = "not_configured"
@@ -114,7 +121,7 @@ class SkillAssemblyConfiguration:
             or not isinstance(self.workflows, tuple)
             or (bool(self.package_roots) == (self.release_store is not None))
             or not self.workflows
-            or any(not isinstance(item, ControlledWorkflow) for item in self.workflows)
+            or any(not valid_workflow(item) for item in self.workflows)
         ):
             raise SkillAssemblyError("invalid skill configuration")
         if self.release_store is not None:
@@ -185,7 +192,9 @@ class SkillBinding:
 
 
 def check_workflow_evidence(workflow, plan, observations):
-    reference = workflow.required_evidence_policy
+    reference = workflow_evidence_policy(workflow)
+    if reference is None:
+        return assess_validation(plan, None, observations)
     policy = policy_from_requirements(
         reference.component_id, workflow.evidence_requirements, skill=True,
         version=reference.version,
@@ -209,13 +218,13 @@ def _inventory(
         )
         if not workflows:
             raise SkillAssemblyError("controlled workflow is unavailable", reason="workflow_unavailable")
-    elif len({item.required_evidence_policy for item in workflows}) > 1:
+    elif len({workflow_evidence_policy(item) for item in workflows}) > 1:
         raise SkillAssemblyError("select an explicit workflow version", reason="ambiguous_inventory")
     tools = {
         binding.definition.name: binding.definition.version for binding in bindings
     }
     workflow_versions = {item.workflow_id: item.version for item in workflows}
-    policies = {item.required_evidence_policy.component_id: item.required_evidence_policy.version for item in workflows}
+    policies = {ref.component_id: ref.version for item in workflows if (ref := workflow_evidence_policy(item)) is not None}
     return DependencyInventory(tools, workflow_versions, policies)
 
 
@@ -229,7 +238,7 @@ def resolve_skill_binding(
     """Resolve exactly one declared Skill against actual server bindings."""
     try:
         if len(definition.skill_refs) != 1:
-            raise SkillAssemblyError("pilot supports exactly one skill")
+            raise SkillAssemblyError("one selected skill is required")
         requested = definition.skill_refs[0]
         reference = SkillReference(requested.component_id, requested.version)
         if configuration.release_store is not None:
@@ -269,10 +278,6 @@ def resolve_skill_binding(
                 for item in configuration.workflows
                 if item.workflow_id == declared_workflow.component_id
                 and item.version == declared_workflow.version
-                and (
-                    declared_policy is None
-                    or item.required_evidence_policy == declared_policy
-                )
             ),
             None,
         )
@@ -280,8 +285,8 @@ def resolve_skill_binding(
             raise SkillAssemblyError(
                 "controlled workflow is unavailable", reason="workflow_unavailable"
             )
-        required_policy = workflow.required_evidence_policy
-        if declared_policy is None:
+        required_policy = workflow_evidence_policy(workflow)
+        if required_policy is not None and declared_policy is None:
             raise SkillAssemblyError(
                 "controlled diagnosis requires evidence policy",
                 reason="required_policy_missing",
@@ -294,15 +299,24 @@ def resolve_skill_binding(
         plan = workflow.build(request.question, request.route)
         if plan.status != "ready":
             raise SkillAssemblyError("controlled workflow did not confirm its inputs")
-        available_inputs = frozenset(name for name, value in {
-            "process_step": request.route.process_steps,
-            "time_range": not request.route.time_range.assumed,
-            "equipment_id": len(request.route.equipment_ids) == 1,
-            "lot_id": plan.scope_contract.primary_scope_type == "lot" and plan.scope_contract.primary_scope_ids,
-        }.items() if value)
+        if declaration.process_steps and (
+            not request.route.process_steps
+            or not set(request.route.process_steps).issubset(declaration.process_steps)
+        ):
+            raise SkillAssemblyError("request is outside the declared process scope")
+        confirm = getattr(workflow, "confirmed_inputs", None)
+        if confirm is not None:
+            available_inputs = frozenset(confirm(request.question, request.route, plan))
+        else:
+            available_inputs = frozenset(name for name, value in {
+                "process_step": request.route.process_steps,
+                "time_range": not request.route.time_range.assumed,
+                "equipment_id": len(request.route.equipment_ids) == 1,
+                "lot_id": plan.scope_contract.primary_scope_type == "lot" and plan.scope_contract.primary_scope_ids,
+            }.items() if value)
         query = DiscoveryQuery(
             workflow.workflow_id,
-            request.route.process_steps[0] if request.route.process_steps else None,
+            request.route.process_steps[0] if declaration.process_steps and request.route.process_steps else None,
             request.mode,
             available_inputs,
         )
@@ -367,5 +381,5 @@ def resolve_skill_binding(
         raise SkillAssemblyError(
             "skill assembly is invalid", reason=error.code
         ) from error
-    except (LithoCpkWorkflowError, IndexError, StopIteration) as error:
+    except (ValueError, IndexError, StopIteration) as error:
         raise SkillAssemblyError("skill assembly is invalid") from error

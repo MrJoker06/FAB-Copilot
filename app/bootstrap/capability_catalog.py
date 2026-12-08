@@ -8,7 +8,6 @@ import sqlite3
 from collections.abc import Callable
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from functools import lru_cache
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -19,12 +18,10 @@ from app.core.settings import PROJECT_DIR, get_settings
 from app.skills.contracts import SkillPackageError
 from app.skills.standard import inspect_skill
 from app.skills.versions import parse_version_requirement
-from app.tools.lot_commonality.binding import LOT_COMMONALITY_DEFINITIONS
 
-from .tool_definitions import BUSINESS_TOOL_DEFINITIONS
+from .tool_definitions import BUILTIN_TOOLS
 
-_BUILTIN_DEFINITIONS = (*BUSINESS_TOOL_DEFINITIONS, *LOT_COMMONALITY_DEFINITIONS.values())
-_BUILTIN_NAMES = frozenset(definition.name for definition in _BUILTIN_DEFINITIONS)
+_DEFAULT_ENABLED = frozenset(name for name, tool in BUILTIN_TOOLS.items() if tool.default_enabled)
 
 
 @dataclass(frozen=True)
@@ -34,29 +31,10 @@ class InstalledTool:
     bind: Callable[[object, object], ToolBinding]
 
 
-def bind_trend(settings, principal):
-    from app.tools.capability_trend.sqlite_source import SQLiteCapabilityTrendSource
-    from app.tools.capability_trend.tool import create_capability_trend_binding
-
-    port = SQLiteCapabilityTrendSource(
-        settings.manufacturing_database_path,
-        demo_tenant_id=settings.enterprise_default_tenant_id,
-    )
-    return create_capability_trend_binding(
-        port, today=lambda: datetime.now(timezone.utc).date()
-    )
-
-
 @lru_cache(maxsize=1)
 def plugin_tools():
-    from app.tools.capability_trend.tool import CAPABILITY_TREND_DEFINITION as trend
-
-    tools = {
-        trend.name: InstalledTool(
-            trend, frozenset({"capability_excursion"}), bind_trend
-        )
-    }
-    reserved = _BUILTIN_NAMES | {
+    tools = {}
+    reserved = BUILTIN_TOOLS.keys() | {
         "submit_analysis",
         "read_tool_result",
         "query_manufacturing_data",
@@ -111,7 +89,7 @@ def registration_in(conn, kind, name):
 
 def write_registration(conn, kind, name, registration, manager, *, release=None):
     previous = registration_in(conn, kind, name)
-    if previous is None and kind == "tool" and name in _BUILTIN_NAMES:
+    if previous is None and kind == "tool" and name in _DEFAULT_ENABLED:
         previous = {"access": None, "enabled": True, "groups": []}
     updated = dict(registration)
     package = release or (previous or {}).get("release")
@@ -162,13 +140,13 @@ def skills_root():
 @lru_cache(maxsize=1)
 def installed_workflows():
     from .litho_cpk_workflow import LithoCpkWorkflow
-    from .skill_assembly import ControlledWorkflow
+    from .skill_assembly import valid_workflow
 
     lithography = LithoCpkWorkflow()
     workflows = {(lithography.workflow_id, lithography.version): lithography}
     for entry in entry_points(group="fab_agent.workflows"):
         for workflow in entry.load()():
-            if not isinstance(workflow, ControlledWorkflow):
+            if not valid_workflow(workflow):
                 raise ValueError("invalid installed workflow provider")
             key = (workflow.workflow_id, workflow.version)
             if key in workflows:
@@ -178,6 +156,8 @@ def installed_workflows():
 
 
 def workflow_for(manifest):
+    from .skill_assembly import workflow_evidence_policy
+
     if manifest is None or manifest.workflow is None:
         return None
     ref = manifest.workflow
@@ -189,7 +169,7 @@ def workflow_for(manifest):
             return DepartmentAlarmWorkflow()
         return None
     workflow = installed_workflows().get((ref.component_id, ref.version))
-    if workflow is not None and manifest.evidence_policy == workflow.required_evidence_policy:
+    if workflow is not None and manifest.evidence_policy == workflow_evidence_policy(workflow):
         return workflow
     return None
 
@@ -198,16 +178,18 @@ def tool_allowed(name, principal, rules=None):
     rules = policies() if rules is None else rules
     rule = rules.get(("tool", name))
     if rule is None:
-        return name in _BUILTIN_NAMES
+        return name in _DEFAULT_ENABLED
     return permitted(rule, capability_departments(principal))
 
 
+def installed_tools():
+    """Installed implementations, independently of route selection and registration grants."""
+    return {**BUILTIN_TOOLS, **plugin_tools()}
+
+
 def tool_version(name):
-    for definition in _BUILTIN_DEFINITIONS:
-        if definition.name == name:
-            return definition.version
-    provider = plugin_tools().get(name)
-    return provider.definition.version if provider else None
+    tool = installed_tools().get(name)
+    return tool.definition.version if tool else None
 
 
 def skill_path(name, rules):
@@ -246,14 +228,12 @@ def skill_details(skill):
 def inventory(rules=None):
     rules = policies() if rules is None else rules
     entries = {}
-    for definition in [
-        *_BUILTIN_DEFINITIONS,
-        *(p.definition for p in plugin_tools().values()),
-    ]:
+    for tool in installed_tools().values():
+        definition = tool.definition
         entries["tool", definition.name] = dict(
             mcp_tool_view(definition),
             version=definition.version,
-            builtin=definition.name in _BUILTIN_NAMES,
+            builtin=definition.name in _DEFAULT_ENABLED,
         )
     names = {p.parent.name for p in skills_root().glob("*/SKILL.md")}
     names.update(

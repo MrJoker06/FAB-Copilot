@@ -1,6 +1,6 @@
 依赖变更
 ========
-B002（2148281）至全公司实名超级管理员源码提交 3faedcc。累计包含 Tool 大结果卸载、P1 工号登录、P2 管理与支援、P3 对话持续授权及 P4 能力目录与 Skill 发布。
+B002（2148281）至 Tool / Skill 装配首批的交付源码树。累计包含 Tool 大结果卸载、P1 工号登录、P2 管理与支援、P3 对话持续授权及 P4 能力目录与 Skill 发布。
 - Python 和 Node/npm 包清单、锁文件、运行平台及 MOD-024 环境锁均无变更。Windows 和 Linux/WSL 沿用原环境，无新增离线安装组件。
 - 可选配置 FAB_EMPLOYEE_LOGIN_MODE（默认 off）、FAB_INITIAL_SUPER_ADMIN_ID_NO（默认空）。local_mock 使用进程提供的测试密码，仅限本机。首位负责人可来自任一经过认证且人员表匹配的部门。之后由实名超级管理员任命，沿用现有角色表和会话库。公司认证与 Oracle 驱动待 P5。
 - 累计存储变更包括员工登录、管理员、支援及审计。会话和独立结果库以现有 JSON 元数据登记授权依据。P4 在 capability_directory.db 中增加 Skill 导入和发布记录，发布文件位于相邻 skill-packages/。停服时配套备份。升级须沿用原模型运行库、本地模型能力配置、用户选择及凭据路径。
@@ -10,10 +10,14 @@ B002（2148281）至全公司实名超级管理员源码提交 3faedcc。累计�
 内网基线编号 B002，维护者于 2026-12-05 确认已安装。
 内网基线提交：2148281fc7134cfbab5a5cabd39ccfa42fcf2a2f
 开发分支：feat/pe-ee-duty-workspace
-目标源码提交：3faedccee073497598884a1da256004e4bc90395
-累计交付 76 个文件，新增 21 个、修改 55 个，删除和重命名均为零。
-其中 72 个为应用、前端、配置模板和 README。另有 3 个模块包构建输入（scripts/module_release.py 及 MOD-003、MOD-024 两份清单）和 1 份仓库交付约定 AGENTS.md。
-开发文档、测试及浏览器测试启动脚本单独维护。内网实际安装版本仍为 B002。随附 docs/manual-update-guide.md 记录适用范围、安装、现场配置、验收和回退。
+装配整改的开发起点：98e5c08e34bbf7d1f4dd15724849075e42a09f24
+独立验收的装配源码树：807bcf2b5b1b2f54884f6e09b3449acbea7f8bbe
+本次累计补丁目标树：807bcf2b5b1b2f54884f6e09b3449acbea7f8bbe
+本批提交的 app 目录树：45c745221b1bbf5137adc22475416542d9ccba02
+该树仅在开发起点上叠加本批七个运行模块。检出本批提交后可用 git rev-parse HEAD 取得源码提交号，交付路径与本树一致。
+累计交付 80 个文件，新增 21 个、修改 59 个，删除和重命名均为零。
+其中 76 个为应用、前端、配置模板和 README。另有 3 个模块包构建输入（scripts/module_release.py 及 MOD-003、MOD-024 两份清单）和 1 份仓库交付约定 AGENTS.md。
+开发文档与测试在开发分支维护。内网实际安装版本仍为 B002。手动更新步骤见 docs/manual-update-guide.md。
 
 文件清单
 ========
@@ -47,12 +51,16 @@ M  app/api/services/chat.py
 M  app/api/services/chat_stream.py
 M  app/bootstrap/capability_catalog.py
 A  app/bootstrap/conversation_access.py
+M  app/bootstrap/default_coordinator_assembly.py
 M  app/bootstrap/default_tool_assembly.py
 A  app/bootstrap/department_chat.py
 M  app/bootstrap/duty_chat_skill.py
+M  app/bootstrap/litho_cpk_workflow.py
 M  app/bootstrap/lot_commonality_assembly.py
 M  app/bootstrap/result_access_assembly.py
+M  app/bootstrap/skill_assembly.py
 A  app/bootstrap/skill_imports.py
+M  app/bootstrap/tool_definitions.py
 M  app/conversation/sessions.py
 A  app/core/employee_directory.py
 M  app/core/identity.py
@@ -1669,10 +1677,46 @@ index 19d48dae3d336c746cfd630e6b9d9a284d3a61dd..7face3414cba43187fd91e779eee7e91
 +                activity_finished = True
 +                yield runtime["_stream_line"]("error", detail=exc.detail, error=runtime["error_payload"](exc.code, exc.detail, False))
 diff --git a/app/bootstrap/capability_catalog.py b/app/bootstrap/capability_catalog.py
-index 80064de8561a6484eb115fd69d9d4b5d31761e03..a542040afa7113af32cdadb67d8d3abcfeaa9f3b 100644
+index 80064de8561a6484eb115fd69d9d4b5d31761e03..d23fa14e5a1d91c1548a51f0a7248e224b74aa9a 100644
 --- a/app/bootstrap/capability_catalog.py
 +++ b/app/bootstrap/capability_catalog.py
-@@ -102 +102,30 @@ def policies():
+@@ -11 +10,0 @@ from dataclasses import dataclass
+-from datetime import datetime, timezone
+@@ -22 +20,0 @@ from app.skills.versions import parse_version_requirement
+-from app.tools.lot_commonality.binding import LOT_COMMONALITY_DEFINITIONS
+@@ -24 +22 @@ from app.tools.lot_commonality.binding import LOT_COMMONALITY_DEFINITIONS
+-from .tool_definitions import BUSINESS_TOOL_DEFINITIONS
++from .tool_definitions import BUILTIN_TOOLS
+@@ -26,2 +24 @@ from .tool_definitions import BUSINESS_TOOL_DEFINITIONS
+-_BUILTIN_DEFINITIONS = (*BUSINESS_TOOL_DEFINITIONS, *LOT_COMMONALITY_DEFINITIONS.values())
+-_BUILTIN_NAMES = frozenset(definition.name for definition in _BUILTIN_DEFINITIONS)
++_DEFAULT_ENABLED = frozenset(name for name, tool in BUILTIN_TOOLS.items() if tool.default_enabled)
+@@ -37,13 +33,0 @@ class InstalledTool:
+-def bind_trend(settings, principal):
+-    from app.tools.capability_trend.sqlite_source import SQLiteCapabilityTrendSource
+-    from app.tools.capability_trend.tool import create_capability_trend_binding
+-
+-    port = SQLiteCapabilityTrendSource(
+-        settings.manufacturing_database_path,
+-        demo_tenant_id=settings.enterprise_default_tenant_id,
+-    )
+-    return create_capability_trend_binding(
+-        port, today=lambda: datetime.now(timezone.utc).date()
+-    )
+-
+-
+@@ -52,8 +36,2 @@ def plugin_tools():
+-    from app.tools.capability_trend.tool import CAPABILITY_TREND_DEFINITION as trend
+-
+-    tools = {
+-        trend.name: InstalledTool(
+-            trend, frozenset({"capability_excursion"}), bind_trend
+-        )
+-    }
+-    reserved = _BUILTIN_NAMES | {
++    tools = {}
++    reserved = BUILTIN_TOOLS.keys() | {
+@@ -102 +80,30 @@ def policies():
 -def save(kind, name, registration):
 +def registration_in(conn, kind, name):
 +    conn.execute(
@@ -1686,7 +1730,7 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..a542040afa7113af32cdadb67d8d3abc
 +
 +def write_registration(conn, kind, name, registration, manager, *, release=None):
 +    previous = registration_in(conn, kind, name)
-+    if previous is None and kind == "tool" and name in _BUILTIN_NAMES:
++    if previous is None and kind == "tool" and name in _DEFAULT_ENABLED:
 +        previous = {"access": None, "enabled": True, "groups": []}
 +    updated = dict(registration)
 +    package = release or (previous or {}).get("release")
@@ -1704,7 +1748,7 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..a542040afa7113af32cdadb67d8d3abc
 +
 +
 +def save(kind, name, registration, *, manager=None):
-@@ -106,7 +135,2 @@ def save(kind, name, registration):
+@@ -106,7 +113,2 @@ def save(kind, name, registration):
 -        conn.execute(
 -            "CREATE TABLE IF NOT EXISTS registrations(kind TEXT,name TEXT,body TEXT NOT NULL,PRIMARY KEY(kind,name))"
 -        )
@@ -1714,15 +1758,24 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..a542040afa7113af32cdadb67d8d3abc
 -        )
 +        conn.execute("BEGIN IMMEDIATE")
 +        write_registration(conn, kind, name, registration, manager)
-@@ -123,0 +148,4 @@ def permitted(rule, modules):
+@@ -123,0 +126,4 @@ def permitted(rule, modules):
 +def capability_departments(principal):
 +    return (*getattr(principal, "modules", ()), *getattr(principal, "support_departments", ()))
 +
 +
-@@ -127 +155 @@ def skill_allowed(name, principal, rules=None):
+@@ -127 +133 @@ def skill_allowed(name, principal, rules=None):
 -    return rule is not None and permitted(rule, getattr(principal, "modules", ()))
 +    return rule is not None and permitted(rule, capability_departments(principal))
-@@ -155,0 +184,7 @@ def workflow_for(manifest):
+@@ -137 +143 @@ def installed_workflows():
+-    from .skill_assembly import ControlledWorkflow
++    from .skill_assembly import valid_workflow
+@@ -143 +149 @@ def installed_workflows():
+-            if not isinstance(workflow, ControlledWorkflow):
++            if not valid_workflow(workflow):
+@@ -152,0 +159,2 @@ def workflow_for(manifest):
++    from .skill_assembly import workflow_evidence_policy
++
+@@ -155,0 +164,7 @@ def workflow_for(manifest):
 +    if ref.component_id == "department-alarm-review":
 +        from .department_chat import DepartmentAlarmWorkflow
 +
@@ -1730,17 +1783,24 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..a542040afa7113af32cdadb67d8d3abc
 +                and manifest.evidence_policy is None):
 +            return DepartmentAlarmWorkflow()
 +        return None
-@@ -167 +202,42 @@ def tool_allowed(name, principal, rules=None):
+@@ -157 +172 @@ def workflow_for(manifest):
+-    if workflow is not None and manifest.evidence_policy == workflow.required_evidence_policy:
++    if workflow is not None and manifest.evidence_policy == workflow_evidence_policy(workflow):
+@@ -166,2 +181,45 @@ def tool_allowed(name, principal, rules=None):
+-        return name in _BUILTIN_NAMES
 -    return permitted(rule, getattr(principal, "modules", ()))
++        return name in _DEFAULT_ENABLED
 +    return permitted(rule, capability_departments(principal))
 +
 +
++def installed_tools():
++    """Installed implementations, independently of route selection and registration grants."""
++    return {**BUILTIN_TOOLS, **plugin_tools()}
++
++
 +def tool_version(name):
-+    for definition in _BUILTIN_DEFINITIONS:
-+        if definition.name == name:
-+            return definition.version
-+    provider = plugin_tools().get(name)
-+    return provider.definition.version if provider else None
++    tool = installed_tools().get(name)
++    return tool.definition.version if tool else None
 +
 +
 +def skill_path(name, rules):
@@ -1774,11 +1834,21 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..a542040afa7113af32cdadb67d8d3abc
 +        "required_inputs": list(manifest.required_inputs) if manifest else [],
 +        "builtin": False,
 +    }
-@@ -170 +246,2 @@ def tool_allowed(name, principal, rules=None):
+@@ -170 +228,2 @@ def tool_allowed(name, principal, rules=None):
 -def inventory():
 +def inventory(rules=None):
 +    rules = policies() if rules is None else rules
-@@ -181,3 +258,9 @@ def inventory():
+@@ -172,4 +231,2 @@ def inventory():
+-    for definition in [
+-        *_BUILTIN_DEFINITIONS,
+-        *(p.definition for p in plugin_tools().values()),
+-    ]:
++    for tool in installed_tools().values():
++        definition = tool.definition
+@@ -179 +236 @@ def inventory():
+-            builtin=definition.name in _BUILTIN_NAMES,
++            builtin=definition.name in _DEFAULT_ENABLED,
+@@ -181,3 +238,9 @@ def inventory():
 -    root = skills_root()
 -    for file in sorted(root.glob("*/SKILL.md")):
 -        if file.parent.is_symlink() or file.is_symlink():
@@ -1791,7 +1861,7 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..a542040afa7113af32cdadb67d8d3abc
 +    for name in sorted(names):
 +        path = skill_path(name, rules)
 +        if path.is_symlink() or (path / "SKILL.md").is_symlink():
-@@ -186,3 +269,22 @@ def inventory():
+@@ -186,3 +249,22 @@ def inventory():
 -            skill = inspect_skill(file.parent)
 -        except SkillPackageError as exc:
 -            name = file.parent.name
@@ -1817,10 +1887,10 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..a542040afa7113af32cdadb67d8d3abc
 +                )
 +            entries["skill", name] = data
 +        except (OSError, SkillPackageError) as exc:
-@@ -193 +295 @@ def inventory():
+@@ -193 +275 @@ def inventory():
 -                "availability_issue": exc.code,
 +                "availability_issue": getattr(exc, "code", "package_unavailable"),
-@@ -195,22 +296,0 @@ def inventory():
+@@ -195,22 +276,0 @@ def inventory():
 -            continue
 -        manifest = skill.manifest
 -        name = skill.document.name
@@ -1843,7 +1913,7 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..a542040afa7113af32cdadb67d8d3abc
 -            "requires": {t.name: t.version for t in manifest.tools} if manifest else {},
 -            "builtin": False,
 -        }
-@@ -220,2 +300,31 @@ def inventory():
+@@ -220,2 +280,31 @@ def inventory():
 -def directory(principal, *, admin=False):
 -    entries, rules = inventory(), policies()
 +def missing_dependencies(data, entries, rules, departments=None):
@@ -1877,13 +1947,13 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..a542040afa7113af32cdadb67d8d3abc
 +            capability_departments(principal) if departments is None else departments
 +        )
 +    )
-@@ -227,0 +337,2 @@ def directory(principal, *, admin=False):
+@@ -227,0 +317,2 @@ def directory(principal, *, admin=False):
 +        if manager and registered and not manager.allows(rule["access"]):
 +            continue
-@@ -231 +342 @@ def directory(principal, *, admin=False):
+@@ -231 +322 @@ def directory(principal, *, admin=False):
 -            or not permitted(rule, getattr(principal, "modules", ()))
 +            or not permitted(rule, scope)
-@@ -234,25 +345 @@ def directory(principal, *, admin=False):
+@@ -234,25 +325 @@ def directory(principal, *, admin=False):
 -        missing = []
 -        for tool_name, version in data.get("requires", {}).items():
 -            tool = entries.get(("tool", tool_name))
@@ -1910,14 +1980,14 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..a542040afa7113af32cdadb67d8d3abc
 -            missing=missing,
 -        )
 +        item = dict(data, kind=kind, registered=registered, groups=rule["groups"])
-@@ -260 +347,5 @@ def directory(principal, *, admin=False):
+@@ -260 +327,5 @@ def directory(principal, *, admin=False):
 -            item.update(rule)
 +            item.update(
 +                access=rule["access"],
 +                enabled=rule["enabled"],
 +                missing=missing_dependencies(data, entries, rules),
 +            )
-@@ -262,5 +353,11 @@ def directory(principal, *, admin=False):
+@@ -262,5 +333,11 @@ def directory(principal, *, admin=False):
 -            item.pop("missing")
 -            item.pop("requires", None)
 -            item["owner"] = rule["access"]["owner"] if rule["access"] else None
@@ -1934,7 +2004,7 @@ index 80064de8561a6484eb115fd69d9d4b5d31761e03..a542040afa7113af32cdadb67d8d3abc
 +                dependencies_ready=bool(ready) if visible else not missing,
 +            )
 +            if kind == "skill" and not item["dependencies_ready"]:
-@@ -267,0 +365,5 @@ def directory(principal, *, admin=False):
+@@ -267,0 +345,5 @@ def directory(principal, *, admin=False):
 +                item.pop("resources", None)
 +            if preview:
 +                item["missing"] = missing
@@ -2300,11 +2370,67 @@ index 0000000000000000000000000000000000000000..88b2983a0f58daf44ec133f71910ac39
 +        _turn.set(guard)
 +        return guard
 +    return None
+diff --git a/app/bootstrap/default_coordinator_assembly.py b/app/bootstrap/default_coordinator_assembly.py
+index 035ab8a594cc58f03c29c86d9df17b9e27bf3879..f697126331daacfcf1dfdad51ce8bc90c0327a7a 100644
+--- a/app/bootstrap/default_coordinator_assembly.py
++++ b/app/bootstrap/default_coordinator_assembly.py
+@@ -195,6 +195 @@ def build_default_coordinator_dependencies(
+-            if skill.binding is None:
+-                return check_workflow_evidence(skill.workflow, plan, observations)
+-            if plan == skill.binding.plan:
+-                validation = skill.binding.check_evidence(observations).validation
+-                if validation is not None:
+-                    return validation
++            return check_workflow_evidence(skill.workflow, plan, observations)
 diff --git a/app/bootstrap/default_tool_assembly.py b/app/bootstrap/default_tool_assembly.py
-index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..c12ca83a5a538fa370fbddf87a8063bd888b6083 100644
+index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..d5a00d66fc4fa7ca0c703e143ab8d6b22b0dbf9a 100644
 --- a/app/bootstrap/default_tool_assembly.py
 +++ b/app/bootstrap/default_tool_assembly.py
-@@ -249,0 +250,15 @@ class _DefaultToolPolicy:
+@@ -8,0 +9 @@ from datetime import datetime, timezone
++from functools import cache
+@@ -30 +30,0 @@ from ..agent_runtime.tools.tool_registry import (
+-from app.tools.knowledge_search.binding import create_knowledge_search_binding
+@@ -32,26 +32 @@ from app.bootstrap.enterprise_data_assembly import get_enterprise_provider
+-from app.tools.enterprise_data.binding import (
+-    create_enterprise_manifest_binding,
+-    create_enterprise_sample_binding,
+-    create_enterprise_summary_binding,
+-)
+-from app.tools.enterprise_data.contracts import EnterpriseWindow
+-from app.tools.equipment_health.binding import create_equipment_health_binding
+-from app.tools.lot_commonality.binding import (
+-    LOT_COMMONALITY_DEFINITIONS,
+-    create_lot_commonality_bindings,
+-)
+-from app.tools.named_queries.binding import create_named_query_bindings
+-from app.tools.operational_reports.binding import (
+-    create_defect_pareto_binding,
+-    create_equipment_productivity_binding,
+-    create_recent_excursions_binding,
+-)
+-from app.tools.process_diagnostics.binding import (
+-    create_process_capability_binding,
+-    create_sensor_summary_binding,
+-)
+-from app.tools.production_reports.binding import (
+-    create_fab_overview_binding,
+-    create_process_pass_rate_binding,
+-    create_yield_trend_binding,
+-)
++from app.tools.lot_commonality.binding import LOT_COMMONALITY_DEFINITIONS, create_lot_commonality_bindings
+@@ -61 +36,2 @@ from .ready_assembly import bind_ready_dispatcher
+-from .tool_definitions import BUSINESS_TOOL_DEFINITIONS
++from .tool_definitions import BUILTIN_TOOLS, BUSINESS_TOOL_DEFINITIONS, RunToolSources
++from .tool_sources import ToolSources
+@@ -74,2 +50,2 @@ _KNOWLEDGE_CAPABILITIES = frozenset({"search_knowledge"})
+-# Lot commonality is a separate profile: only its route sees these tools, and
+-# the 21-tool default catalog of every other route stays unchanged.
++# Ordinary Lot questions use their own model profile. An explicitly bound Skill
++# gets only its declared dependencies, regardless of the ordinary business profile.
+@@ -77 +53 @@ _LOT_COMMONALITY_CAPABILITIES = frozenset(LOT_COMMONALITY_DEFINITIONS)
+-_PROFILE_DEFINITIONS = {**_DECLARED_DEFINITIONS, **LOT_COMMONALITY_DEFINITIONS}
++_PROFILE_DEFINITIONS = {name: tool.definition for name, tool in BUILTIN_TOOLS.items()}
+@@ -249,0 +226,15 @@ class _DefaultToolPolicy:
 +        from .conversation_access import (
 +            PROCESS_DEPARTMENTS,
 +            current_turn,
@@ -2320,7 +2446,7 @@ index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..c12ca83a5a538fa370fbddf87a8063bd
 +                )
 +            ):
 +                return PolicyDecision(False, "SCOPE_DENIED", "来源不能限定本轮部门或对象。")
-@@ -277,0 +293,21 @@ class _DefaultToolPolicy:
+@@ -277,0 +269,21 @@ class _DefaultToolPolicy:
 +class _EmployeeDispatcher(ToolDispatcher):
 +    async def dispatch(self, name, raw_arguments, context):
 +        from .conversation_access import current_turn
@@ -2342,7 +2468,97 @@ index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..c12ca83a5a538fa370fbddf87a8063bd
 +        return result
 +
 +
-@@ -454,0 +491,7 @@ def build_default_run_tools(
+@@ -329 +341 @@ def build_default_run_tools(
+-    registry = _RunRegistry(live, baseline)
++    registry = _RunRegistry({}, {}) if skill is not None else _RunRegistry(live, baseline)
+@@ -386,0 +399,18 @@ def build_default_run_tools(
++    from app.tools.capability_trend.sqlite_source import SQLiteCapabilityTrendSource
++
++    @cache
++    def lot_bindings():
++        from .lot_commonality_assembly import lot_commonality_service
++
++        bindings = create_lot_commonality_bindings(lot_commonality_service(), session_id=session_id)
++        return {binding.definition.name: binding for binding in bindings}
++
++    sources = RunToolSources(
++        ports=ToolSources(
++            equipment_health=health, process_diagnostics=diagnostics, production_reports=production,
++            operational_reports=operational, enterprise_data=enterprise, knowledge_search=knowledge, named_queries=named,
++        ),
++        as_of=today, tenant=tenant,
++        trend=_LazyPort(lambda: SQLiteCapabilityTrendSource(manufacturing, demo_tenant_id=tenant)),
++        lot_bindings=lot_bindings,
++    )
+@@ -393,11 +423,14 @@ def build_default_run_tools(
+-    if declared == _KNOWLEDGE_CAPABILITIES:
+-        bindings = (
+-            create_knowledge_search_binding(knowledge, default_tenant_id=tenant),
+-        )
+-    elif declared == _LOT_COMMONALITY_CAPABILITIES:
+-        from .lot_commonality_assembly import lot_commonality_service
+-
+-        # Analyses created in a chat belong to its Session and are revoked with it.
+-        bindings = create_lot_commonality_bindings(
+-            lot_commonality_service(), session_id=session_id
+-        )
++    installed = management.installed_tools() if management is not None else BUILTIN_TOOLS
++    route_tools = set(declared)
++    if management is not None:
++        route_tools.update(name for name, tool in installed.items() if plan.route_intent in tool.routes)
++    if skill is not None:
++        skill.require_current()
++        # A trusted business workflow may explicitly bind another profile's built-ins.
++        # Knowledge-only turns and route restrictions on individually installed tools still apply.
++        if declared != _KNOWLEDGE_CAPABILITIES:
++            route_tools.update(name for name in skill.tools if name in BUILTIN_TOOLS and not BUILTIN_TOOLS[name].routes)
++        route_tools.intersection_update(skill.tools)
++    if management is not None:
++        rules = management.policies()
++        allowed = frozenset(name for name in route_tools if management.tool_allowed(name, principal, rules))
+@@ -405,25 +438 @@ def build_default_run_tools(
+-        bindings = (
+-            create_equipment_health_binding(health, today=lambda: today),
+-            create_process_capability_binding(diagnostics, today=lambda: today),
+-            create_sensor_summary_binding(diagnostics, today=lambda: today),
+-            create_fab_overview_binding(production, today=lambda: today),
+-            create_yield_trend_binding(production, today=lambda: today),
+-            create_process_pass_rate_binding(production, today=lambda: today),
+-            create_equipment_productivity_binding(operational, today=lambda: today),
+-            create_defect_pareto_binding(operational, today=lambda: today),
+-            create_recent_excursions_binding(operational, today=lambda: today),
+-            create_enterprise_manifest_binding(
+-                enterprise, window=EnterpriseWindow(as_of=today)
+-            ),
+-            create_enterprise_summary_binding(
+-                enterprise, window=EnterpriseWindow(as_of=today)
+-            ),
+-            create_enterprise_sample_binding(
+-                enterprise, window=EnterpriseWindow(as_of=today)
+-            ),
+-            create_knowledge_search_binding(knowledge, default_tenant_id=tenant),
+-            *create_named_query_bindings(named, as_of=today),
+-        )
+-    registry.install_declared_bindings(bindings, declared)
+-    if {binding.definition.name for binding in bindings} != declared:
+-        raise RuntimeError("default native bindings do not match declared capabilities")
++        allowed = frozenset(route_tools)
+@@ -438,15 +447,11 @@ def build_default_run_tools(
+-    allowed = declared
+-    route_tools = set(declared)
+-    if management is not None:
+-        rules = management.policies()
+-        allowed = frozenset(name for name in declared if management.tool_allowed(name, principal, rules))
+-        for name, provider in management.plugin_tools().items():
+-            if plan.route_intent not in provider.routes:
+-                continue
+-            route_tools.add(name)
+-            if management.tool_allowed(name, principal, rules):
+-                binding = provider.bind(settings, principal)
+-                if not isinstance(binding, ToolBinding) or binding.definition is not provider.definition:
+-                    raise ValueError("plugin binding differs from installed definition")
+-                registry.register_native(binding)
+-                allowed = allowed | {name}
 +    from .conversation_access import current_turn, scoped_principal
 +
 +    turn = current_turn()
@@ -2350,7 +2566,36 @@ index 9d8513dfa21c04ebb8aec1772e3fd247e783597d..c12ca83a5a538fa370fbddf87a8063bd
 +        subject = scoped_principal(turn.check(), turn.departments)
 +        needed = skill.tools if skill else {step.tool for step in plan.steps} | {"search_knowledge"}
 +        allowed = frozenset(name for name in allowed if name in turn.tools and name in needed and management.tool_allowed(name, subject))
-@@ -463 +506,2 @@ def build_default_run_tools(
++    if skill is not None and not skill.tools <= allowed:
++        from .duty_chat_skill import DutySkillError
++
++        raise DutySkillError("SKILL_DEPENDENCY_UNAVAILABLE", "所选技能的运行依赖不可用。", 409)
+@@ -455,4 +459,0 @@ def build_default_run_tools(
+-    if skill is not None:
+-        skill.require_current()
+-        if not skill.tools <= allowed:
+-            from .duty_chat_skill import DutySkillError
+@@ -460 +461,17 @@ def build_default_run_tools(
+-            raise DutySkillError("SKILL_DEPENDENCY_UNAVAILABLE", "所选技能的运行依赖不可用。", 409)
++    def bind_registered(name):
++        tool = installed[name]
++        binding = tool.bind(sources) if name in BUILTIN_TOOLS else tool.bind(settings, principal)
++        if not isinstance(binding, ToolBinding) or binding.definition is not tool.definition:
++            raise ValueError("binding differs from installed definition")
++        return binding
++
++    if skill is None:
++        registry.install_declared_bindings(
++            (bind_registered(name) for name in BUILTIN_TOOLS if name in declared), declared
++        )
++        additional = allowed - declared
++    else:
++        additional = allowed
++    for name in sorted(additional):
++        registry.register_native(bind_registered(name))
++    if skill is not None:
+@@ -462,2 +479,2 @@ def build_default_run_tools(
+-        allowed = skill.tools
 -    dispatcher = ToolDispatcher(
 +    dispatcher_class = _EmployeeDispatcher if turn else ToolDispatcher
 +    dispatcher = dispatcher_class(
@@ -2833,23 +3078,248 @@ index 0000000000000000000000000000000000000000..f5b1acb1494d755f5295336056541498
 +    result["answer"] = "\n".join(lines)
 +    return result
 diff --git a/app/bootstrap/duty_chat_skill.py b/app/bootstrap/duty_chat_skill.py
-index 68456d1caa70b7802de5db842e0d429deb49d6fe..e08606036fd0f258a9c23c118ee3919f9c81656a 100644
+index 68456d1caa70b7802de5db842e0d429deb49d6fe..611a3f99655065edcbb602d744554c90c6f9c397 100644
 --- a/app/bootstrap/duty_chat_skill.py
 +++ b/app/bootstrap/duty_chat_skill.py
-@@ -68 +68 @@ def _installed(principal, name, *, required, rules=None):
+@@ -19 +18,0 @@ from . import capability_catalog as catalog
+-from .litho_cpk_workflow import LithoCpkWorkflowError
+@@ -28,12 +26,0 @@ from .skill_assembly import (
+-_SKILL = "litho-cpk-diagnostic"
+-_TITLE = "光刻 Cpk 排查"
+-_SHIFT = re.compile(r"昨晚|昨班|当班|本班|上班次|夜班|白班|早班|晚班|班次")
+-_DATE_REPLY = re.compile(
+-    r"(?:(?:就查|改查|查|看|用|范围是)\s*)?"
+-    r"(?:今天|昨天|前天|(?:最|过|之)?近[ \d]+天|过去[ \d]+天|"
+-    r"\d{4}-\d{2}-\d{2}(?:\s*(?:到|至|~|～)\s*\d{4}-\d{2}-\d{2})?)"
+-    r"[。！!]?\Z"
+-)
+-_SCOPE_REPLY = re.compile(
+-    r"(?:就查|改查|查|看)?\s*(?:整个|全)?(?:光刻|LITHO)(?:制程|站点)?[。！!]?\Z", re.I
+-)
+@@ -68 +55 @@ def _installed(principal, name, *, required, rules=None):
 -        root = catalog.skills_root() / name
 +        root = catalog.skill_path(name, rules)
-@@ -155,0 +156,4 @@ class DutyChatSkill:
+@@ -85,6 +72 @@ def _installed(principal, name, *, required, rules=None):
+-    definitions = {
+-        definition.name: definition for definition in catalog.BUSINESS_TOOL_DEFINITIONS
+-    }
+-    definitions.update(
+-        (name, provider.definition) for name, provider in catalog.plugin_tools().items()
+-    )
++    installed = catalog.installed_tools()
+@@ -92,4 +74,2 @@ def _installed(principal, name, *, required, rules=None):
+-        item.name in definitions
+-        and parse_version_requirement(item.version).matches(
+-            definitions[item.name].version
+-        )
++        (tool := installed.get(item.name)) is not None
++        and parse_version_requirement(item.version).matches(tool.definition.version)
+@@ -153 +133 @@ class DutyChatSkill:
+-        return _TITLE if self.package.manifest.skill_id == _SKILL else self.package.manifest.title
++        return getattr(self.workflow, "chat_title", self.package.manifest.title)
+@@ -155,0 +136,4 @@ class DutyChatSkill:
 +        from .conversation_access import current_turn, scoped_principal
 +
 +        guard = current_turn()
 +        principal = scoped_principal(guard.check(), guard.departments) if guard else self.principal
-@@ -157,2 +161,3 @@ class DutyChatSkill:
+@@ -157,3 +141,2 @@ class DutyChatSkill:
 -        return catalog.skill_allowed(self.package.manifest.skill_id, self.principal, rules) and all(
 -            catalog.tool_allowed(name, self.principal, rules) for name in self.tools
-+        return (catalog.skill_path(self.package.manifest.skill_id, rules) == self.package.root
-+                and catalog.skill_allowed(self.package.manifest.skill_id, principal, rules)) and all(
-+            catalog.tool_allowed(name, principal, rules) for name in self.tools
+-        )
++        current = _installed(principal, self.package.manifest.skill_id, required=False, rules=rules)
++        return bool(current and current.root == self.package.root and current.manifest == self.package.manifest)
+@@ -169,14 +152,2 @@ class DutyChatSkill:
+-        questions = {}
+-        if self.package.manifest.skill_id == _SKILL and (
+-            route.scope_resolution.scope_type != "process"
+-            or route.scope_resolution.resolved_ids != ("LITHO",)
+-        ):
+-            questions["process_step"] = (
+-                "此技能按光刻制程汇总。请确认是否分析整个光刻站点。"
+-            )
+-        if "time_range" in self.package.manifest.required_inputs and _SHIFT.search(self.question):
+-            questions["time_range"] = (
+-                "此技能按日期查询。请提供需要核对的日期或起止日期。"
+-            )
+-        elif "time_range" in self.package.manifest.required_inputs and route.time_range.assumed:
+-            questions["time_range"] = "请提供要分析的日期或起止日期。"
++        clarify = getattr(self.workflow, "clarification_questions", None)
++        questions = clarify(self.question, route) if clarify else {}
+@@ -197 +168 @@ class DutyChatSkill:
+-        except (LithoCpkWorkflowError, SkillAssemblyError) as error:
++        except ValueError as error:
+@@ -246 +217 @@ class DutyChatSkill:
+-        return {
++        metadata = {
+@@ -253,10 +223,0 @@ class DutyChatSkill:
+-            **(
+-                {
+-                    "missing_inputs": list(self.missing),
+-                    "confirmed_time_range": None
+-                    if "time_range" in self.missing
+-                    else self.route.time_range.__dict__,
+-                }
+-                if self.missing
+-                else {}
+-            ),
+@@ -263,0 +225,6 @@ class DutyChatSkill:
++        if self.missing:
++            metadata["missing_inputs"] = list(self.missing)
++            context = getattr(self.workflow, "clarification_context", None)
++            if context is not None:
++                metadata["clarification_context"] = context(self.question, self.route, self.missing)
++        return metadata
+@@ -310,13 +277,6 @@ def choose_chat_skill(question, selected, principal, history):
+-    origin = "manual"
+-    pending = (
+-        history[-1].get("metadata", {})
+-        if history and history[-1].get("role") == "assistant"
+-        else {}
+-    )
+-    prior = pending.get("skill_execution") if isinstance(pending, dict) else None
+-    if not selected:
+-        if not (
+-            isinstance(prior, dict)
+-            and prior.get("id") == _SKILL
+-            and prior.get("status") == "clarification"
+-        ):
++    prior = None
++    if selected:
++        package = require_skill(principal, selected)
++    else:
++        last = history[-1] if history else {}
++        if last.get("role") != "assistant":
+@@ -324,6 +284,2 @@ def choose_chat_skill(question, selected, principal, history):
+-        missing = prior.get("missing_inputs") or ()
+-        is_date = "time_range" in missing and _DATE_REPLY.fullmatch(question.strip())
+-        is_scope = "process_step" in missing and _SCOPE_REPLY.fullmatch(
+-            question.strip()
+-        )
+-        if not is_date and not is_scope:
++        prior = (last.get("metadata") or {}).get("skill_execution")
++        if not isinstance(prior, dict) or prior.get("status") != "clarification":
+@@ -331,17 +287,6 @@ def choose_chat_skill(question, selected, principal, history):
+-        selected, origin = _SKILL, "followup"
+-        dates = prior.get("confirmed_time_range")
+-        if is_scope and isinstance(dates, dict):
+-            question += f" {dates['start']} 至 {dates['end']}"
+-        if is_date and "process_step" in missing:
+-            # Preserve the unresolved scope rather than widening a machine request.
+-            route = route_question("光刻 Cpk 异常排查。 " + question)
+-            route = replace(
+-                route,
+-                scope_resolution=replace(
+-                    route.scope_resolution, scope_type="unknown", resolved_ids=()
+-                ),
+-            )
+-            return DutyChatSkill(
+-                principal, require_skill(principal, selected), origin, question, route
+-            )
+-    package = require_skill(principal, selected)
++        package = _installed(principal, prior.get("id"), required=False)
++        if package is None or package.manifest.version != prior.get("version"):
++            return None
++    workflow = catalog.workflow_for(package.manifest)
++    if prior is not None and prior.get("workflow_version") != workflow.version:
++        return None
+@@ -349,4 +294,11 @@ def choose_chat_skill(question, selected, principal, history):
+-    if selected == _SKILL and route.intent != "capability_excursion":
+-        question = "光刻 Cpk 异常排查。 " + question
+-        route = route_question(question)
+-    return DutyChatSkill(principal, package, origin, question, route)
++    prepare = getattr(workflow, "prepare_chat_input", None)
++    if prepare:
++        prepared = prepare(question, route, prior)
++        if prepared is None:
++            if prior is None:
++                raise DutySkillError("SKILL_UNAVAILABLE", "所选技能不适用于本轮输入。", 409)
++            return None
++        question, route = prepared
++    elif prior is not None:
++        return None
++    return DutyChatSkill(principal, package, "followup" if prior else "manual", question, route)
+diff --git a/app/bootstrap/litho_cpk_workflow.py b/app/bootstrap/litho_cpk_workflow.py
+index 93df6526f2a39963474e9aa76e568202b00ed52c..ede08e13c0e490f2e76089c8e7104cd88a9626d1 100644
+--- a/app/bootstrap/litho_cpk_workflow.py
++++ b/app/bootstrap/litho_cpk_workflow.py
+@@ -4,0 +5 @@ from __future__ import annotations
++import re
+@@ -8,2 +8,0 @@ from dataclasses import dataclass, replace
+-from ..skills.policies.capability import validate_skill_evidence, validate_skill_evidence_v2
+-from ..skills.contracts import ComponentReference
+@@ -11,0 +11 @@ from ..intent_runtime.contracts import IntentRoute
++from ..intent_runtime.routing import route_question
+@@ -13,0 +14,5 @@ from ..planning_runtime.service import create_requirements_plan
++from ..skills.contracts import ComponentReference
++from ..skills.policies.capability import (
++    validate_skill_evidence,
++    validate_skill_evidence_v2,
++)
+@@ -17,0 +23,10 @@ _TREND_STEP_ID = "S05"
++_SHIFT = re.compile(r"昨晚|昨班|当班|本班|上班次|夜班|白班|早班|晚班|班次")
++_DATE_REPLY = re.compile(
++    r"(?:(?:就查|改查|查|看|用|范围是)\s*)?"
++    r"(?:今天|昨天|前天|(?:最|过|之)?近[ \d]+天|过去[ \d]+天|"
++    r"\d{4}-\d{2}-\d{2}(?:\s*(?:到|至|~|～)\s*\d{4}-\d{2}-\d{2})?)"
++    r"[。！!]?\Z"
++)
++_SCOPE_REPLY = re.compile(
++    r"(?:就查|改查|查|看)?\s*(?:整个|全)?(?:光刻|LITHO)(?:制程|站点)?[。！!]?\Z", re.IGNORECASE
++)
+@@ -101,0 +117,53 @@ class LithoCpkWorkflow:
++    chat_title = "光刻 Cpk 排查"
++
++    def prepare_chat_input(self, question, route, prior=None):
++        if prior is not None:
++            missing = prior.get("missing_inputs") or ()
++            is_date = "time_range" in missing and _DATE_REPLY.fullmatch(question.strip())
++            is_scope = "process_step" in missing and _SCOPE_REPLY.fullmatch(
++                question.strip()
++            )
++            if not is_date and not is_scope:
++                return None
++            # Older stored clarification messages kept these dates at the top level.
++            dates = prior.get("clarification_context", prior).get("confirmed_time_range")
++            if is_scope and isinstance(dates, dict):
++                question += f" {dates['start']} 至 {dates['end']}"
++            if is_date and "process_step" in missing:
++                # Preserve the unresolved scope rather than widening a machine request.
++                route = route_question("光刻 Cpk 异常排查。 " + question)
++                route = replace(
++                    route,
++                    scope_resolution=replace(
++                        route.scope_resolution, scope_type="unknown", resolved_ids=()
++                    ),
++                )
++                return question, route
++            route = route_question(question)
++        if route.intent != "capability_excursion":
++            question = "光刻 Cpk 异常排查。 " + question
++            route = route_question(question)
++        return question, route
++
++    def clarification_context(self, question, route, missing):
++        if "time_range" in missing:
++            return {}
++        return {"confirmed_time_range": {"start": route.time_range.start, "end": route.time_range.end}}
++
++    def clarification_questions(self, question, route):
++        questions = {}
++        if (
++            route.scope_resolution.scope_type != "process"
++            or route.scope_resolution.resolved_ids != ("LITHO",)
++        ):
++            questions["process_step"] = (
++                "此技能按光刻制程汇总。请确认是否分析整个光刻站点。"
++            )
++        if _SHIFT.search(question):
++            questions["time_range"] = (
++                "此技能按日期查询。请提供需要核对的日期或起止日期。"
++            )
++        elif route.time_range.assumed:
++            questions["time_range"] = "请提供要分析的日期或起止日期。"
++        return questions
++
 diff --git a/app/bootstrap/lot_commonality_assembly.py b/app/bootstrap/lot_commonality_assembly.py
 index 0d319b6c09c0d69a8f2cb60365e00c821d72fcc4..f4ff566bdc817ff5485f6aa3f2f1a8793e1152ae 100644
 --- a/app/bootstrap/lot_commonality_assembly.py
@@ -2944,6 +3414,90 @@ index 25c67ec8adbb6f67a329e0dc827b1e8b651e6706..539c77dcf43b46c4f24d61f1061cf3f3
 +        before_model=guard.check if guard else None,
 +        snapshot_basis=(lambda: {"version": 1, "claims": list(guard.claims)}) if guard else None,
 +        adopt_snapshot=adopt_snapshot if guard else None,
+diff --git a/app/bootstrap/skill_assembly.py b/app/bootstrap/skill_assembly.py
+index bc9f5e44008d540a2fab12721edb54327f09e24e..b4ef475dfe0e6abe24c731dd021157b68b3d5e56 100644
+--- a/app/bootstrap/skill_assembly.py
++++ b/app/bootstrap/skill_assembly.py
+@@ -24 +23,0 @@ from ..skills.manifest import load_manifest
+-from .litho_cpk_workflow import LithoCpkWorkflowError
+@@ -32 +30,0 @@ if TYPE_CHECKING:
+-    from ..skills.policies.manufacturing import EvidenceRequirement
+@@ -47,2 +44,0 @@ class ControlledWorkflow(Protocol):
+-    required_evidence_policy: ComponentReference
+-    evidence_requirements: tuple[EvidenceRequirement, ...]
+@@ -54,3 +50,14 @@ class ControlledWorkflow(Protocol):
+-    def evidence_validator(
+-        self, plan: ExecutionPlan, observations: list[EvidenceObservation],
+-    ) -> EvidenceValidation: ...
++
++def workflow_evidence_policy(workflow: ControlledWorkflow) -> ComponentReference | None:
++    return getattr(workflow, "required_evidence_policy", None)
++
++
++def valid_workflow(workflow: object) -> bool:
++    if not isinstance(workflow, ControlledWorkflow):
++        return False
++    policy = workflow_evidence_policy(workflow)
++    return policy is None or (
++        isinstance(policy, ComponentReference)
++        and getattr(workflow, "evidence_requirements", None) is not None
++        and callable(getattr(workflow, "evidence_validator", None))
++    )
+@@ -117 +124 @@ class SkillAssemblyConfiguration:
+-            or any(not isinstance(item, ControlledWorkflow) for item in self.workflows)
++            or any(not valid_workflow(item) for item in self.workflows)
+@@ -188 +195,3 @@ def check_workflow_evidence(workflow, plan, observations):
+-    reference = workflow.required_evidence_policy
++    reference = workflow_evidence_policy(workflow)
++    if reference is None:
++        return assess_validation(plan, None, observations)
+@@ -212 +221 @@ def _inventory(
+-    elif len({item.required_evidence_policy for item in workflows}) > 1:
++    elif len({workflow_evidence_policy(item) for item in workflows}) > 1:
+@@ -218 +227 @@ def _inventory(
+-    policies = {item.required_evidence_policy.component_id: item.required_evidence_policy.version for item in workflows}
++    policies = {ref.component_id: ref.version for item in workflows if (ref := workflow_evidence_policy(item)) is not None}
+@@ -232 +241 @@ def resolve_skill_binding(
+-            raise SkillAssemblyError("pilot supports exactly one skill")
++            raise SkillAssemblyError("one selected skill is required")
+@@ -272,4 +280,0 @@ def resolve_skill_binding(
+-                and (
+-                    declared_policy is None
+-                    or item.required_evidence_policy == declared_policy
+-                )
+@@ -283,2 +288,2 @@ def resolve_skill_binding(
+-        required_policy = workflow.required_evidence_policy
+-        if declared_policy is None:
++        required_policy = workflow_evidence_policy(workflow)
++        if required_policy is not None and declared_policy is None:
+@@ -297,6 +302,15 @@ def resolve_skill_binding(
+-        available_inputs = frozenset(name for name, value in {
+-            "process_step": request.route.process_steps,
+-            "time_range": not request.route.time_range.assumed,
+-            "equipment_id": len(request.route.equipment_ids) == 1,
+-            "lot_id": plan.scope_contract.primary_scope_type == "lot" and plan.scope_contract.primary_scope_ids,
+-        }.items() if value)
++        if declaration.process_steps and (
++            not request.route.process_steps
++            or not set(request.route.process_steps).issubset(declaration.process_steps)
++        ):
++            raise SkillAssemblyError("request is outside the declared process scope")
++        confirm = getattr(workflow, "confirmed_inputs", None)
++        if confirm is not None:
++            available_inputs = frozenset(confirm(request.question, request.route, plan))
++        else:
++            available_inputs = frozenset(name for name, value in {
++                "process_step": request.route.process_steps,
++                "time_range": not request.route.time_range.assumed,
++                "equipment_id": len(request.route.equipment_ids) == 1,
++                "lot_id": plan.scope_contract.primary_scope_type == "lot" and plan.scope_contract.primary_scope_ids,
++            }.items() if value)
+@@ -305 +319 @@ def resolve_skill_binding(
+-            request.route.process_steps[0] if request.route.process_steps else None,
++            request.route.process_steps[0] if declaration.process_steps and request.route.process_steps else None,
+@@ -370 +384 @@ def resolve_skill_binding(
+-    except (LithoCpkWorkflowError, IndexError, StopIteration) as error:
++    except (ValueError, IndexError, StopIteration) as error:
 diff --git a/app/bootstrap/skill_imports.py b/app/bootstrap/skill_imports.py
 new file mode 100644
 index 0000000000000000000000000000000000000000..86e3094b0fcbb250cf2ecae94343f77142a2e208
@@ -3130,6 +3684,209 @@ index 0000000000000000000000000000000000000000..86e3094b0fcbb250cf2ecae94343f771
 +        if created:
 +            shutil.rmtree(created)
 +        raise
+diff --git a/app/bootstrap/tool_definitions.py b/app/bootstrap/tool_definitions.py
+index 85eb6565908ce35b3603011baedef9ceaa8cae1d..bc141a26c6f3f357223a395d44c10b6eb99d220d 100644
+--- a/app/bootstrap/tool_definitions.py
++++ b/app/bootstrap/tool_definitions.py
+@@ -5 +5,10 @@ from __future__ import annotations
+-from app.tools.knowledge_search.binding import KNOWLEDGE_SEARCH_DEFINITION
++from collections.abc import Callable
++from dataclasses import dataclass
++from datetime import date
++from typing import TYPE_CHECKING
++
++from app.agent_runtime.tools.definition import ToolBinding, ToolDefinition
++from app.tools.capability_trend.tool import (
++    CAPABILITY_TREND_DEFINITION,
++    create_capability_trend_binding,
++)
+@@ -9,0 +19,17 @@ from app.tools.enterprise_data.binding import (
++    create_enterprise_manifest_binding,
++    create_enterprise_sample_binding,
++    create_enterprise_summary_binding,
++)
++from app.tools.enterprise_data.contracts import EnterpriseWindow
++from app.tools.equipment_health.binding import (
++    EQUIPMENT_HEALTH_DEFINITION,
++    create_equipment_health_binding,
++)
++from app.tools.knowledge_search.binding import (
++    KNOWLEDGE_SEARCH_DEFINITION,
++    create_knowledge_search_binding,
++)
++from app.tools.lot_commonality.binding import LOT_COMMONALITY_DEFINITIONS
++from app.tools.named_queries.binding import (
++    NAMED_QUERY_DEFINITIONS,
++    create_named_query_binding,
+@@ -11,2 +36,0 @@ from app.tools.enterprise_data.binding import (
+-from app.tools.equipment_health.binding import EQUIPMENT_HEALTH_DEFINITION
+-from app.tools.named_queries.binding import NAMED_QUERY_DEFINITIONS
+@@ -16,0 +41,3 @@ from app.tools.operational_reports.binding import (
++    create_defect_pareto_binding,
++    create_equipment_productivity_binding,
++    create_recent_excursions_binding,
+@@ -20,0 +48,2 @@ from app.tools.process_diagnostics.binding import (
++    create_process_capability_binding,
++    create_sensor_summary_binding,
+@@ -25,0 +55,3 @@ from app.tools.production_reports.binding import (
++    create_fab_overview_binding,
++    create_process_pass_rate_binding,
++    create_yield_trend_binding,
+@@ -27,0 +60,26 @@ from app.tools.production_reports.binding import (
++if TYPE_CHECKING:
++    from app.tools.capability_trend.contracts import CapabilityTrendPort
++
++    from .tool_sources import ToolSources
++
++
++@dataclass(frozen=True, slots=True)
++class RunToolSources:
++    ports: ToolSources
++    as_of: date
++    tenant: str
++    trend: CapabilityTrendPort
++    lot_bindings: Callable[[], dict[str, ToolBinding]]
++
++    def today(self) -> date:
++        return self.as_of
++
++
++@dataclass(frozen=True, slots=True)
++class BuiltinTool:
++    definition: ToolDefinition
++    bind: Callable[[RunToolSources], ToolBinding]
++    default_enabled: bool = True
++    routes: frozenset[str] = frozenset()
++
++
+@@ -30,15 +88,86 @@ DEFAULT_CAPABILITY_VERSION = "2.0.0"
+-BUSINESS_TOOL_DEFINITIONS = (
+-    EQUIPMENT_HEALTH_DEFINITION,
+-    PROCESS_CAPABILITY_DEFINITION,
+-    SENSOR_SUMMARY_DEFINITION,
+-    FAB_OVERVIEW_DEFINITION,
+-    YIELD_TREND_DEFINITION,
+-    PROCESS_PASS_RATE_DEFINITION,
+-    EQUIPMENT_PRODUCTIVITY_DEFINITION,
+-    DEFECT_PARETO_DEFINITION,
+-    RECENT_EXCURSIONS_DEFINITION,
+-    ENTERPRISE_MANIFEST_DEFINITION,
+-    ENTERPRISE_SUMMARY_DEFINITION,
+-    ENTERPRISE_SAMPLE_DEFINITION,
+-    KNOWLEDGE_SEARCH_DEFINITION,
+-    *(NAMED_QUERY_DEFINITIONS[name] for name in NAMED_QUERY_DEFINITIONS),
++_BUSINESS = (
++    BuiltinTool(
++        EQUIPMENT_HEALTH_DEFINITION,
++        lambda s: create_equipment_health_binding(
++            s.ports.equipment_health, today=s.today
++        ),
++    ),
++    BuiltinTool(
++        PROCESS_CAPABILITY_DEFINITION,
++        lambda s: create_process_capability_binding(
++            s.ports.process_diagnostics, today=s.today
++        ),
++    ),
++    BuiltinTool(
++        SENSOR_SUMMARY_DEFINITION,
++        lambda s: create_sensor_summary_binding(
++            s.ports.process_diagnostics, today=s.today
++        ),
++    ),
++    BuiltinTool(
++        FAB_OVERVIEW_DEFINITION,
++        lambda s: create_fab_overview_binding(
++            s.ports.production_reports, today=s.today
++        ),
++    ),
++    BuiltinTool(
++        YIELD_TREND_DEFINITION,
++        lambda s: create_yield_trend_binding(s.ports.production_reports, today=s.today),
++    ),
++    BuiltinTool(
++        PROCESS_PASS_RATE_DEFINITION,
++        lambda s: create_process_pass_rate_binding(
++            s.ports.production_reports, today=s.today
++        ),
++    ),
++    BuiltinTool(
++        EQUIPMENT_PRODUCTIVITY_DEFINITION,
++        lambda s: create_equipment_productivity_binding(
++            s.ports.operational_reports, today=s.today
++        ),
++    ),
++    BuiltinTool(
++        DEFECT_PARETO_DEFINITION,
++        lambda s: create_defect_pareto_binding(
++            s.ports.operational_reports, today=s.today
++        ),
++    ),
++    BuiltinTool(
++        RECENT_EXCURSIONS_DEFINITION,
++        lambda s: create_recent_excursions_binding(
++            s.ports.operational_reports, today=s.today
++        ),
++    ),
++    BuiltinTool(
++        ENTERPRISE_MANIFEST_DEFINITION,
++        lambda s: create_enterprise_manifest_binding(
++            s.ports.enterprise_data, window=EnterpriseWindow(s.as_of)
++        ),
++    ),
++    BuiltinTool(
++        ENTERPRISE_SUMMARY_DEFINITION,
++        lambda s: create_enterprise_summary_binding(
++            s.ports.enterprise_data, window=EnterpriseWindow(s.as_of)
++        ),
++    ),
++    BuiltinTool(
++        ENTERPRISE_SAMPLE_DEFINITION,
++        lambda s: create_enterprise_sample_binding(
++            s.ports.enterprise_data, window=EnterpriseWindow(s.as_of)
++        ),
++    ),
++    BuiltinTool(
++        KNOWLEDGE_SEARCH_DEFINITION,
++        lambda s: create_knowledge_search_binding(
++            s.ports.knowledge_search, default_tenant_id=s.tenant
++        ),
++    ),
++    *(
++        BuiltinTool(
++            definition,
++            lambda s, name=name: create_named_query_binding(
++                name, s.ports.named_queries, as_of=s.as_of
++            ),
++        )
++        for name, definition in NAMED_QUERY_DEFINITIONS.items()
++    ),
+@@ -45,0 +175,14 @@ BUSINESS_TOOL_DEFINITIONS = (
++BUSINESS_TOOL_DEFINITIONS = tuple(item.definition for item in _BUSINESS)
++_LOT = tuple(
++    BuiltinTool(definition, lambda s, name=name: s.lot_bindings()[name])
++    for name, definition in LOT_COMMONALITY_DEFINITIONS.items()
++)
++_TREND = BuiltinTool(
++    CAPABILITY_TREND_DEFINITION,
++    lambda s: create_capability_trend_binding(s.trend, today=s.today),
++    default_enabled=False,
++    routes=frozenset({"capability_excursion"}),
++)
++BUILTIN_TOOLS = {tool.definition.name: tool for tool in (*_BUSINESS, *_LOT, _TREND)}
++if len(_BUSINESS) != 21 or len(BUILTIN_TOOLS) != len(_BUSINESS) + len(_LOT) + 1:
++    raise RuntimeError("built-in tool definitions must be unique and complete")
+@@ -47,4 +190,6 @@ BUSINESS_TOOL_DEFINITIONS = (
+-if len({definition.name for definition in BUSINESS_TOOL_DEFINITIONS}) != 21:
+-    raise RuntimeError("default business tool definitions must be unique and complete")
+-
+-__all__ = ["BUSINESS_TOOL_DEFINITIONS", "DEFAULT_CAPABILITY_VERSION"]
++__all__ = [
++    "BUILTIN_TOOLS",
++    "BUSINESS_TOOL_DEFINITIONS",
++    "DEFAULT_CAPABILITY_VERSION",
++    "RunToolSources",
++]
 diff --git a/app/conversation/sessions.py b/app/conversation/sessions.py
 index ee41ca4c2a2eb8be1e9ede6c9380d8a93eef03cf..e0b97071230d37fcc5d2410977810380649058ce 100644
 --- a/app/conversation/sessions.py

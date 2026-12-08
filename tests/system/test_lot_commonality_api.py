@@ -6,9 +6,13 @@ import asyncio
 import concurrent.futures
 import copy
 import json
+import os
 import sqlite3
+import sys
+import tempfile
 import unittest
 from contextlib import closing
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -17,22 +21,37 @@ from tests.system.support import isolated_system_environment
 
 isolated_system_environment()
 
+import httpx
 from fastapi.testclient import TestClient  # noqa: E402
 
 import app.main as main  # noqa: E402
-from app.agent_runtime.tools.contracts import ToolExecutionContext, ToolStatus  # noqa: E402
+from app.agent_runtime.tools.contracts import (  # noqa: E402
+    ToolExecutionContext,
+    ToolStatus,
+)
 from app.agent_runtime.tools.dispatch_contracts import BudgetDecision  # noqa: E402
 from app.agent_runtime.tools.dispatch_policy import DemoToolPolicy  # noqa: E402
 from app.agent_runtime.tools.dispatcher import ToolDispatcher  # noqa: E402
 from app.agent_runtime.tools.tool_registry import ToolRegistry  # noqa: E402
+from app.bootstrap import capability_catalog as catalog
+from app.bootstrap.duty_chat_skill import current_chat_skill
 from app.bootstrap.lot_commonality_assembly import (  # noqa: E402
     ResultStoreAnalyses,
     lot_commonality_service,
 )
-from app.bootstrap.storage_identity_assembly import configured_result_store  # noqa: E402
+from app.bootstrap.storage_identity_assembly import (
+    configured_result_store,  # noqa: E402
+)
 from app.bootstrap.tool_definitions import BUSINESS_TOOL_DEFINITIONS  # noqa: E402
 from app.core.settings import get_settings  # noqa: E402
-from app.persistence.tool_result_store import ResultStoreLimits, ToolResultStore  # noqa: E402
+from app.intent_runtime.routing import route_question
+from app.persistence.tool_result_store import (  # noqa: E402
+    ResultStoreLimits,
+    ToolResultStore,
+)
+from app.planning_runtime.contracts import PlanBudget, PlanStep
+from app.planning_runtime.service import create_requirements_plan
+from app.tools.lot_commonality import binding as lot_binding
 from app.tools.lot_commonality.binding import (  # noqa: E402
     CREATE_TOOL,
     LOT_COMMONALITY_DEFINITIONS,
@@ -40,8 +59,14 @@ from app.tools.lot_commonality.binding import (  # noqa: E402
     RECORDS_TOOL,
     create_lot_commonality_bindings,
 )
-from app.tools.lot_commonality.contracts import LotHistory, LotHistoryBatch  # noqa: E402
-from app.tools.lot_commonality.service import LotCommonalityService  # noqa: E402
+from app.tools.lot_commonality.contracts import (  # noqa: E402
+    LotHistory,
+    LotHistoryBatch,
+)
+from app.tools.lot_commonality.service import (
+    ANALYSIS_REF_RE,
+    LotCommonalityService,  # noqa: E402
+)
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "lot_commonality"
 BASE = "/api/lot-commonality/analyses"
@@ -306,6 +331,232 @@ class FixtureBackedApiTests(unittest.TestCase):
         self.assertEqual(result.error.code, "ANALYSIS_LIMIT_EXCEEDED")
         malformed = _call(tools, self.principal, MEMBERS_TOOL, {"analysis_ref": "not-a-ref"})
         self.assertIs(malformed.status, ToolStatus.INVALID_ARGUMENTS)
+
+
+class _SnapshotMembersWorkflow:
+    """A separately installed, read-only workflow used only by this system test."""
+
+    workflow_id = "snapshot-member-review"
+    version = "1.0.0"
+
+    def matches(self, question, route):
+        return "复核快照成员" in question
+
+    def clarification_questions(self, question, route):
+        return {} if self.reference(question) else {"analysis_ref": "请提供快照引用。"}
+
+    def prepare_chat_input(self, question, route, prior):
+        if prior is None:
+            return question, route
+        if "analysis_ref" in prior["missing_inputs"] and ANALYSIS_REF_RE.fullmatch(question):
+            question = "复核快照成员 " + question
+            return question, route_question(question)
+        return None
+
+    def confirmed_inputs(self, question, route, plan):
+        return {"analysis_ref"} if self.reference(question) else set()
+
+    @staticmethod
+    def reference(question):
+        return next((word for word in question.split() if ANALYSIS_REF_RE.fullmatch(word)), None)
+
+    def build(self, question, route):
+        ref = self.reference(question)
+        if not ref:
+            raise ValueError("missing snapshot reference")
+        step = PlanStep(
+            "S01", "读取已选快照的腔体成员", MEMBERS_TOOL,
+            {"analysis_ref": ref, "group_id": "main", "conditions": [{"candidate_id": "ch:GATE/ETCH:ETCH-07/CH-B"}]},
+            {"analysis_ref": "user"}, (), (), True, ("保留未知成员",), 50, "primary",
+        )
+        return replace(
+            create_requirements_plan(question, route, requirements=None),
+            plan_id="snapshot-members-" + ref, status="ready", route_intent=route.intent,
+            steps=(step,), budget=PlanBudget(1, 1, 1, 50, {MEMBERS_TOOL: 1}, 1, 1),
+            missing_inputs=(), clarification_questions=(),
+        )
+
+
+def installed_member_workflows():
+    return (_SnapshotMembersWorkflow(),)
+
+
+class RegisteredMemberSkillTests(unittest.TestCase):
+    name = "snapshot-member-review"
+
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        # Discover the test provider through the same Python distribution entry point as a deployment.
+        dist = root / "snapshot_review-1.0.0.dist-info"
+        dist.mkdir()
+        (dist / "METADATA").write_text("Metadata-Version: 2.1\nName: snapshot-review\nVersion: 1.0.0\n", encoding="utf-8")
+        (dist / "entry_points.txt").write_text(
+            "[fab_agent.workflows]\nreview = tests.system.test_lot_commonality_api:installed_member_workflows\n",
+            encoding="utf-8",
+        )
+        self.enterContext(patch.object(sys, "path", [str(root), *sys.path]))
+        catalog.installed_workflows.cache_clear()
+        self.addCleanup(catalog.installed_workflows.cache_clear)
+        skills = root / "skills"
+        package = skills / self.name
+        package.mkdir(parents=True)
+        (package / "SKILL.md").write_text(
+            "---\nname: snapshot-member-review\ndescription: Review members of a saved chamber analysis.\n---\n\n"
+            "Read the selected snapshot and preserve the unknown group.\n", encoding="utf-8",
+        )
+        self.manifest_path = package / "manifest.json"
+        self.manifest = {
+            "schema_version": "2.0.0", "version": "1.0.0", "status": "published",
+            "process_steps": [], "required_inputs": ["analysis_ref"], "execution_modes": ["ready"],
+            "workflow": {"component_id": self.name, "version": "1.0.0"},
+            "tools": [{"name": MEMBERS_TOOL, "version": "==1.0.0"}],
+        }
+        self.manifest_path.write_text(json.dumps(self.manifest), encoding="utf-8")
+        self.enterContext(patch.object(catalog, "skills_root", return_value=skills))
+        self.enterContext(patch.object(catalog, "db_path", return_value=root / "catalog.db"))
+        self.enterContext(patch.dict(os.environ, {"FAB_ADMIN_API_TOKEN": "member-skill-fixture"}))
+        self.client = self.enterContext(TestClient(main.app))
+        self.register("skill", self.name)
+        self.register("tool", MEMBERS_TOOL)
+        self.session = self.client.post("/api/sessions").json()["session_id"]
+        settings = get_settings()
+        self.subject = _Principal(settings.enterprise_default_tenant_id, settings.enterprise_default_user_id)
+        service = LotCommonalityService(
+            store_factory=lambda: ResultStoreAnalyses(configured_result_store()),
+            source_factory=lambda: _Source(_json("source_passes.json")),
+            clock=lambda: datetime.now(SHANGHAI), display_timezone=SHANGHAI,
+        )
+        self.ref = service.create(
+            _json("contract_examples.json")["examples"]["create_analysis"]["request"],
+            self.subject, session_id=self.session,
+        )["analysis_ref"]
+        stored = service.store_factory().load(principal=self.subject, analysis_ref=self.ref, now=service.clock())
+        self.assertEqual(stored.session_id, self.session)
+        self.enterContext(patch("app.bootstrap.lot_commonality_assembly.lot_commonality_service", return_value=service))
+        self.enterContext(patch.object(_Source, "fetch", side_effect=AssertionError("snapshot read queried history")))
+        self.enterContext(patch("app.model_gateway.registry.resolve_model_api_key", return_value="fixture"))
+        self.pages = []
+        self.calls = []
+        handler = lot_binding._handler
+
+        def record(value, context):
+            self.calls.append((current_chat_skill().binding.snapshot.reference.skill_id, context.principal.user_id))
+            return handler(value, context)
+
+        self.enterContext(patch.object(lot_binding, "_handler", side_effect=record))
+
+        async def respond(request, **kwargs):
+            # Replace the HTTP transport itself: the production synthesis/message projection still runs.
+            payload = json.loads(request.content)
+            messages = payload["messages"]
+            content = "{}"
+            if any(tool["function"]["name"] == "submit_analysis" for tool in payload.get("tools", ())):
+                self.assertTrue(any("preserve the unknown group" in item["content"] for item in messages))
+                evidence = json.loads(messages[-1]["content"])["evidence"]
+                self.assertEqual([item["tool"] for item in evidence], [MEMBERS_TOOL])
+                page = evidence[0]["result"]
+                if page is None:
+                    content = "该引用不可读。"
+                else:
+                    self.pages.append(page)
+                    content = "命中 {hit}，未命中 {miss}，未知 {unknown}，分母 {denominator}。".format(**page["counts"])
+            message = {"role": "assistant", "content": content}
+            if payload.get("stream"):
+                chunk = {"choices": [{"index": 0, "delta": message, "finish_reason": "stop"}]}
+                body = "data: " + json.dumps(chunk, ensure_ascii=False) + "\n\ndata: [DONE]\n\n"
+                return httpx.Response(200, request=request, text=body, headers={"Content-Type": "text/event-stream"})
+            return httpx.Response(200, request=request, json={"choices": [{"index": 0, "message": message, "finish_reason": "stop"}]})
+
+        self.enterContext(patch.object(httpx.AsyncClient, "send", side_effect=respond))
+
+    def register(self, kind, name, *, enabled=True, access=None):
+        response = self.client.put(
+            f"/api/admin/capabilities/{kind}/{name}", json={"enabled": enabled, "access": access, "groups": []},
+            headers={"Authorization": "Bearer member-skill-fixture"},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+
+    def chat(self, stream, message, *, selected=True, session=None, headers=None):
+        payload = {"session_id": session or self.session, "message": message}
+        if selected:
+            payload["skill_id"] = self.name
+        return self.client.post("/api/chat/stream" if stream else "/api/chat", json=payload, headers=headers or {})
+
+    def result(self, response, stream):
+        self.assertEqual(response.status_code, 200, response.text)
+        if not stream:
+            return response.json()
+        events = [json.loads(line) for line in response.text.splitlines() if line]
+        self.assertFalse([event for event in events if event.get("type") == "error"], events)
+        return next(event["result"] for event in events if event.get("type") == "result")
+
+    def test_sync_and_stream_bind_only_the_registered_member_workflow(self):
+        items = self.client.get("/api/capabilities").json()["items"]
+        card = next(row for row in items if row["name"] == self.name)
+        self.assertTrue(card["chat_executable"] and card["dependencies_ready"])
+        for stream in (False, True):
+            with self.subTest(stream=stream):
+                result = self.result(self.chat(stream, "复核快照成员 " + self.ref), stream)
+                self.assertNotEqual(result["intent_route"]["intent"], "lot_commonality")
+                self.assertEqual(result["skill_execution"]["status"], "executed")
+                self.assertEqual(result["skill_execution"]["id"], self.name)
+                self.assertEqual(result["evidence_validation"]["assessment_status"], "not_configured")
+                self.assertIsNone(result["evidence_validation"]["evidence_sufficient"])
+                self.assertEqual([(t["tool"], t["tool_status"]) for t in result["tool_trace"]], [(MEMBERS_TOOL, "succeeded")])
+                self.assertIn("命中 6，未命中 1，未知 1，分母 8", result["answer"])
+                page = self.pages[-1]
+                expected = _json("contract_examples.json")["examples"]["members_chamber_b"]["response"]
+                self.assertEqual(page["analysis_ref"], self.ref)
+                self.assertEqual(page["counts"], expected["counts"])
+                self.assertEqual(page["members"], expected["members"])
+        self.assertEqual(self.calls, [(self.name, self.subject.user_id)] * 2)
+
+    def test_clarification_resumes_the_same_version(self):
+        asked = self.result(self.chat(False, "复核快照成员"), False)
+        self.assertEqual(asked["skill_execution"]["missing_inputs"], ["analysis_ref"])
+        self.assertNotIn("confirmed_time_range", asked["skill_execution"])
+        self.assertNotIn("clarification_context", asked["skill_execution"])
+        self.assertEqual(self.calls, [])
+        answer = self.result(self.chat(True, self.ref, selected=False), True)
+        self.assertEqual(answer["skill_execution"]["selection"], "followup")
+        self.assertEqual(self.calls, [(self.name, self.subject.user_id)])
+
+    def test_preview_without_a_trusted_workflow_cannot_execute(self):
+        self.manifest.pop("workflow")
+        self.manifest_path.write_text(json.dumps(self.manifest), encoding="utf-8")
+        items = self.client.get("/api/capabilities").json()["items"]
+        card = next(row for row in items if row["name"] == self.name)
+        self.assertIn("preserve the unknown group", card["instructions"])
+        self.assertFalse(card["chat_executable"])
+        response = self.chat(False, "复核快照成员 " + self.ref)
+        self.assertEqual((response.status_code, response.json()["error_code"]), (409, "SKILL_UNAVAILABLE"))
+        self.assertFalse(self.calls)
+
+    def test_rejections_do_not_reach_the_member_handler(self):
+        for reason in ("disabled_skill", "revoked_tool", "wrong_version"):
+            with self.subTest(reason=reason):
+                self.register("skill", self.name, enabled=reason != "disabled_skill")
+                self.register("tool", MEMBERS_TOOL, access={"owner": "other"} if reason == "revoked_tool" else None)
+                self.manifest["tools"][0]["version"] = "==9.0.0" if reason == "wrong_version" else "==1.0.0"
+                self.manifest_path.write_text(json.dumps(self.manifest), encoding="utf-8")
+                for stream in (False, True):
+                    response = self.chat(stream, "复核快照成员 " + self.ref)
+                    expected = (403, "CAPABILITY_DENIED") if reason == "disabled_skill" else (409, "SKILL_DEPENDENCY_UNAVAILABLE")
+                    self.assertEqual((response.status_code, response.json()["error_code"]), expected)
+                    for private_value in (self.ref, "ch:GATE", "pass:A-02"):
+                        self.assertNotIn(private_value, response.text)
+                self.assertEqual(self.calls, [])
+                self.assertEqual(self.pages, [])
+        self.assertEqual(self.client.get(f"/api/sessions/{self.session}").json()["messages"], [])
+
+    def test_another_owner_cannot_read_the_registered_skills_snapshot(self):
+        headers = {"x-user-id": "other-owner"}
+        session = self.client.post("/api/sessions", headers=headers).json()["session_id"]
+        result = self.result(self.chat(False, "复核快照成员 " + self.ref, session=session, headers=headers), False)
+        trace = result["tool_trace"]
+        self.assertEqual([(row["tool"], row["error_code"]) for row in trace], [(MEMBERS_TOOL, "RESULT_UNAVAILABLE")])
+        self.assertEqual(self.pages, [])
+        self.assertNotIn("pass:A-02", json.dumps(result))
 
 
 class DefaultAssemblyTests(unittest.TestCase):

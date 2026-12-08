@@ -9,6 +9,8 @@ import unittest
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from app.agent_runtime.definition import AgentDefinition, ComponentReference
 from app.agent_runtime.execution.loop_guard import ToolLoopGuard
@@ -18,6 +20,7 @@ from app.agent_runtime.tools.contracts import ToolExecutionLimits
 from app.agent_runtime.tools.definition import ToolBinding
 from app.agent_runtime.tools.dispatch_policy import DemoToolPolicy
 from app.bootstrap.agent_assembly import AssemblyError, assemble_agent
+from app.bootstrap.duty_chat_skill import DutyChatSkill
 from app.bootstrap.litho_cpk_demo import _QUESTION, _TOOLS, _bindings, _Principal
 from app.bootstrap.litho_cpk_workflow import LithoCpkWorkflow
 from app.bootstrap.skill_assembly import (
@@ -26,6 +29,8 @@ from app.bootstrap.skill_assembly import (
     SkillExecutionRequest,
 )
 from app.intent_runtime.routing import route_question
+from app.planning_runtime.contracts import PlanStep
+from app.planning_runtime.service import create_requirements_plan
 
 
 class _Model:
@@ -108,6 +113,25 @@ class SkillAgentAssemblyTests(unittest.TestCase):
             skill_configuration=configuration,
             skill_request=request,
         )
+
+    def test_shift_granularity_is_owned_by_the_selected_workflow(self) -> None:
+        # A shift-capable provider accepts the exact interval; the chat planner must pass it through.
+        question = "检查 2026-08-07 夜班的设备读数"
+        route = route_question(question)
+        template = create_requirements_plan(question, route, requirements=None)
+        bounds = {"start": "2026-08-07T20:00:00+08:00", "end": "2026-08-08T08:00:00+08:00"}
+        step = PlanStep("S01", "读取班次记录", "read_shift_events", bounds, {}, (), (), True, (), 30, "primary")
+        window_plan = replace(template, status="ready", steps=(step,))
+        provider = SimpleNamespace(
+            clarification_questions=lambda text, _route: {} if "夜班" in text else {"time_range": "请确认班次。"},
+            build=lambda _text, _route: window_plan,
+        )
+        skill = DutyChatSkill(object(), SimpleNamespace(manifest=SimpleNamespace(required_inputs=("time_range",))),
+                              "manual", question, route)
+        with patch.object(DutyChatSkill, "require_current"), patch("app.bootstrap.duty_chat_skill.catalog.workflow_for", return_value=provider):
+            planned = skill.planning(route, template)
+        self.assertEqual(planned.steps[0].parameters, bounds)
+        self.assertEqual(skill.missing, ())
 
     def test_manifest_version_remains_authoritative_over_matching_definition(
         self,

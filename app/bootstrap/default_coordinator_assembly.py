@@ -192,12 +192,7 @@ def build_default_coordinator_dependencies(
             from .skill_assembly import check_workflow_evidence
 
             skill.require_current()
-            if skill.binding is None:
-                return check_workflow_evidence(skill.workflow, plan, observations)
-            if plan == skill.binding.plan:
-                validation = skill.binding.check_evidence(observations).validation
-                if validation is not None:
-                    return validation
+            return check_workflow_evidence(skill.workflow, plan, observations)
         return validate_planned_evidence(plan, observations)
 
     dependencies = build_coordinator_dependencies(

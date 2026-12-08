@@ -32,6 +32,8 @@
 
 光刻 Cpk Skill 的手动指定、按意图选择、缺参澄清、部门授权和会话回读已完成本地验收。关联 GitHub #2 第 3 项。见[开发清单](../duty-chat-skill-execution-plan.md)及[验收报告](../reports/duty-chat-skill-execution.md)。
 
+2026-12-08 已在 Windows 和 WSL 验收 Tool / Skill 通用装配。独立只读 Skill 通过两种聊天入口读取同会话 Lot 快照。禁用、撤权和依赖版本错误均在成员处理器调用前拒绝。[验收记录](../reports/duty-chat-skill-execution.md#2026-12-08--tool-与-skill-装配第一批)
+
 ## PE / EE 值班聊天回归
 
 2026-11-28 完成 DUTY-REG-01～06，覆盖报警计数、Lot 履历、交班确认、跨班次澄清、成功查空、来源故障与部门拒绝。同步与流式聊天支持紧邻澄清后的单机台全天确认。WSL 完整离线门及 Windows 定向回归通过。场景、改动文件、基线和验证命令见[开发及验收文档](../duty-chat-regression-plan.md)。

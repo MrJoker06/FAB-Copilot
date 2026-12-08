@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 from app.bootstrap.litho_cpk_demo import run_litho_cpk_demo_sync
+from app.bootstrap.litho_cpk_workflow import LithoCpkWorkflow
+from app.intent_runtime.routing import route_question
 
 
 class LithoCpkSkillTests(unittest.TestCase):
@@ -32,6 +34,25 @@ class LithoCpkSkillTests(unittest.TestCase):
         self.assertEqual(result["model_calls"], 0)
         self.assertEqual(result["guard"].total_calls, 5)
         self.assertEqual(result["validation"].status, "validated")
+
+    def test_weekly_trend_is_optional_and_shift_requests_require_dates(self) -> None:
+        workflow = LithoCpkWorkflow()
+        question = "排查过去7天光刻 Cpk 异常的原因"
+        plan = workflow.build(question, route_question(question))
+        trend = next(step for step in plan.steps if step.tool == "get_capability_trend")
+        self.assertFalse(trend.required)
+        self.assertEqual(trend.evidence_ids, ())
+        self.assertTrue(plan.required_evidence_ids)
+        shift = "排查光刻本班 Cpk 异常"
+        self.assertIn("日期", workflow.clarification_questions(shift, route_question(shift))["time_range"])
+        # Both legacy and current persisted clarification messages resume with the original dates.
+        interval = {"start": "2026-08-06", "end": "2026-08-07"}
+        for stored in ({"confirmed_time_range": interval}, {"clarification_context": {"confirmed_time_range": interval}}):
+            with self.subTest(stored=stored):
+                _, route = workflow.prepare_chat_input(
+                    "整个光刻", route_question("整个光刻"), {"missing_inputs": ["process_step"], **stored},
+                )
+                self.assertEqual((route.time_range.start, route.time_range.end), tuple(interval.values()))
 
     def test_loop_uses_the_same_guarded_plan(self) -> None:
         result = run_litho_cpk_demo_sync("loop")
