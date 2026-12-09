@@ -17,6 +17,7 @@ from ...evidence.validator import (
     validate_evidence as evaluate_evidence,
 )
 from ...tools.evidence_descriptors import descriptor_for_tool
+from .manufacturing import named_evidence_requirements
 
 _SCOPE_PARAMETERS = (
     "start",
@@ -428,13 +429,24 @@ def _fact_conflicts_v2(matched):
 def policy_for(
     playbook: object, *, skill: bool = False, version: str | None = None
 ) -> EvidencePolicy:
+    return policy_from_requirements(
+        "capability-evidence" if skill else playbook.playbook_id,
+        playbook.evidence_requirements,
+        skill=skill,
+        version=version,
+    )
+
+
+def policy_from_requirements(
+    component_id: str, requirements, *, skill: bool = False, version: str | None = None,
+) -> EvidencePolicy:
     version = version or ("1.3.0" if skill else "1.2.0")
     if version not in ({"1.3.0", "2.0.0"} if skill else {"1.2.0", "2.0.0"}):
         raise ValueError("unsupported evidence policy version")
     return EvidencePolicy(
-        component_id="capability-evidence" if skill else playbook.playbook_id,
+        component_id=component_id,
         version=version,
-        evidence_requirements=tuple(playbook.evidence_requirements),
+        evidence_requirements=tuple(requirements),
         step_matcher=skill_step_matcher
         if skill or version == "2.0.0"
         else _step_matches,
@@ -454,14 +466,21 @@ def policy_for(
 
 
 def validate_skill_evidence(
-    plan: object, playbook: object, observations: list[EvidenceObservation]
+    plan: object, observations: list[EvidenceObservation]
 ) -> EvidenceValidation:
-    return evaluate_evidence(plan, policy_for(playbook, skill=True), observations)
+    requirements = named_evidence_requirements("capability_excursion")
+    return evaluate_evidence(
+        plan, policy_from_requirements("capability-evidence", requirements, skill=True),
+        observations,
+    )
 
 
 def validate_skill_evidence_v2(
-    plan: object, playbook: object, observations: list[EvidenceObservation]
+    plan: object, observations: list[EvidenceObservation]
 ) -> EvidenceValidation:
+    requirements = named_evidence_requirements("capability_excursion")
     return evaluate_evidence(
-        plan, policy_for(playbook, skill=True, version="2.0.0"), observations
+        plan, policy_from_requirements(
+            "capability-evidence", requirements, skill=True, version="2.0.0",
+        ), observations,
     )

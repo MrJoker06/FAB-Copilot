@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from html import escape
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from .runtime import NamespaceProvider, RouterBundle
@@ -11,7 +12,7 @@ _PAGE_VIEWS = ("dashboard", "reports", "commonality", "procedures", "autosystem"
 
 
 def create_router(deps: NamespaceProvider) -> RouterBundle:
-    def render_versioned_page(page: Literal["index", "admin"], view: str | None = None) -> HTMLResponse:
+    def render_versioned_page(page: Literal["index", "admin"], view: str | None = None, employee=None, display_name: str | None = None) -> HTMLResponse:
         runtime = deps()
         template = runtime["_VERSIONED_PAGE_TEMPLATES"].get(page)
         if template is None:
@@ -19,22 +20,31 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
         html = template.read_text(encoding="utf-8").replace(
             "__APP_VERSION__", runtime["APP_VERSION"]
         )
+        html = html.replace("__EMPLOYEE_MODE__", "on" if employee else "off")
         if page == "index":
+            html = html.replace("__EMPLOYEE_HIDDEN__", "" if employee else "hidden")
             selected = "procedures" if view == "cases" else view
             selected = selected if selected in _PAGE_VIEWS else "dashboard"
             html = html.replace("__INITIAL_VIEW__", selected)
             for name in _PAGE_VIEWS:
                 html = html.replace(f"__ACTIVE_{name}__", "active" if name == selected else "")
                 html = html.replace(f"__CURRENT_{name}__", 'aria-current="page"' if name == selected else "")
+            account = ""
+            if employee:
+                account = f"{display_name}（{employee.user_id}）" if display_name else employee.user_id
+            html = html.replace("__EMPLOYEE_ACCOUNT__", escape(account))
         return HTMLResponse(
             html, headers={"Cache-Control": "no-cache, no-store, must-revalidate"}
         )
 
-    async def index(view: str | None = None):
-        return render_versioned_page("index", view)
+    def index(request: Request, view: str | None = None):
+        employee = deps()["current_principal"]() if getattr(request.state, "employee_id", None) else None
+        name = request.state.employee_sources.display_name(employee.user_id) if employee else None
+        return render_versioned_page("index", view, employee, display_name=name)
 
-    async def admin_index():
-        return render_versioned_page("admin")
+    async def admin_index(request: Request):
+        employee = deps()["current_principal"]() if getattr(request.state, "employee_id", None) else None
+        return render_versioned_page("admin", employee=employee)
 
     def health() -> dict:
         runtime = deps()

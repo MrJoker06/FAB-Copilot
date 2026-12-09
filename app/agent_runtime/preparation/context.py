@@ -216,6 +216,11 @@ async def _resolve_with_memory_service(
             stream_state: dict[str, Any] = {}
             try:
                 async with deps.timeout(timeout_seconds):
+                    from ..result_access_run import current_result_access
+
+                    access = current_result_access()
+                    if access and access.before_model:
+                        access.before_model()
                     assistant, usage, response_id = await self._model_session.stream(
                         payload,
                         None,

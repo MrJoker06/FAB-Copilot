@@ -373,6 +373,16 @@
       "artifact_group": "application_bundle"
     },
     {
+      "path": "app/api/employee_login.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
+      "path": "app/api/employee_permissions.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
       "path": "app/api/errors.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
@@ -513,12 +523,22 @@
       "artifact_group": "application_bundle"
     },
     {
+      "path": "app/bootstrap/conversation_access.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
       "path": "app/bootstrap/default_coordinator_assembly.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
     },
     {
       "path": "app/bootstrap/default_tool_assembly.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
+      "path": "app/bootstrap/department_chat.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
     },
@@ -643,6 +663,11 @@
       "artifact_group": "application_bundle"
     },
     {
+      "path": "app/bootstrap/skill_imports.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
       "path": "app/bootstrap/tool_definitions.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
@@ -693,6 +718,11 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/core/employee_directory.py",
+      "primary_module": "core_contracts_configuration",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/core/identity.py",
       "primary_module": "integrations",
       "artifact_group": "enterprise_adapters"
@@ -703,12 +733,22 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/core/instance_lock.py",
+      "primary_module": "core_contracts_configuration",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/core/local_model_config.py",
       "primary_module": "core_contracts_configuration",
       "artifact_group": "platform_core"
     },
     {
       "path": "app/core/lot_commonality_view.py",
+      "primary_module": "core_contracts_configuration",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/core/manufacturing_directory.py",
       "primary_module": "core_contracts_configuration",
       "artifact_group": "platform_core"
     },
@@ -771,6 +811,16 @@
     },
     {
       "path": "app/demo_data/database.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/department_alarms.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/employee_directory.py",
       "primary_module": "simulation",
       "artifact_group": "simulation_fixtures"
     },
@@ -1070,6 +1120,16 @@
       "artifact_group": "enterprise_adapters"
     },
     {
+      "path": "app/persistence/employee_access.py",
+      "primary_module": "persistence",
+      "artifact_group": "enterprise_adapters"
+    },
+    {
+      "path": "app/persistence/employee_sessions.py",
+      "primary_module": "persistence",
+      "artifact_group": "enterprise_adapters"
+    },
+    {
       "path": "app/persistence/execution_store.py",
       "primary_module": "persistence",
       "artifact_group": "enterprise_adapters"
@@ -1080,7 +1140,17 @@
       "artifact_group": "enterprise_adapters"
     },
     {
+      "path": "app/persistence/personnel_directory.py",
+      "primary_module": "persistence",
+      "artifact_group": "enterprise_adapters"
+    },
+    {
       "path": "app/persistence/postgres_agent_state.py",
+      "primary_module": "persistence",
+      "artifact_group": "enterprise_adapters"
+    },
+    {
+      "path": "app/persistence/storage_maintenance.py",
       "primary_module": "persistence",
       "artifact_group": "enterprise_adapters"
     },
@@ -1175,6 +1245,11 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/planning_runtime/duty_planner.py",
+      "primary_module": "orchestration",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/planning_runtime/named_planner.py",
       "primary_module": "orchestration",
       "artifact_group": "platform_core"
@@ -1241,6 +1316,11 @@
     },
     {
       "path": "app/skills/loader.py",
+      "primary_module": "skills",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/skills/import_package.py",
       "primary_module": "skills",
       "artifact_group": "platform_core"
     },
@@ -1697,12 +1777,6 @@
   "dependency_debt": [
     {
       "source": "app.agent_runtime.compatibility",
-      "target": "app.bootstrap.legacy_agent_assembly",
-      "reason": "Legacy facade delegates coordinator dependency snapshot assembly while preserving invocation-local live patch bindings. Retained at MOD-015 closeout (015e): public run_agent API and its per-call live-patch namespace are kept by design; removal belongs to the MOD-027 Fake integration profile / minimal complete application.",
-      "exit_task": "MOD-027"
-    },
-    {
-      "source": "app.agent_runtime.compatibility",
       "target": "app.bootstrap.default_coordinator_assembly",
       "reason": "Default runtime facade delegates v2 named-plan and per-run native-tool assembly while preserving its public live-patch seam. Retained at MOD-015 closeout (015e): public run_agent API and its live-patch seam are kept by design; removal belongs to the MOD-027 Fake integration profile / minimal complete application.",
       "exit_task": "MOD-027"
@@ -1754,6 +1828,11 @@
       "path": "app/__init__.py",
       "reason": "isolated ZIP validation currently duplicates package anchors/shared pure vocabulary",
       "unique_owner": "application_bundle"
+    },
+    {
+      "path": "app/core/manufacturing_directory.py",
+      "reason": "Decision routing and the two retrieval ZIPs resolve names from the same read-only directory.",
+      "unique_owner": "platform_core"
     },
     {
       "path": "app/core/manufacturing_terms.py",
@@ -2340,17 +2419,9 @@
       "source_file": "app/api/application.py",
       "imports": [],
       "calls": [
-        "connection.execute",
-        "deps.db_session",
-        "deps.ensure_department_databases",
-        "deps.generate_database",
-        "deps.seed_reference_data"
+        "deps.initialize_databases"
       ],
-      "table_hints": [
-        "knowledge_chunks",
-        "process_runs",
-        "sensor_readings"
-      ],
+      "table_hints": [],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
@@ -2412,6 +2483,21 @@
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
+      "source_file": "app/bootstrap/skill_imports.py",
+      "imports": [
+        "sqlite3"
+      ],
+      "calls": [
+        "db.execute",
+        "sqlite3.connect"
+      ],
+      "table_hints": [
+        "skill_import_drafts",
+        "skill_import_versions"
+      ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
       "source_file": "app/bootstrap/storage_identity_assembly.py",
       "imports": [],
       "calls": [
@@ -2441,6 +2527,7 @@
       "calls": [
         "connection.execute",
         "connection.executemany",
+        "db.execute",
         "db_session"
       ],
       "table_hints": [
@@ -2508,6 +2595,21 @@
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
+      "source_file": "app/demo_data/employee_directory.py",
+      "imports": [
+        "sqlite3"
+      ],
+      "calls": [
+        "connection.execute",
+        "connection.executemany",
+        "sqlite3.connect"
+      ],
+      "table_hints": [
+        "employees"
+      ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
       "source_file": "app/demo_data/seed.py",
       "imports": [
         "app.demo_data.database.db_session"
@@ -2519,7 +2621,6 @@
         "initialize"
       ],
       "table_hints": [
-        "lots",
         "process_runs"
       ],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
@@ -2545,15 +2646,6 @@
         "knowledge_chunks",
         "knowledge_documents"
       ],
-      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
-    },
-    {
-      "source_file": "app/main.py",
-      "imports": [
-        "api.runtime_dependencies.db_session"
-      ],
-      "calls": [],
-      "table_hints": [],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
@@ -2619,6 +2711,37 @@
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
+      "source_file": "app/persistence/employee_access.py",
+      "imports": [
+        "database.db_session"
+      ],
+      "calls": [
+        "db.execute",
+        "db_session"
+      ],
+      "table_hints": [
+        "employee_access_audit",
+        "employee_admin_roles",
+        "employee_support_grants",
+        "resource_access_audit"
+      ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
+      "source_file": "app/persistence/employee_sessions.py",
+      "imports": [
+        "database.db_session"
+      ],
+      "calls": [
+        "db.execute",
+        "db_session"
+      ],
+      "table_hints": [
+        "employee_login_sessions"
+      ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
       "source_file": "app/persistence/execution_store.py",
       "imports": [
         "database.db_session"
@@ -2657,6 +2780,15 @@
         "schema_migrations",
         "sqlite_master"
       ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
+      "source_file": "app/persistence/personnel_directory.py",
+      "imports": [],
+      "calls": [
+        "cursor.execute"
+      ],
+      "table_hints": [],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
@@ -2929,9 +3061,9 @@
       {
         "source_file": "app/api/application.py",
         "owner": "application_bootstrap",
-        "classification": "mixed-startup",
-        "stores": "knowledge_chunks, process_runs, sensor_readings",
-        "init_effects": "Lifespan invokes ensure_department_databases, generate_database or seed_reference_data and resumes personal jobs; startup is not safe company read-only access",
+        "classification": "bootstrap-init",
+        "stores": "application state or demo schema, bound by app.main",
+        "init_effects": "Lifespan invokes the configured initializer and resumes persisted jobs. External providers use the application-state initializer; automatic demo seeding is owned by the launcher.",
         "exit_task": "MOD-027"
       },
       {
@@ -3007,6 +3139,14 @@
         "init_effects": "explicit non-production schema/catalog initialization and migration"
       },
       {
+        "source_file": "app/demo_data/employee_directory.py",
+        "owner": "simulation",
+        "classification": "demo-init",
+        "stores": "in-memory synthetic employee directory",
+        "init_effects": "Each explicit mock lookup builds an isolated fixture table and switches the connection to query-only.",
+        "exit_task": "P5"
+      },
+      {
         "source_file": "app/demo_data/seed.py",
         "owner": "simulation",
         "classification": "demo-init",
@@ -3018,7 +3158,7 @@
         "source_file": "app/knowledge/shared_documents.py",
         "owner": "knowledge",
         "classification": "internal-store",
-        "stores": "documents (dedicated documents.db) and uploaded source files",
+        "stores": "documents, area policies and personal administrator resource audit (dedicated documents.db), plus uploaded source files",
         "init_effects": "Creates only the injected shared-document store on explicit read/upload/manage access. Recovers processing rows on startup only if its database already exists; retains disabled originals, uses fixed bound SQL and never initializes business or model databases.",
         "exit_task": "PE/EE duty workspace (retain store)"
       },
@@ -3027,14 +3167,6 @@
         "owner": "integrations",
         "classification": "knowledge-read",
         "stores": "historical_cases, knowledge.case_trigram_fts, knowledge.knowledge_trigram_fts, knowledge_chunks, knowledge_documents",
-        "init_effects": "Uses or binds global db_session: its default connect may initialize missing stores and attach a main database plus four department databases (five total)",
-        "exit_task": "MOD-027"
-      },
-      {
-        "source_file": "app/main.py",
-        "owner": "application_bootstrap",
-        "classification": "bootstrap-init",
-        "stores": "unknown/dynamic or delegated; review consumer operation",
         "init_effects": "Uses or binds global db_session: its default connect may initialize missing stores and attach a main database plus four department databases (five total)",
         "exit_task": "MOD-027"
       },
@@ -3071,6 +3203,22 @@
         "exit_task": "MOD-027"
       },
       {
+        "source_file": "app/persistence/employee_access.py",
+        "owner": "persistence",
+        "classification": "internal-store",
+        "stores": "instance SQLite personal administrator scopes, employee support periods and permission audit",
+        "init_effects": "Authenticated bootstrap and scoped changes persist grants and audit together. Resource access changes are audited in the owning store.",
+        "exit_task": "P5"
+      },
+      {
+        "source_file": "app/persistence/employee_sessions.py",
+        "owner": "persistence",
+        "classification": "internal-store",
+        "stores": "instance SQLite employee login sessions",
+        "init_effects": "An admitted login rotates an opaque session. Protected requests refresh membership on expiry and logout deletes the session.",
+        "exit_task": "P5"
+      },
+      {
         "source_file": "app/persistence/execution_store.py",
         "owner": "persistence",
         "classification": "internal-store",
@@ -3085,6 +3233,14 @@
         "stores": "application SQLite state",
         "exit_task": "MOD-027",
         "init_effects": "explicit application schema/migrations or SQLite connection setup; no simulation data"
+      },
+      {
+        "source_file": "app/persistence/personnel_directory.py",
+        "owner": "persistence",
+        "classification": "business-read",
+        "stores": "read-only employee main department by ID_NO",
+        "init_effects": "One bound SELECT through the configured connection. No personnel writes; P1 uses an offline fixture.",
+        "exit_task": "P5"
       },
       {
         "source_file": "app/persistence/postgres_agent_state.py",
@@ -3242,9 +3398,17 @@
         "source_file": "app/bootstrap/capability_catalog.py",
         "owner": "application_bootstrap",
         "classification": "internal-store",
-        "stores": "Instance-local capability directory registrations",
+        "stores": "Instance-local capability registrations and personal administrator resource audit",
         "exit_task": "Retained application-owned registration store",
         "init_effects": "Created on first administrator write. Discovery does not initialize the database."
+      },
+      {
+        "source_file": "app/bootstrap/skill_imports.py",
+        "owner": "application_bootstrap",
+        "classification": "internal-store",
+        "stores": "Instance-local Skill drafts, published versions and declarative package files",
+        "exit_task": "Retained application-owned Skill publication store",
+        "init_effects": "An administrator import creates draft and version tables in capability_directory.db. Publishing writes immutable package files and promotes the registration in one database transaction."
       }
     ]
   },

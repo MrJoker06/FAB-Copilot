@@ -70,3 +70,14 @@ git archive --format=zip --output=fab-agent-frontend.zip HEAD:frontend
 ```
 
 开发计划、测试和验收记录在开发分支维护。发布范围和协作规则见 [AGENTS.md](AGENTS.md)。
+
+## 值班权限与配置
+
+部署时使用独立实例并保留现有数据库、模型和文件目录配置。配置项以 .env.example 为准；敏感配置与实际数据不随分支发布。
+
+- FAB_FRONTEND_DIR 支持独立部署的绝对前端目录。
+- FAB_MANUFACTURING_DIRECTORY 指向服务可读的绝对 JSON 路径；由现场确认机台、制程和责任部门映射。
+- FAB_EMPLOYEE_LOGIN_MODE 默认 off；local_mock 和 FAB_MOCK_PERSONNEL_DATABASE_PATH 只供本地模拟验证，不接管公司认证。
+- 生产环境不应复用演示身份或测试密码。确认已有角色、部门范围和 Skill/Tool 权限后再验收。
+
+离线模块包保留安装及核验脚本；MOD-026 演示资料仅在开发分支维护。

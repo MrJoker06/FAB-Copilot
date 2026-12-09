@@ -7,8 +7,20 @@
   <meta name="description" content="Fab Insight 企业管理控制台">
   <title>Fab Insight Admin</title>
   <link rel="stylesheet" href="/static/admin.css?v=__APP_VERSION__">
+  <link rel="stylesheet" href="/static/capability-cards.css?v=__APP_VERSION__">
 </head>
-<body>
+<body data-employee-login="__EMPLOYEE_MODE__">
+  <svg class="icon-sprite" aria-hidden="true">
+    <symbol id="i-runtime" viewBox="0 0 24 24"><path d="M3.5 12h3.5l2.5-6.5 5 13 2.5-6.5h3.5"/></symbol>
+    <symbol id="i-model" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx=".5"/><path d="M9.5 3.5v3M14.5 3.5v3M9.5 17.5v3M14.5 17.5v3M3.5 9.5h3M3.5 14.5h3M17.5 9.5h3M17.5 14.5h3"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-reports" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M8 16.5v-4M12 16.5v-9M16 16.5v-6"/></symbol>
+    <symbol id="i-procedures" viewBox="0 0 24 24"><path d="M14 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8.5z"/><path d="M14 3.5v5h5M9 13h6M9 16.5h4"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2.5h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11"/><path d="M4.5 7h.01M4.5 12h.01M4.5 17h.01" stroke-width="2.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
+  </svg>
   <div id="adminWorkspace" class="admin-workspace" hidden>
   <header class="admin-topbar">
     <div class="admin-brand"><span class="admin-mark" aria-hidden="true">FI</span><div><strong>Fab Insight</strong><small>企业管理控制台</small></div></div>
@@ -17,24 +29,48 @@
 
   <div class="admin-shell">
     <aside class="admin-sidebar" aria-label="管理导航">
-      <button class="admin-nav active" data-admin-view="runtime" type="button" aria-current="page"><span aria-hidden="true">◉</span><span>运行状态</span></button>
-      <button class="admin-nav" data-admin-view="models" type="button"><span aria-hidden="true">▤</span><span>模型目录</span></button>
-      <button class="admin-nav" data-admin-view="abilities" type="button"><span aria-hidden="true">◇</span><span>工具与技能</span></button>
-      <button class="admin-nav" data-admin-view="reports" type="button"><span aria-hidden="true">▥</span><span>报表目录</span></button>
-      <section id="adminReportFolders" class="report-folder-sidebar" aria-label="报表文件夹" hidden><div class="folder-sidebar-actions"><button id="addReportFolder" type="button" class="quiet-button">＋ 文件夹</button><button id="editReportFolder" type="button" class="quiet-button" disabled>编辑</button></div><button id="allReportFolders" type="button" class="report-folder-button active">全部报表</button><div id="reportFolderTree"></div></section>
-      <button class="admin-nav" data-admin-view="documents" type="button"><span aria-hidden="true">▤</span><span>共享资料</span></button>
-      <div class="admin-sidebar-meta"><span>PLATFORM OPS</span><small id="adminBuild">等待连接</small></div>
+      <button class="admin-nav active" data-admin-view="runtime" type="button" aria-current="page"><span aria-hidden="true"><svg class="icon"><use href="#i-runtime"/></svg></span><span>运行状态</span></button>
+      <button class="admin-nav" data-admin-view="models" type="button"><span aria-hidden="true"><svg class="icon"><use href="#i-model"/></svg></span><span>模型目录</span></button>
+      <button class="admin-nav" data-admin-view="people" type="button" hidden><span aria-hidden="true"><svg class="icon"><use href="#i-list"/></svg></span><span>人员与权限</span></button>
+      <button class="admin-nav" data-admin-view="abilities" type="button"><span aria-hidden="true"><svg class="icon"><use href="#i-sliders"/></svg></span><span>工具与技能</span></button>
+      <button class="admin-nav" data-admin-view="reports" type="button"><span aria-hidden="true"><svg class="icon"><use href="#i-reports"/></svg></span><span>报表目录</span></button>
+      <section id="adminReportFolders" class="report-folder-sidebar" aria-label="报表文件夹" hidden><div class="folder-sidebar-actions"><button id="addReportFolder" type="button" class="quiet-button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>新建文件夹</button><button id="editReportFolder" type="button" class="quiet-button" disabled>编辑</button></div><button id="allReportFolders" type="button" class="report-folder-button active"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg><span>全部报表</span></button><div id="reportFolderTree"></div></section>
+      <button class="admin-nav" data-admin-view="documents" type="button"><span aria-hidden="true"><svg class="icon"><use href="#i-procedures"/></svg></span><span>共享资料</span></button>
+      <div class="admin-sidebar-meta"><span>服务版本</span><small id="adminBuild">等待连接</small></div>
     </aside>
 
     <main class="admin-main">
+      <section id="peopleView" class="admin-view">
+        <div class="admin-page-heading"><div><h1>人员与权限</h1><p id="operatorScope"></p></div><a href="/">返回值班工作台</a></div>
+        <section class="admin-panel people-panel">
+          <form id="employeeSearch" class="people-search"><label for="lookupId">员工工号</label><input id="lookupId" maxlength="64" required autocomplete="off"><button class="primary-button" type="submit">查询人员</button></form>
+          <p id="peopleNotice" role="status"></p>
+          <div id="personDetails" hidden>
+            <h2 id="personIdentity"></h2>
+            <div id="personGrants"></div>
+            <form id="grantSupport" class="people-form">
+              <h3>新增业务支援</h3><label>支援部门<select id="supportDepartment" required></select></label>
+              <label>开始时间（留空立即生效）<input type="datetime-local" id="supportStart"></label>
+              <label>截止时间（可选）<input type="datetime-local" id="supportEnd"></label>
+              <button class="primary-button">授予支援</button>
+            </form>
+            <form id="manageRole" class="people-form" hidden>
+              <h3>管理员任免</h3><label>平台角色<select id="personRole"><option value="engineer">工程师</option><option value="admin">普通管理员</option><option value="super_admin">超级管理员</option></select></label>
+              <fieldset id="managedDepartments"><legend>管辖部门</legend><div id="departmentChoices"></div></fieldset>
+              <button class="quiet-button">保存管理权限</button>
+              <details id="roleHistory"><summary>最近管理权限变更</summary><ul></ul></details>
+            </form>
+          </div>
+        </section>
+      </section>
       <section id="runtimeView" class="admin-view active">
         <div class="admin-page-heading">
-          <div><p class="admin-eyebrow">AGENT OPERATIONS</p><h1>用户运行状态</h1><p id="runtimeWindow">最近 24 小时</p></div>
+          <div><h1>用户运行状态</h1><p id="runtimeWindow">最近 24 小时</p></div>
           <div class="runtime-controls"><select id="runtimeHours" aria-label="统计时间范围"><option value="1">最近 1 小时</option><option value="24" selected>最近 24 小时</option><option value="168">最近 7 天</option><option value="720">最近 30 天</option></select><button id="refreshRuntime" class="primary-button" type="button">刷新</button></div>
         </div>
         <div id="adminNotice" class="admin-notice" role="status" hidden></div>
         <section id="logPolicyPanel" class="log-policy-panel" aria-live="polite">
-          <div><p class="admin-eyebrow">AUDIT LOG POLICY</p><h2>日志内容策略</h2><p id="logPolicyDetail">正在读取当前策略</p></div>
+          <div><h2>日志内容策略</h2><p id="logPolicyDetail">正在读取当前策略</p></div>
           <span id="logPolicyMode" class="log-policy-mode">metadata</span>
         </section>
         <div id="runtimeKpis" class="admin-kpis"></div>
@@ -54,8 +90,8 @@
 
       <section id="modelsView" class="admin-view">
         <div class="admin-page-heading">
-          <div><p class="admin-eyebrow">MODEL GOVERNANCE</p><h1>模型目录</h1><p>管理员声明模型能力；能力探针仅在主动执行时联网，不改变能力、发布或健康状态</p></div>
-          <button id="openPublishModel" class="primary-button" type="button">＋ 发布模型</button>
+          <div><h1>模型目录</h1><p>管理员声明模型能力；能力探针仅在主动执行时联网，不改变能力、发布或健康状态</p></div>
+          <button id="openPublishModel" class="primary-button" type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>发布模型</button>
         </div>
         <div id="modelNotice" class="admin-notice" role="status" hidden></div>
         <section class="admin-panel model-catalog-panel">
@@ -71,7 +107,7 @@
         <p id="reportDirectoryNotice" class="admin-notice" role="status" hidden></p>
         <div class="report-workbench">
           <section class="admin-panel report-list-panel">
-            <div class="panel-heading"><div><h2>报表链接</h2><p id="reportDirectoryCount">正在加载</p></div><button type="button" class="quiet-button" data-new-report>＋ 新增报表</button></div>
+            <div class="panel-heading"><div><h2>报表链接</h2><p id="reportDirectoryCount">正在加载</p></div><button type="button" class="quiet-button" data-new-report><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>新增报表</button></div>
             <div class="admin-table-wrap"><table><thead><tr><th>名称 / 链接</th><th>分类</th><th>排序</th><th>状态</th><th>操作</th></tr></thead><tbody id="reportDirectoryBody"></tbody></table></div>
           </section>
           <form id="reportAccessPreview" class="admin-panel report-preview-panel">
@@ -85,7 +121,7 @@
           </form>
         </div>
         <dialog class="admin-dialog report-editor-dialog" aria-labelledby="reportEditorTitle">
-          <div class="dialog-heading"><h2 id="reportEditorTitle">新增报表</h2><button type="button" class="icon-button" data-close-report aria-label="关闭报表编辑">×</button></div>
+          <div class="dialog-heading"><h2 id="reportEditorTitle">新增报表</h2><button type="button" class="icon-button" data-close-report aria-label="关闭报表编辑"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
           <form id="reportEditorForm" class="model-form-grid dialog-body">
           <label><span>报表名称</span><input id="reportTitle" maxlength="100" required></label><label><span>所属文件夹</span><select id="reportFolder"><option value="">根目录</option></select></label>
           <label class="full-field"><span>报表链接</span><input id="reportUrl" maxlength="2000" placeholder="https:// 或 / 开头的地址" required></label>
@@ -96,16 +132,31 @@
         </dialog>
       </section>
       <section id="abilitiesView" class="admin-view">
-        <div class="admin-page-heading"><div><h1>工具与技能</h1><p>管理已部署的能力及部门可见范围</p></div><button type="button" class="primary-button" data-register-ability>＋ 注册工具</button></div>
-        <div class="ability-bar"><button type="button" class="quiet-button" data-ability-kind="tool" aria-pressed="true">工具</button><button type="button" class="quiet-button" data-ability-kind="skill" aria-pressed="false">技能</button>
-        <input data-ability-search aria-label="搜索名称或分组" placeholder="搜索名称或分组"><select data-ability-filter aria-label="可见范围"><option value="">全部范围</option><option value="common">通用</option><option value="module">部门专有</option></select></div>
-        <p data-ability-notice role="status"></p><section class="admin-panel admin-table-wrap"><table><thead><tr><th>名称 / 标识</th><th>可见范围</th><th>业务分组</th><th>版本</th><th>状态</th><th>操作</th></tr></thead><tbody data-ability-rows></tbody></table></section>
-        <dialog class="admin-dialog report-editor-dialog" data-ability-dialog aria-label="注册或配置能力"><form data-ability-form><div class="dialog-heading"><h2 data-ability-heading></h2><button type="button" class="icon-button" data-close-ability aria-label="关闭">×</button></div><div class="dialog-body model-form-grid">
+        <div class="admin-page-heading"><div><h1>工具与技能</h1></div><div class="cap-heading-actions">
+          <button type="button" class="quiet-button" data-open-preview>按部门预览</button>
+          <button type="button" class="quiet-button" data-register-ability><span data-register-label>注册工具</span></button>
+          <button type="button" class="primary-button" data-import-skill hidden>导入技能</button></div></div>
+        <div class="cap-toolbar"><button type="button" data-ability-kind="tool" aria-pressed="true">工具</button><button type="button" data-ability-kind="skill" aria-pressed="false">技能</button>
+          <input type="search" data-ability-search aria-label="搜索名称或分组" placeholder="搜索名称或分组"><select data-ability-filter aria-label="可见范围"><option value="">全部范围</option><option value="common">通用</option><option value="module">部门专有</option></select></div>
+        <p data-ability-notice role="status"></p><div class="cap-grid" data-ability-rows></div>
+        <dialog class="admin-dialog cap-catalog" data-preview-dialog aria-label="按部门预览">
+          <div class="dialog-heading"><h2>按部门预览</h2><button type="button" class="quiet-button" data-close-preview>关闭</button></div>
+          <div class="dialog-body"><div class="cap-toolbar"><label>预览部门<select data-preview-department></select></label></div>
+          <p data-preview-status role="status"></p><div data-preview-items class="cap-grid"></div></div></dialog>
+        <dialog class="admin-dialog report-editor-dialog" data-import-dialog aria-label="导入技能"><form data-import-form>
+          <div class="dialog-heading"><h2>导入技能</h2><button type="button" class="quiet-button" data-cancel-import>取消</button></div>
+          <div class="dialog-body model-form-grid"><label class="full-field">技能文件<input type="file" name="file" accept=".md,.zip" required></label>
+          <div data-import-preview class="full-field cap-preview" aria-live="polite"></div>
+          <label>开放范围<select name="scope" required><option value="">请选择</option><option value="common">通用 · 所有部门</option><option value="module">部门专有</option></select></label>
+          <label>归属部门<input name="owner" maxlength="64"></label><label class="full-field">额外开放部门<input name="readers" placeholder="用逗号分隔"></label>
+          <p class="full-field" data-import-status role="status"></p></div><div class="dialog-actions"><button class="primary-button" type="submit" disabled>发布技能</button></div></form></dialog>
+        <dialog class="admin-dialog report-editor-dialog" data-ability-dialog aria-label="注册或配置能力"><form data-ability-form><div class="dialog-heading"><h2 data-ability-heading></h2><button type="button" class="icon-button" data-close-ability aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div><div class="dialog-body model-form-grid">
         <label class="full-field">已部署的能力<select name="candidate" required></select></label>
-        <details class="full-field"><summary>说明、依赖与接口详情</summary><pre data-ability-details></pre></details>
+        <details class="full-field"><summary>说明与依赖</summary><pre data-ability-details></pre></details>
+        <div class="full-field" data-ability-interface hidden></div>
         <label>可见范围<select name="scope" required><option value="">请选择</option><option value="common">通用 · 所有部门</option><option value="module">部门专有</option></select></label><label>归属部门<input name="owner" maxlength="64"></label>
         <label class="full-field">额外开放部门<input name="readers" placeholder="用逗号分隔"></label><label class="full-field">业务分组<input name="groups" placeholder="例如：MES 履历、设备健康"></label>
-        <label class="report-enabled-field"><input name="enabled" type="checkbox">启用</label><p class="full-field" data-ability-error role="alert"></p></div>
+        <label class="report-enabled-field"><input name="enabled" type="checkbox">启用</label><p class="full-field cap-status" data-ability-impact role="status"></p><p class="full-field" data-ability-error role="alert"></p></div>
         <div class="dialog-actions"><button class="primary-button" type="submit">保存</button></div></form></dialog>
       </section>
       <section id="documentsView" class="admin-view">
@@ -139,18 +190,18 @@
 
   <dialog id="adminAuthDialog" class="admin-dialog auth-dialog" aria-labelledby="adminAuthDialogTitle">
     <form id="adminAuthForm">
-      <div class="dialog-heading"><div><p class="admin-eyebrow">ADMIN ACCESS</p><h2 id="adminAuthDialogTitle">连接管理端</h2></div></div>
+      <div class="dialog-heading auth-heading"><span class="admin-mark" aria-hidden="true">FI</span><div><h2 id="adminAuthDialogTitle">连接管理端</h2><p>Fab Insight 企业管理控制台</p></div></div>
       <div class="dialog-body"><label for="adminToken">管理访问令牌</label><input id="adminToken" type="password" autocomplete="off" required><div id="adminAuthMessage" class="form-message" role="alert" hidden></div></div>
       <div class="dialog-actions"><a class="quiet-button link-button" href="/">返回用户端</a><button class="primary-button" type="submit">连接</button></div>
     </form>
   </dialog>
 
-  <dialog id="reportFolderDialog" class="admin-dialog" aria-labelledby="reportFolderDialogTitle"><form id="reportFolderForm"><div class="dialog-heading"><h2 id="reportFolderDialogTitle">新建文件夹</h2><button id="closeReportFolder" class="icon-button" type="button" aria-label="关闭文件夹设置">×</button></div><div class="dialog-body model-form-grid"><label class="full-field"><span>文件夹名称</span><input id="reportFolderName" maxlength="60" required></label><label class="full-field"><span>上级文件夹</span><select id="reportFolderParent"><option value="">根目录</option></select></label><label class="full-field"><span>归属部门（留空继承上级，根目录默认公共）</span><input id="reportOwnerModule" maxlength="64" placeholder="例如：光刻"></label><label class="full-field"><span>额外开放的部门（逗号分隔，仍须满足上级范围）</span><input id="reportReaderModules" placeholder="例如：质量，整合"></label><p id="reportFolderMessage" class="form-message full-field" role="alert" hidden></p></div><div class="dialog-actions"><button id="removeReportFolder" class="quiet-button" type="button" hidden>移除空文件夹</button><button class="primary-button" type="submit">应用</button></div></form></dialog>
-  <dialog id="sharedDocumentDialog" class="admin-dialog shared-document-dialog" aria-labelledby="sharedDocumentDialogTitle"><form id="sharedDocumentForm"><div class="dialog-heading"><h2 id="sharedDocumentDialogTitle">编辑共享资料</h2><button id="closeSharedDocument" class="icon-button" type="button" aria-label="关闭资料管理">×</button></div><div class="dialog-body model-form-grid"><label class="full-field"><span>标题</span><input id="sharedDocumentTitle" maxlength="200" required></label><label><span>类别</span><select id="sharedDocumentKind"><option value="sop">SOP</option><option value="case">历史case</option></select></label><label><span>制程</span><select id="sharedDocumentProcess"><option value="">通用</option><option>LITHO</option><option>ETCH</option><option>CVD</option><option>PVD</option><option>DIFFUSION</option><option>IMPLANT</option><option>CMP</option><option>CLEAN</option><option>METROLOGY</option></select></label><label class="full-field">所属资料区<select data-doc-destination></select></label><label class="full-field report-enabled-field"><input id="sharedDocumentEnabled" type="checkbox"><span>启用共享</span></label><p id="sharedDocumentMessage" class="form-message full-field" role="alert" hidden></p><div id="sharedDocumentPreview" class="full-field shared-document-preview"></div></div><div class="dialog-actions"><button class="primary-button" type="submit">保存修改</button></div></form></dialog>
+  <dialog id="reportFolderDialog" class="admin-dialog" aria-labelledby="reportFolderDialogTitle"><form id="reportFolderForm"><div class="dialog-heading"><h2 id="reportFolderDialogTitle">新建文件夹</h2><button id="closeReportFolder" class="icon-button" type="button" aria-label="关闭文件夹设置"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div><div class="dialog-body model-form-grid"><label class="full-field"><span>文件夹名称</span><input id="reportFolderName" maxlength="60" required></label><label class="full-field"><span>上级文件夹</span><select id="reportFolderParent"><option value="">根目录</option></select></label><label class="full-field"><span>归属部门（留空继承上级，根目录默认公共）</span><input id="reportOwnerModule" maxlength="64" placeholder="例如：光刻"></label><label class="full-field"><span>额外开放的部门（逗号分隔，仍须满足上级范围）</span><input id="reportReaderModules" placeholder="例如：质量，整合"></label><p id="reportFolderMessage" class="form-message full-field" role="alert" hidden></p></div><div class="dialog-actions"><button id="removeReportFolder" class="quiet-button" type="button" hidden>移除空文件夹</button><button class="primary-button" type="submit">应用</button></div></form></dialog>
+  <dialog id="sharedDocumentDialog" class="admin-dialog shared-document-dialog" aria-labelledby="sharedDocumentDialogTitle"><form id="sharedDocumentForm"><div class="dialog-heading"><h2 id="sharedDocumentDialogTitle">编辑共享资料</h2><button id="closeSharedDocument" class="icon-button" type="button" aria-label="关闭资料管理"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div><div class="dialog-body model-form-grid"><label class="full-field"><span>标题</span><input id="sharedDocumentTitle" maxlength="200" required></label><label><span>类别</span><select id="sharedDocumentKind"><option value="sop">SOP</option><option value="case">历史case</option></select></label><label><span>制程</span><select id="sharedDocumentProcess"><option value="">通用</option><option>LITHO</option><option>ETCH</option><option>CVD</option><option>PVD</option><option>DIFFUSION</option><option>IMPLANT</option><option>CMP</option><option>CLEAN</option><option>METROLOGY</option></select></label><label class="full-field">所属资料区<select data-doc-destination></select></label><label class="full-field report-enabled-field"><input id="sharedDocumentEnabled" type="checkbox"><span>启用共享</span></label><p id="sharedDocumentMessage" class="form-message full-field" role="alert" hidden></p><div id="sharedDocumentPreview" class="full-field shared-document-preview"></div></div><div class="dialog-actions"><button class="primary-button" type="submit">保存修改</button></div></form></dialog>
 
   <dialog id="publishModelDialog" class="admin-dialog publish-dialog" aria-labelledby="publishModelDialogTitle">
     <form id="publishModelForm">
-      <div class="dialog-heading"><div><p class="admin-eyebrow">PUBLISH MODEL</p><h2 id="publishModelDialogTitle">发布新模型</h2></div><button id="closePublishModel" class="icon-button" type="button" aria-label="关闭">×</button></div>
+      <div class="dialog-heading"><h2 id="publishModelDialogTitle">发布新模型</h2><button id="closePublishModel" class="icon-button" type="button" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
       <div class="dialog-body model-form-grid">
         <label><span>显示名称</span><input id="publishDisplayName" type="text" maxlength="100" required></label>
         <label><span>模型编号</span><input id="publishModelId" type="text" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]+" required></label>
@@ -174,7 +225,7 @@
 
   <dialog id="editCapabilitiesDialog" class="admin-dialog publish-dialog" aria-labelledby="editCapabilitiesTitle">
     <form id="editCapabilitiesForm">
-      <div class="dialog-heading"><div><p class="admin-eyebrow">CAPABILITY DECLARATION</p><h2 id="editCapabilitiesTitle">编辑能力</h2></div><button id="closeCapabilities" class="icon-button" type="button" aria-label="关闭">×</button></div>
+      <div class="dialog-heading"><h2 id="editCapabilitiesTitle">编辑能力</h2><button id="closeCapabilities" class="icon-button" type="button" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
       <div class="dialog-body"><input id="editCapabilitiesModelId" type="hidden"><p class="field-hint">这是管理员声明；保存不会联网，并会使此前兼容性测试结果失效。</p><div class="capability-options"><label><input id="editStreaming" type="checkbox"> Streaming</label><label><input id="editToolCalls" type="checkbox"> Tool calls</label><label><input id="editThinking" type="checkbox"> Thinking</label><label><input id="editNativeMultimodal" type="checkbox"> 原生多模态</label></div>
         <div class="thinking-config">
           <div class="thinking-config-row">
@@ -191,7 +242,7 @@
 
   <dialog id="modelCredentialDialog" class="admin-dialog publish-dialog" aria-labelledby="modelCredentialTitle">
     <form id="modelCredentialForm">
-      <div class="dialog-heading"><div><p class="admin-eyebrow">MODEL CREDENTIAL</p><h2 id="modelCredentialTitle">配置模型凭据</h2></div><button id="closeModelCredential" class="icon-button" type="button" aria-label="关闭">×</button></div>
+      <div class="dialog-heading"><h2 id="modelCredentialTitle">配置模型凭据</h2><button id="closeModelCredential" class="icon-button" type="button" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
       <div class="dialog-body">
         <input id="modelCredentialModelId" type="hidden">
         <p class="field-hint">凭据只保存在服务器本地文件中，不写入数据库、不返回浏览器。保存后该模型的兼容性结果会失效，请重新测试。</p>
@@ -207,7 +258,9 @@
 
   <div id="adminToast" class="admin-toast" role="status" hidden></div>
   <script src="/static/model_capabilities.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/capability-cards.js?v=__APP_VERSION__" defer></script>
   <script src="/static/capabilities.js?v=__APP_VERSION__" defer></script>
+  <script src="/static/employee-permissions.js?v=__APP_VERSION__" defer></script>
   <script src="/static/admin.js?v=__APP_VERSION__" defer></script>
 </body>
 </html>

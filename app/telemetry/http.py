@@ -46,14 +46,17 @@ class RequestAuditMiddleware:
 
         headers = {key.decode("latin-1").lower(): value.decode("latin-1") for key, value in scope.get("headers", [])}
         settings = get_settings()
-        tenant_id = headers.get("x-tenant-id") or settings.enterprise_default_tenant_id
-        user_id = headers.get("x-user-id") or settings.enterprise_default_user_id
+        employee_mode = getattr(settings, "employee_login_mode", "off") != "off"
+        tenant_id = settings.enterprise_default_tenant_id if employee_mode else headers.get("x-tenant-id") or settings.enterprise_default_tenant_id
+        user_id = None if employee_mode else headers.get("x-user-id") or settings.enterprise_default_user_id
         request_id = new_request_id(headers.get("x-request-id"))
         token = set_request_id(request_id)
         method = scope.get("method", "GET")
         path = scope.get("path", "")
-        query = unquote(scope.get("query_string", b"").decode("latin-1"))
-        capture_body = log_content_policy()["effective_mode"] == "full" and "multipart/form-data" not in headers.get("content-type", "")
+        auth_request = path.startswith("/api/auth/")
+        query = "" if auth_request else unquote(scope.get("query_string", b"").decode("latin-1"))
+        capture_body = not auth_request and log_content_policy()["effective_mode"] == "full" and "multipart/form-data" not in headers.get("content-type", "")
+        audit_headers = {k: v for k, v in headers.items() if k not in {"cookie", "authorization", "proxy-authorization"}}
         started = time.perf_counter()
         body_parts: list[bytes] = []
         status_code = 500
@@ -69,7 +72,7 @@ class RequestAuditMiddleware:
             client=scope.get("client"),
             tenant_id=tenant_id,
             user_id=user_id,
-            full_content={"headers": headers},
+            full_content=None if auth_request else {"headers": audit_headers},
         )
 
         async def audited_receive():
@@ -98,7 +101,7 @@ class RequestAuditMiddleware:
                     status_code=status_code,
                     duration_ms=round((time.perf_counter() - started) * 1000, 1),
                     tenant_id=tenant_id,
-                    user_id=user_id,
+                    user_id=scope.get("state", {}).get("employee_id", user_id),
                     **({"error_type": f"HTTP_{status_code}"} if status_code >= 400 else {}),
                     full_content=({"request_body": _decode_body(b"".join(body_parts), headers.get("content-type", ""))} if body_parts else None),
                 )
@@ -117,7 +120,7 @@ class RequestAuditMiddleware:
                     error_type=type(exc).__name__,
                     tenant_id=tenant_id,
                     user_id=user_id,
-                    full_content={"error_message": str(exc), "traceback": traceback.format_exc()},
+                    full_content=None if auth_request else {"error_message": str(exc), "traceback": traceback.format_exc()},
                 )
                 emit(
                     "api_request_finished",
@@ -130,7 +133,7 @@ class RequestAuditMiddleware:
                     error_type=type(exc).__name__,
                     tenant_id=tenant_id,
                     user_id=user_id,
-                    full_content={"error_message": str(exc), "traceback": traceback.format_exc()},
+                    full_content=None if auth_request else {"error_message": str(exc), "traceback": traceback.format_exc()},
                 )
             if response_started:
                 raise

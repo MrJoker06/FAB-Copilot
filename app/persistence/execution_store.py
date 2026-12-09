@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from typing import Any
 
@@ -349,12 +350,12 @@ def _apply_trace(connection, run_id: str, trace: list[dict]) -> int:
     return updated
 
 
-def finalize_execution(run_id: str, status: str, reason: str = "") -> None:
+def finalize_execution(run_id: str, status: str, reason: str = "", *, transaction=None) -> None:
     if not run_id:
         return
     timestamp = _now()
     interrupted = status == "interrupted"
-    with db_session() as connection:
+    with (nullcontext(transaction) if transaction is not None else db_session()) as connection:
         plan = connection.execute(
             "SELECT definition_status FROM agent_execution_plans WHERE run_id = ?",
             (run_id,),
@@ -401,7 +402,8 @@ def finalize_execution(run_id: str, status: str, reason: str = "") -> None:
                    WHERE run_id = ? AND status = 'running'""",
                 (status, timestamp, reason or None, run_id),
             )
-        connection.commit()
+        if transaction is None:
+            connection.commit()
 
 
 def recover_interrupted_executions(reason: str = "服务重启时发现未完成运行") -> int:
@@ -635,14 +637,18 @@ class RunExecutionRecorder:
         elif event_type == "run_failed":
             finalize_execution(self.run_id, "error", str(event.get("message") or "Agent 运行失败"))
 
-    def complete(self, result: dict) -> None:
+    def complete(self, result: dict, *, transaction=None) -> None:
         result_run_id = str(result.get("run_id") or self.run_id)
         if not result_run_id:
             return
         if not self.run_id:
             self.run_id = result_run_id
-            start_run_record(self.run_id, self.session_id, self.user_message_id, self.question, self.model)
-        finalize_execution(result_run_id, "success")
+            if transaction is None:
+                start_run_record(self.run_id, self.session_id, self.user_message_id, self.question, self.model)
+        if transaction is None:
+            finalize_execution(result_run_id, "success")
+        else:
+            finalize_execution(result_run_id, "success", transaction=transaction)
 
     def fail(self, reason: str, interrupted: bool = False) -> None:
         finalize_execution(self.run_id, "interrupted" if interrupted else "error", reason)

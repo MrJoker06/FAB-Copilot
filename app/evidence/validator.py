@@ -13,7 +13,7 @@ from .serialization import json_dataclass_payload
 ObservationStatus = Literal["success", "error", "blocked"]
 EvidenceStatus = Literal["covered", "partial", "missing", "optional_missing"]
 
-# Evidence-owned read-only views of the plan and playbook facts the validator
+# Evidence-owned read-only views of the plan and policy facts the validator
 # consumes.  ``planning_runtime.contracts.ExecutionPlan``/``PlanStep`` and
 # `EvidencePolicy`/`EvidenceRequirement` satisfy
 # them structurally, so evidence does not import orchestration modules.
@@ -248,7 +248,7 @@ def _deduplicate_issues(issues: list[ValidationIssue]) -> tuple[ValidationIssue,
 
 def _scope_risks(
     plan: ExecutionPlanView,
-    playbook: EvidencePolicyView,
+    policy: EvidencePolicyView,
     observations: list[EvidenceObservation],
     step_matcher: Callable[[PlanStepView, EvidenceObservation], bool] | None = None,
 ) -> list[ValidationIssue]:
@@ -258,7 +258,7 @@ def _scope_risks(
             continue
         source_ids = tuple(
             item.evidence_id
-            for item in playbook.evidence_requirements
+            for item in policy.evidence_requirements
             if observation.tool in item.source_tools
         )
         if not source_ids or _matching_evidence_ids(plan, observation, step_matcher):
@@ -277,7 +277,7 @@ def _scope_risks(
 
 def _execution_risks(
     plan: ExecutionPlanView,
-    playbook: EvidencePolicyView,
+    policy: EvidencePolicyView,
     observations: list[EvidenceObservation],
 ) -> list[ValidationIssue]:
     risks: list[ValidationIssue] = []
@@ -293,7 +293,7 @@ def _execution_risks(
         if not evidence_ids:
             evidence_ids = {
                 requirement.evidence_id
-                for requirement in playbook.evidence_requirements
+                for requirement in policy.evidence_requirements
                 if observation.tool in requirement.source_tools
             }
         if evidence_ids:
@@ -365,16 +365,16 @@ def _reference_evidence(
 
 def validate_evidence(
     plan: ExecutionPlanView,
-    playbook: EvidencePolicy | None,
+    policy: EvidencePolicy | None,
     observations: list[EvidenceObservation],
     *,
     step_matcher: Callable[[PlanStepView, EvidenceObservation], bool] | None = None,
 ) -> EvidenceValidation:
-    step_matcher = step_matcher or (playbook.step_matcher if playbook is not None else None)
-    if plan.status != "ready" or playbook is None:
+    step_matcher = step_matcher or (policy.step_matcher if policy is not None else None)
+    if plan.status != "ready" or policy is None:
         return EvidenceValidation(
             schema_version="1.3",
-            validator_version=playbook.version if playbook is not None else "1.2.0",
+            validator_version=policy.version if policy is not None else "1.2.0",
             plan_id=plan.plan_id,
             status="not_applicable",
             coverage={
@@ -390,7 +390,7 @@ def validate_evidence(
             primary_scope_ids=plan.scope_contract.primary_scope_ids,
             primary_scope_labels=plan.scope_contract.primary_scope_labels,
             source_scope_roles=_source_scope_roles(plan),
-            source_semantics=_source_semantics(plan, playbook.describe_source) if playbook is not None else _source_semantics(plan),
+            source_semantics=_source_semantics(plan, policy.describe_source) if policy is not None else _source_semantics(plan),
             observed_source_refs=(),
         )
 
@@ -403,14 +403,14 @@ def validate_evidence(
     checks: list[EvidenceCheck] = []
     total_fields = 0
     present_fields_count = 0
-    for requirement in playbook.evidence_requirements:
+    for requirement in policy.evidence_requirements:
         effective_required = requirement.required or any(
             step.required and requirement.evidence_id in step.evidence_ids for step in plan.steps
         )
         related = [observation for observation, ids in matched if requirement.evidence_id in ids]
         successful = [observation for observation in related if _rows(observation.result)]
         rows = [row for observation in successful for row in _rows(observation.result)]
-        mode = dict(playbook.row_modes).get(requirement.evidence_id, "dataset_presence")
+        mode = dict(policy.row_modes).get(requirement.evidence_id, "dataset_presence")
         present = tuple(
             field for field in requirement.required_fields
             if rows and (all if mode == "each_row" else any)(
@@ -442,11 +442,11 @@ def validate_evidence(
     required_checks = [item for item in checks if item.required]
     required_covered = sum(item.status == "covered" for item in required_checks)
     risks = _deduplicate_issues(
-        _scope_risks(plan, playbook, observations, step_matcher)
-        + _execution_risks(plan, playbook, observations)
-        + playbook.risk_checker(matched)
+        _scope_risks(plan, policy, observations, step_matcher)
+        + _execution_risks(plan, policy, observations)
+        + policy.risk_checker(matched)
     )
-    conflicts = _deduplicate_issues(playbook.conflict_checker(matched))
+    conflicts = _deduplicate_issues(policy.conflict_checker(matched))
     observed_refs = {
         f"TOOL:{observation.tool}"
         for observation, _ in matched
@@ -467,7 +467,7 @@ def validate_evidence(
     }
     return EvidenceValidation(
         schema_version="1.3",
-        validator_version=playbook.version,
+        validator_version=policy.version,
         plan_id=plan.plan_id,
         status="validated",
         coverage={
@@ -483,7 +483,7 @@ def validate_evidence(
         primary_scope_ids=plan.scope_contract.primary_scope_ids,
         primary_scope_labels=plan.scope_contract.primary_scope_labels,
         source_scope_roles=_source_scope_roles(plan),
-        source_semantics=_source_semantics(plan, playbook.describe_source) if playbook is not None else _source_semantics(plan),
+        source_semantics=_source_semantics(plan, policy.describe_source) if policy is not None else _source_semantics(plan),
         observed_source_refs=tuple(sorted(observed_refs)),
         reference_evidence=reference_evidence,
         capability_values=capability_values,

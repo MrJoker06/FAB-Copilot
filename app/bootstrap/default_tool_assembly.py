@@ -6,6 +6,7 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from functools import cache
 from typing import Any
 
 from ..agent_runtime.execution.loop_dispatch import LoopDispatchBinding
@@ -27,38 +28,13 @@ from ..agent_runtime.tools.tool_registry import (
     LegacyToolDefinition,
     ToolRegistry,
 )
-from app.tools.knowledge_search.binding import create_knowledge_search_binding
 from app.bootstrap.enterprise_data_assembly import get_enterprise_provider
-from app.tools.enterprise_data.binding import (
-    create_enterprise_manifest_binding,
-    create_enterprise_sample_binding,
-    create_enterprise_summary_binding,
-)
-from app.tools.enterprise_data.contracts import EnterpriseWindow
-from app.tools.equipment_health.binding import create_equipment_health_binding
-from app.tools.lot_commonality.binding import (
-    LOT_COMMONALITY_DEFINITIONS,
-    create_lot_commonality_bindings,
-)
-from app.tools.named_queries.binding import create_named_query_bindings
-from app.tools.operational_reports.binding import (
-    create_defect_pareto_binding,
-    create_equipment_productivity_binding,
-    create_recent_excursions_binding,
-)
-from app.tools.process_diagnostics.binding import (
-    create_process_capability_binding,
-    create_sensor_summary_binding,
-)
-from app.tools.production_reports.binding import (
-    create_fab_overview_binding,
-    create_process_pass_rate_binding,
-    create_yield_trend_binding,
-)
+from app.tools.lot_commonality.binding import LOT_COMMONALITY_DEFINITIONS, create_lot_commonality_bindings
 from ..planning_runtime.contracts import ExecutionPlan
 from .loop_assembly import bind_loop_dispatcher
 from .ready_assembly import bind_ready_dispatcher
-from .tool_definitions import BUSINESS_TOOL_DEFINITIONS
+from .tool_definitions import BUILTIN_TOOLS, BUSINESS_TOOL_DEFINITIONS, RunToolSources
+from .tool_sources import ToolSources
 
 _DECLARED_DEFINITIONS = {
     definition.name: definition for definition in BUSINESS_TOOL_DEFINITIONS
@@ -71,10 +47,10 @@ _NATIVE_CATALOG_JSON = json.dumps(
 
 _ALL_CAPABILITIES = frozenset(_DECLARED_DEFINITIONS)
 _KNOWLEDGE_CAPABILITIES = frozenset({"search_knowledge"})
-# Lot commonality is a separate profile: only its route sees these tools, and
-# the 21-tool default catalog of every other route stays unchanged.
+# Ordinary Lot questions use their own model profile. An explicitly bound Skill
+# gets only its declared dependencies, regardless of the ordinary business profile.
 _LOT_COMMONALITY_CAPABILITIES = frozenset(LOT_COMMONALITY_DEFINITIONS)
-_PROFILE_DEFINITIONS = {**_DECLARED_DEFINITIONS, **LOT_COMMONALITY_DEFINITIONS}
+_PROFILE_DEFINITIONS = {name: tool.definition for name, tool in BUILTIN_TOOLS.items()}
 _LOT_COMMONALITY_CATALOG_JSON = json.dumps(
     [model_function_view(definition) for definition in LOT_COMMONALITY_DEFINITIONS.values()],
     ensure_ascii=False,
@@ -247,6 +223,54 @@ class _DefaultToolPolicy:
     def authorize(
         self, principal: object, name: str, scope: ToolScope
     ) -> PolicyDecision:
+        from ..core.manufacturing_directory import (
+            directory_mode,
+            manufacturing_directory,
+        )
+        from ..tools.named_queries.contracts import LOT_QUERY_TOOLS
+        from .conversation_access import current_turn
+
+        lot_scoped = name in _LOT_COMMONALITY_CAPABILITIES or (name in LOT_QUERY_TOOLS and bool(scope.lot_ids))
+        guard = current_turn()
+        if (
+            guard is None
+            and directory_mode() != "demo"
+            and name not in _KNOWLEDGE_CAPABILITIES
+            and not lot_scoped
+        ):
+            return PolicyDecision(False, "SCOPE_DENIED", "缺少已经核实的本轮查询范围。")
+        if guard is not None:
+            current = guard.subject(guard.check())
+            if not self.management.tool_allowed(name, current):
+                return PolicyDecision(
+                    False, "CAPABILITY_DENIED", "This tool is not authorized."
+                )
+            native_lot_scope = (
+                lot_scoped
+                and not guard.departments
+                and getattr(current, "management", None) is None
+            )
+            if name != "search_knowledge" and not native_lot_scope:
+                directory = manufacturing_directory()
+                owners = [
+                    directory.department(directory.lookup(step, "process"))
+                    for step in scope.process_steps
+                ]
+                owners += [
+                    directory.department(directory.lookup(item, "equipment"))
+                    for item in scope.equipment_ids
+                ]
+                if (
+                    not owners
+                    or not set(owners) <= set(guard.departments)
+                    or guard.equipment_ids
+                    and set(scope.equipment_ids) != set(guard.equipment_ids)
+                    or not set(scope.process_steps) <= set(guard.process_steps)
+                    or not set(scope.equipment_ids) <= set(guard.equipment_ids)
+                ):
+                    return PolicyDecision(
+                        False, "SCOPE_DENIED", "来源不能限定本轮部门或对象。"
+                    )
         if (
             name not in self._declared
             or (self.management and not self.management.tool_allowed(name, principal))
@@ -273,6 +297,27 @@ class _DefaultToolPolicy:
                 False, "SCOPE_DENIED", "This scope is not authorized."
             )
         return PolicyDecision(True)
+
+
+class _EmployeeDispatcher(ToolDispatcher):
+    async def dispatch(self, name, raw_arguments, context):
+        from .conversation_access import current_turn
+        from .duty_chat_skill import current_chat_skill
+
+        guard = current_turn()
+        guard.check()
+        result = await super().dispatch(name, raw_arguments, context)
+        if result.status.value == "succeeded":
+            claims = [{"tool": name, "version": result.tool_version, **({"department": d} if d else {})}
+                      for d in ((None,) if name == "search_knowledge" else guard.departments or (None,))]
+            if skill := current_chat_skill():
+                claims.extend({"skill": skill.package.manifest.skill_id, "version": skill.package.manifest.version,
+                               **({"department": d} if d else {})} for d in guard.departments or (None,))
+            if name == "search_knowledge" and isinstance(result.data, list):
+                from .result_access_assembly import _access_claims
+                claims.extend(_access_claims({"sources": result.data}))
+            guard.used(*claims)
+        return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -326,7 +371,7 @@ def build_default_run_tools(
         if baseline_handlers is None
         else baseline_handlers
     )
-    registry = _RunRegistry(live, baseline)
+    registry = _RunRegistry({}, {}) if skill is not None else _RunRegistry(live, baseline)
     today = datetime.now(timezone.utc).date()
     tenant = getattr(settings, "enterprise_default_tenant_id", principal.tenant_id)
     manufacturing = getattr(settings, "manufacturing_database_path", None)
@@ -384,49 +429,46 @@ def build_default_run_tools(
     knowledge = _LazyPort(
         lambda: create_runtime_knowledge_port(settings=settings, principal=principal)
     )
+    from app.tools.capability_trend.sqlite_source import SQLiteCapabilityTrendSource
+
+    @cache
+    def lot_bindings():
+        from .lot_commonality_assembly import lot_commonality_service
+
+        bindings = create_lot_commonality_bindings(lot_commonality_service(), session_id=session_id)
+        return {binding.definition.name: binding for binding in bindings}
+
+    sources = RunToolSources(
+        ports=ToolSources(
+            equipment_health=health, process_diagnostics=diagnostics, production_reports=production,
+            operational_reports=operational, enterprise_data=enterprise, knowledge_search=knowledge, named_queries=named,
+        ),
+        as_of=today, tenant=tenant,
+        trend=_LazyPort(lambda: SQLiteCapabilityTrendSource(manufacturing, demo_tenant_id=tenant)),
+        lot_bindings=lot_bindings,
+    )
     if plan.route_intent in {"general_knowledge", "sop_lookup"}:
         declared = _KNOWLEDGE_CAPABILITIES
     elif plan.route_intent == "lot_commonality":
         declared = _LOT_COMMONALITY_CAPABILITIES
     else:
         declared = _ALL_CAPABILITIES
-    if declared == _KNOWLEDGE_CAPABILITIES:
-        bindings = (
-            create_knowledge_search_binding(knowledge, default_tenant_id=tenant),
-        )
-    elif declared == _LOT_COMMONALITY_CAPABILITIES:
-        from .lot_commonality_assembly import lot_commonality_service
-
-        # Analyses created in a chat belong to its Session and are revoked with it.
-        bindings = create_lot_commonality_bindings(
-            lot_commonality_service(), session_id=session_id
-        )
+    installed = management.installed_tools() if management is not None else BUILTIN_TOOLS
+    route_tools = set(declared)
+    if management is not None:
+        route_tools.update(name for name, tool in installed.items() if plan.route_intent in tool.routes)
+    if skill is not None:
+        skill.require_current()
+        # A trusted business workflow may explicitly bind another profile's built-ins.
+        # Knowledge-only turns and route restrictions on individually installed tools still apply.
+        if declared != _KNOWLEDGE_CAPABILITIES:
+            route_tools.update(name for name in skill.tools if name in BUILTIN_TOOLS and not BUILTIN_TOOLS[name].routes)
+        route_tools.intersection_update(skill.tools)
+    if management is not None:
+        rules = management.policies()
+        allowed = frozenset(name for name in route_tools if management.tool_allowed(name, principal, rules))
     else:
-        bindings = (
-            create_equipment_health_binding(health, today=lambda: today),
-            create_process_capability_binding(diagnostics, today=lambda: today),
-            create_sensor_summary_binding(diagnostics, today=lambda: today),
-            create_fab_overview_binding(production, today=lambda: today),
-            create_yield_trend_binding(production, today=lambda: today),
-            create_process_pass_rate_binding(production, today=lambda: today),
-            create_equipment_productivity_binding(operational, today=lambda: today),
-            create_defect_pareto_binding(operational, today=lambda: today),
-            create_recent_excursions_binding(operational, today=lambda: today),
-            create_enterprise_manifest_binding(
-                enterprise, window=EnterpriseWindow(as_of=today)
-            ),
-            create_enterprise_summary_binding(
-                enterprise, window=EnterpriseWindow(as_of=today)
-            ),
-            create_enterprise_sample_binding(
-                enterprise, window=EnterpriseWindow(as_of=today)
-            ),
-            create_knowledge_search_binding(knowledge, default_tenant_id=tenant),
-            *create_named_query_bindings(named, as_of=today),
-        )
-    registry.install_declared_bindings(bindings, declared)
-    if {binding.definition.name for binding in bindings} != declared:
-        raise RuntimeError("default native bindings do not match declared capabilities")
+        allowed = frozenset(route_tools)
     context = RuntimeContext(
         principal,
         run_id,
@@ -435,32 +477,40 @@ def build_default_run_tools(
     projector = ReadyResultPolicy(
         frozenset({"search_knowledge"}), usable_knowledge_result
     )
-    allowed = declared
-    route_tools = set(declared)
-    if management is not None:
-        rules = management.policies()
-        allowed = frozenset(name for name in declared if management.tool_allowed(name, principal, rules))
-        for name, provider in management.plugin_tools().items():
-            if plan.route_intent not in provider.routes:
-                continue
-            route_tools.add(name)
-            if management.tool_allowed(name, principal, rules):
-                binding = provider.bind(settings, principal)
-                if not isinstance(binding, ToolBinding) or binding.definition is not provider.definition:
-                    raise ValueError("plugin binding differs from installed definition")
-                registry.register_native(binding)
-                allowed = allowed | {name}
+    from .conversation_access import current_turn
+
+    turn = current_turn()
+    if turn is not None:
+        subject = turn.subject(turn.check())
+        needed = skill.tools if skill else {step.tool for step in plan.steps} | {"search_knowledge"}
+        allowed = frozenset(name for name in allowed if name in turn.tools and name in needed and management.tool_allowed(name, subject))
+    if skill is not None and not skill.tools <= allowed:
+        from .duty_chat_skill import DutySkillError
+
+        raise DutySkillError("SKILL_DEPENDENCY_UNAVAILABLE", "所选技能的运行依赖不可用。", 409)
     if any(step.tool not in route_tools for step in plan.steps):
         raise ValueError("plan contains an undeclared default capability")
-    if skill is not None:
-        skill.require_current()
-        if not skill.tools <= allowed:
-            from .duty_chat_skill import DutySkillError
 
-            raise DutySkillError("SKILL_DEPENDENCY_UNAVAILABLE", "所选技能的运行依赖不可用。", 409)
+    def bind_registered(name):
+        tool = installed[name]
+        binding = tool.bind(sources) if name in BUILTIN_TOOLS else tool.bind(settings, principal)
+        if not isinstance(binding, ToolBinding) or binding.definition is not tool.definition:
+            raise ValueError("binding differs from installed definition")
+        return binding
+
+    if skill is None:
+        registry.install_declared_bindings(
+            (bind_registered(name) for name in BUILTIN_TOOLS if name in declared), declared
+        )
+        additional = allowed - declared
+    else:
+        additional = allowed
+    for name in sorted(additional):
+        registry.register_native(bind_registered(name))
+    if skill is not None:
         skill.bind(plan, registry)
-        allowed = skill.tools
-    dispatcher = ToolDispatcher(
+    dispatcher_class = _EmployeeDispatcher if turn else ToolDispatcher
+    dispatcher = dispatcher_class(
         run_id=run_id,
         registry=registry,
         policy=_DefaultToolPolicy(allowed, principal, tenant, management, skill),

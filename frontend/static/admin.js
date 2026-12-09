@@ -1,4 +1,5 @@
 const adminState = { token: sessionStorage.getItem('fabInsightAdminToken') || '', activeView: 'runtime', refreshTimer: null, models: [], reportDirectory: null, editingReportId: null };
+const employeeAdmin = document.body.dataset.employeeLogin === 'on';
 const $ = selector => document.querySelector(selector);
 const escapeHtml = value => String(value ?? '').replace(/[&<>'"]/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[character]));
 const formatNumber = value => Number.isFinite(Number(value)) ? Number(value).toLocaleString('zh-CN') : '—';
@@ -11,10 +12,12 @@ class AdminApiError extends Error {
 
 async function adminApi(url, options = {}) {
   const headers = new Headers(options.headers || {});
-  headers.set('Authorization', `Bearer ${adminState.token}`);
-  headers.set('X-Tenant-ID', 'platform');
-  headers.set('X-User-ID', 'administrator');
-  headers.set('X-Roles', 'admin');
+  if (!employeeAdmin) {
+    headers.set('Authorization', `Bearer ${adminState.token}`);
+    headers.set('X-Tenant-ID', 'platform');
+    headers.set('X-User-ID', 'administrator');
+    headers.set('X-Roles', 'admin');
+  }
   let response;
   try { response = await fetch(url, {...options, headers}); }
   catch { throw new AdminApiError('无法连接管理服务'); }
@@ -45,6 +48,7 @@ function showNotice(selector, message, error = false) {
 }
 
 function showAuth(message = '') {
+  if (employeeAdmin) { window.location.replace('/login'); return; }
   $('#adminWorkspace').hidden = true;
   if ($('#publishModelDialog').open) $('#publishModelDialog').close();
   if ($('#editCapabilitiesDialog').open) $('#editCapabilitiesDialog').close();
@@ -133,7 +137,7 @@ async function loadOverview() {
     const data = await adminApi(`/api/admin/overview?hours=${$('#runtimeHours').value}&recent_limit=40`);
     renderOverview(data); renderResultStorage(data.tool_result_storage); setConnection(true); showNotice('#adminNotice', '');
   } catch (error) {
-    if (error.status === 401 || error.status === 503) showAuth(error.message);
+    if (error.status === 401 || !employeeAdmin && error.status === 503) showAuth(error.message);
     else showNotice('#adminNotice', error.message, true);
     throw error;
   }
@@ -190,7 +194,7 @@ function renderModels(models) {
 
 async function loadModels() {
   try { renderModels(await adminApi('/api/admin/models')); setConnection(true); showNotice('#modelNotice', ''); }
-  catch (error) { if (error.status === 401 || error.status === 503) showAuth(error.message); else showNotice('#modelNotice', error.message, true); throw error; }
+  catch (error) { if (error.status === 401 || !employeeAdmin && error.status === 503) showAuth(error.message); else showNotice('#modelNotice', error.message, true); throw error; }
 }
 
 function thinkingFormValues(prefix, enabled) {
@@ -366,7 +370,7 @@ function renderReportDirectory() {
   $('#reportAccessResult').textContent = '';
   const data = adminState.reportDirectory;
   if (!data) return;
-  const tree = parent => `<ul>${data.folders.filter(folder => folder.parent_id === parent).map(folder => `<li><button type="button" class="report-folder-button${folder.id === selectedReportFolder ? ' active' : ''}" data-report-folder="${escapeHtml(folder.id)}" aria-pressed="${folder.id === selectedReportFolder}">▱ ${escapeHtml(folder.name)}</button>${tree(folder.id)}</li>`).join('')}</ul>`;
+  const tree = parent => `<ul>${data.folders.filter(folder => folder.parent_id === parent).map(folder => `<li><button type="button" class="report-folder-button${folder.id === selectedReportFolder ? ' active' : ''}" data-report-folder="${escapeHtml(folder.id)}" aria-pressed="${folder.id === selectedReportFolder}"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span>${escapeHtml(folder.name)}</span></button>${tree(folder.id)}</li>`).join('')}</ul>`;
   $('#reportFolderTree').innerHTML = tree(null);
   $('#allReportFolders').classList.toggle('active', selectedReportFolder === null);
   $('#allReportFolders').setAttribute('aria-pressed', String(selectedReportFolder === null));
@@ -555,7 +559,7 @@ function showView(name) {
   else if (name === 'reports') loadReportDirectory();
   else if (name === 'abilities') loadAbilities();
   else if (name === 'documents') loadSharedDocuments();
-  else loadOverview().catch(() => {});
+  else if (name === 'runtime') loadOverview().catch(() => {});
 }
 
 let managedSharedDocuments = [], editingSharedDocumentId = null;
@@ -699,7 +703,17 @@ function init() {
   document.querySelectorAll('[data-admin-view]').forEach(button => button.addEventListener('click', () => showView(button.dataset.adminView)));
   $('#adminAuthDialog').addEventListener('cancel', event => event.preventDefault());
   $('#adminAuthForm').addEventListener('submit', authenticate);
-  $('#adminLogout').addEventListener('click', () => { adminState.token = ''; sessionStorage.removeItem('fabInsightAdminToken'); showAuth(); });
+  $('#adminLogout').addEventListener('click', async () => {
+    if (employeeAdmin) {
+      try {
+        await adminApi('/api/auth/logout', {method:'POST'});
+        localStorage.setItem('fabEmployeeLoginChanged', String(Date.now()));
+        window.location.replace('/login');
+      } catch (error) { showToast(error.message); }
+      return;
+    }
+    adminState.token = ''; sessionStorage.removeItem('fabInsightAdminToken'); showAuth();
+  });
   $('#refreshRuntime').addEventListener('click', () => loadOverview().catch(() => {}));
   $('#toggleResultStorage')?.addEventListener('click', toggleResultStorage);
   $('#runtimeHours').addEventListener('change', () => loadOverview().catch(() => {}));
@@ -717,8 +731,12 @@ function init() {
   $('#clearModelCredential').addEventListener('click', clearCredential);
   $('#modelCredentialDialog').addEventListener('close', () => { $('#modelCredentialApiKey').value = ''; });
   $('#modelCatalogBody').addEventListener('click', event => { const button = event.target.closest('[data-action]'); if (!button) return; if (button.dataset.action === 'status') updateModelStatus(button.dataset.modelId, button.dataset.modelStatus, button); else if (button.dataset.action === 'capabilities') openCapabilities(button.dataset.modelId); else if (button.dataset.action === 'credential') openCredential(button.dataset.modelId); else if (button.dataset.action === 'compatibility') runCompatibilityCheck(button.dataset.modelId, button); else if (button.dataset.action === 'delete') deleteModel(button.dataset.modelId, button.dataset.modelName); });
-  if (adminState.token) loadOverview().then(showWorkspace).catch(() => {}); else showAuth();
-  adminState.refreshTimer = window.setInterval(() => adminState.token && adminState.activeView === 'runtime' && loadOverview().catch(() => {}), 10000);
+  if (employeeAdmin) {
+    initPeopleAdmin().then(() => { showView('people'); showWorkspace(); }).catch(error => {
+      if (error.status === 401) showAuth(); else { showWorkspace(); showView('people'); $('#peopleNotice').textContent = error.message; }
+    });
+  } else if (adminState.token) loadOverview().then(showWorkspace).catch(() => {}); else showAuth();
+  adminState.refreshTimer = window.setInterval(() => (employeeAdmin || adminState.token) && adminState.activeView === 'runtime' && loadOverview().catch(() => {}), 10000);
 }
 
 document.addEventListener('DOMContentLoaded', init);

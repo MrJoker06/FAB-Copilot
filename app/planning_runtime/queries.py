@@ -3,12 +3,13 @@ from __future__ import annotations
 import re
 from dataclasses import asdict
 from datetime import date, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from app.planning_runtime.playbook_contracts import DomainPlaybook
-from app.planning_runtime.playbook_contracts import EvidenceRequirement
 from ..intent_runtime.contracts import IntentRoute
 from ..intent_runtime.rules import _active_request_text
+
+if TYPE_CHECKING:
+    from ..skills.policies.manufacturing import EvidenceRequirement
 
 _LOT_ID_PATTERN = re.compile(
     r"\b(?:LOT[-_ ]?[A-Z0-9]+(?:-[A-Z0-9]+)*|L\d{4,}-\d{3,})\b",
@@ -42,7 +43,7 @@ def _lot_ids(question: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(match.group(0).upper().replace(" ", "-") for match in _LOT_ID_PATTERN.finditer(_active_request_text(question))))
 
 
-def _resolved_inputs(question: str, route: IntentRoute, playbook: DomainPlaybook) -> tuple[dict[str, Any], tuple[str, ...]]:
+def _resolved_inputs(question: str, route: IntentRoute, required_inputs: tuple[str, ...]) -> tuple[dict[str, Any], tuple[str, ...]]:
     values: dict[str, Any] = {
         "query": question,
         "time_range": asdict(route.time_range),
@@ -56,7 +57,7 @@ def _resolved_inputs(question: str, route: IntentRoute, playbook: DomainPlaybook
         values["lot_id"] = lot_ids[0]
     if route.scope_resolution.scope_type == "product" and route.scope_resolution.resolved_ids:
         values["product"] = route.scope_resolution.resolved_ids[0]
-    missing = tuple(name for name in playbook.required_inputs if not values.get(name))
+    missing = tuple(name for name in required_inputs if not values.get(name))
     return values, missing
 
 
@@ -162,6 +163,8 @@ def _base_parameters(
     route: IntentRoute,
     evidence: EvidenceRequirement,
     resolved: dict[str, Any] | None = None,
+    *,
+    legacy: bool = False,
 ) -> tuple[dict[str, Any], dict[str, str]]:
     parameters: dict[str, Any] = {}
     sources: dict[str, str] = {}
@@ -210,6 +213,9 @@ def _base_parameters(
     } and route.equipment_ids:
         parameters["equipment_id"] = route.equipment_ids[0]
         sources["equipment_id"] = "intent_route.equipment_ids[0]"
+    if not legacy and tool == "get_process_capability" and route.scope_resolution.scope_type == "equipment" and len(route.equipment_ids) == 1:
+        parameters["equipment_id"] = route.equipment_ids[0]
+        sources["equipment_id"] = "intent_route.equipment_ids[0]"
     if tool == "get_recent_excursions":
         parameters["limit"] = 100
         sources["limit"] = "planner.default"
@@ -227,11 +233,9 @@ def _base_parameters(
             sources["equipment_id"] = "intent_route.equipment_ids[0]"
         if evidence.evidence_id in {"SOP-01", "SOP-02"}:
             parameters["source_types"] = ["personal", "knowledge"]
-            sources["source_types"] = "playbook.evidence_scope"
         elif evidence.evidence_id == "SOP-03":
             parameters["source_types"] = ["case"]
-            sources["source_types"] = "playbook.evidence_scope"
         else:
             parameters["source_types"] = ["personal", "knowledge", "case"]
-            sources["source_types"] = "playbook.evidence_scope"
+        sources["source_types"] = "playbook.evidence_scope" if legacy else "evidence.policy"
     return parameters, sources

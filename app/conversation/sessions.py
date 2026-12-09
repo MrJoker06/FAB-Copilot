@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from contextlib import nullcontext
 from datetime import datetime, timezone
 
 from ..core.storage_identity_ports import storage_identity_bindings
@@ -80,6 +81,8 @@ def get_session(session_id: str) -> dict:
             item["metadata"] = json.loads(item.pop("metadata_json") or "{}")
         except json.JSONDecodeError:
             item["metadata"] = {}
+        if not isinstance(item["metadata"], dict):
+            item["metadata"] = {}
         if item["role"] == "assistant" and item["message_id"] in executions:
             item["metadata"]["execution"] = executions[item["message_id"]]
         messages.append(item)
@@ -88,7 +91,7 @@ def get_session(session_id: str) -> dict:
     return result
 
 
-def list_sessions(query: str = "", limit: int = 100, include_archived: bool = False) -> list[dict]:
+def list_sessions(query: str = "", limit: int = 100, include_archived: bool = False, *, offset: int = 0) -> list[dict]:
     principal = current_principal()
     tenant_id, owner_user_id = principal.tenant_id, principal.user_id
     verified = getattr(principal, "authentication_scheme", None) == "verified"
@@ -108,6 +111,7 @@ def list_sessions(query: str = "", limit: int = 100, include_archived: bool = Fa
             params.extend([value, value])
     preview = "NULL AS last_message_preview" if verified else "s.last_message_preview"
     params.append(max(1, min(limit, 200)))
+    params.append(offset)
     with db_session() as connection:
         rows = connection.execute(
             f"""SELECT s.session_id, s.title, s.created_at, s.updated_at, s.model,
@@ -117,11 +121,64 @@ def list_sessions(query: str = "", limit: int = 100, include_archived: bool = Fa
                 LEFT JOIN chat_messages m ON m.session_id = s.session_id
                 WHERE {' AND '.join(clauses)}
                 GROUP BY s.session_id
-                ORDER BY s.updated_at DESC
-                LIMIT ?""",
+                ORDER BY s.updated_at DESC, s.session_id
+                LIMIT ? OFFSET ?""",
             params,
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def record_message_access(session_id, message_id, basis):
+    """Persist actual use on the matching question even when a run is interrupted."""
+    tenant, owner = _scope()
+    with db_session() as db:
+        postgres = getattr(db, "is_postgres", False)
+        if not postgres:
+            db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            "SELECT m.metadata_json FROM chat_messages m JOIN chat_sessions s ON s.session_id=m.session_id "
+            "WHERE m.session_id=? AND m.message_id=? AND m.role='user' AND s.tenant_id=? AND s.owner_user_id=?"
+            + (" FOR UPDATE OF m" if postgres else ""), (session_id, message_id, tenant, owner),
+        ).fetchone()
+        if not row:
+            raise ValueError("会话消息不存在")
+        metadata = json.loads(row[0] or "{}")
+        existing = metadata.get("access_basis", {}).get("claims", [])
+        merged = {json.dumps(item, sort_keys=True): item for item in [*existing, *basis]}
+        metadata["access_basis"] = {"version": 1, "claims": list(merged.values())}
+        db.execute("UPDATE agent.chat_messages SET metadata_json=? WHERE session_id=? AND message_id=?",
+                   (json.dumps(metadata, ensure_ascii=False), session_id, message_id))
+        db.commit()
+
+
+def access_history(session_id):
+    """Load only authorization receipts in the normal case, including turns outside model memory."""
+    tenant, owner = _scope()
+    with db_session() as db:
+        owned = db.execute(
+            "SELECT 1 FROM chat_sessions s WHERE s.session_id=? AND s.tenant_id=? AND s.owner_user_id=? "
+            "AND NOT EXISTS (SELECT 1 FROM session_result_deletions d WHERE d.session_id=s.session_id "
+            "AND d.tenant_id=s.tenant_id AND d.owner_user_id=s.owner_user_id)", (session_id, tenant, owner),
+        ).fetchone()
+        if not owned:
+            raise ValueError("会话不存在或正在删除")
+        if getattr(db, "is_postgres", False):
+            basis = "metadata_json::json ->> 'access_basis'"
+        else:
+            basis = "CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json,'$.access_basis') END"
+        rows = db.execute(
+            f"SELECT role,{basis},CASE WHEN ({basis}) IS NULL THEN metadata_json END FROM chat_messages "
+            "WHERE session_id=? ORDER BY message_id", (session_id,),
+        ).fetchall()
+    messages = []
+    for row in rows:
+        role, receipt, legacy = row[0], row[1], row[2]
+        try:
+            meta = {"access_basis": json.loads(receipt)} if receipt else json.loads(legacy or "{}")
+        except (TypeError, ValueError):
+            meta = {}
+        messages.append({"role": role, "metadata": meta if isinstance(meta, dict) else {}})
+    return messages
 
 
 def rename_session(session_id: str, title: str) -> dict:
@@ -263,6 +320,8 @@ def session_history(session_id: str, limit: int = 20) -> list[dict]:
             item["metadata"] = json.loads(item.pop("metadata_json") or "{}")
         except json.JSONDecodeError:
             item["metadata"] = {}
+        if not isinstance(item["metadata"], dict):
+            item["metadata"] = {}
         history.append(item)
     return history
 
@@ -319,12 +378,13 @@ def append_message(
     content: str,
     metadata: dict | None = None,
     client_message_id: str | None = None,
+    *, transaction=None, authorize=None,
 ) -> dict:
     if role not in {"user", "assistant"}:
         raise ValueError("不支持的消息角色")
     timestamp = _now()
     tenant_id, owner_user_id = _scope()
-    with db_session() as connection:
+    with (nullcontext(transaction) if transaction is not None else db_session()) as connection:
         postgres = getattr(connection, "is_postgres", False)
         lock = " FOR UPDATE" if postgres else ""
         if storage_identity_bindings().result_store_factory is not None:
@@ -368,6 +428,8 @@ def append_message(
                     "client_message_id": client_message_id,
                     "duplicate": True,
                 }
+        if authorize is not None:
+            authorize()
         cursor = connection.execute(
             """INSERT INTO agent.chat_messages(session_id, role, content, metadata_json, client_message_id, created_at)
                VALUES (?, ?, ?, ?, ?, ?) RETURNING message_id""",
@@ -394,7 +456,8 @@ def append_message(
                WHERE session_id = ?""",
             (title, timestamp, preview, model, model, session_id),
         )
-        connection.commit()
+        if transaction is None:
+            connection.commit()
     return {
         "message_id": message_id,
         "role": role,
@@ -406,6 +469,17 @@ def append_message(
     }
 
 
+def save_authorized_answer(session_id, result, user_message_id, question, authorize, finalize):
+    with db_session() as connection:
+        message = append_message(session_id, "assistant", result["answer"], result, transaction=connection)
+        record_agent_result(session_id, message["message_id"], result, user_message_id=user_message_id,
+                            question=question, transaction=connection)
+        finalize(result, transaction=connection)
+        authorize()
+        connection.commit()
+        return message
+
+
 def record_agent_result(
     session_id: str,
     assistant_message_id: int,
@@ -413,6 +487,7 @@ def record_agent_result(
     *,
     user_message_id: int | None = None,
     question: str = "",
+    transaction=None,
 ) -> None:
     run_id = str(result.get("run_id") or "")
     if not run_id:
@@ -421,7 +496,7 @@ def record_agent_result(
     result_started_at = result.get("started_at")
     usage = result.get("usage") or {}
     tenant_id, owner_user_id = _scope()
-    with db_session() as connection:
+    with (nullcontext(transaction) if transaction is not None else db_session()) as connection:
         owned = connection.execute(
             """SELECT 1 FROM chat_sessions
                WHERE session_id = ? AND tenant_id = ? AND owner_user_id = ?""",
@@ -527,4 +602,5 @@ def record_agent_result(
                     str(source.get("section") or ""),
                 ),
             )
-        connection.commit()
+        if transaction is None:
+            connection.commit()

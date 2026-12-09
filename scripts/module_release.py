@@ -88,7 +88,13 @@ def ownership() -> tuple[dict[str, str], list[str]]:
             raise ValueError(f"invalid MOD-003 managed member: {name}")
         result[name] = group
         groups.add(group)
-    for relative in load_spec().get("skill_assets", []):
+    spec = load_spec()
+    for member in spec.get("application_resources", []):
+        relative = _safe(member)
+        if (relative.parts[:2] != ("app", "skills") and member != "app/demo_data/manufacturing_directory.json") or member in result or not (ROOT / relative).is_file():
+            raise ValueError(f"invalid application resource: {member}")
+        result[member] = "application_bundle"
+    for relative in spec.get("skill_assets", []):
         if not isinstance(relative, str):
             raise TypeError("skill asset must be a path")
         _safe(relative)
@@ -103,21 +109,21 @@ def ownership() -> tuple[dict[str, str], list[str]]:
 def profile_sources(spec: dict[str, Any] | None = None) -> dict[str, list[str]]:
     spec = spec or load_spec()
     tool = _json(TOOL_SOURCES).get("portable_source_files")
-    portable = (
-        _json(PORTABLE_UNITS).get("units", {}).get("model_transport", {}).get("files")
-    )
-    if not isinstance(tool, list) or not isinstance(portable, list):
+    portable = _json(PORTABLE_UNITS)["units"]
+    if not isinstance(tool, list):
         raise TypeError("source inventory is invalid")
     sources = {
         "tool_sources": tool,
         "skill_release": spec["profiles"]["skill_release"]["source_files"],
         "application_storage": spec["profiles"]["application_storage"]["source_files"],
-        "model_transport": [
-            item
-            for item in portable
-            if isinstance(item, str) and item.startswith("app/")
-        ],
     }
+    for profile, unit in (
+        ("model_transport", "model_transport"),
+        ("memory_context", "memory_core"),
+    ):
+        sources[profile] = [
+            item for item in portable[unit]["files"] if item.startswith("app/")
+        ]
     owners, _ = ownership()
     for name, items in sources.items():
         if not isinstance(items, list) or not items or len(items) != len(set(items)):
@@ -127,12 +133,13 @@ def profile_sources(spec: dict[str, Any] | None = None) -> dict[str, list[str]]:
                 raise ValueError(f"unknown profile member for {name}: {item!r}")
     if sources["tool_sources"] != _json(TOOL_SOURCES)["portable_source_files"]:
         raise ValueError("tool_sources must exactly match MOD-009")
-    resources = spec["profiles"]["skill_release"].get("resource_files", [])
-    if not isinstance(resources, list) or len(resources) != len(set(resources)):
-        raise ValueError("skill_release resources are invalid")
-    for item in resources:
-        if not isinstance(item, str) or item not in owners:
-            raise ValueError(f"unknown skill resource: {item!r}")
+    for name in sources:
+        resources = spec["profiles"][name].get("resource_files", [])
+        if not isinstance(resources, list) or len(resources) != len(set(resources)):
+            raise ValueError(f"{name} resources are invalid")
+        for item in resources:
+            if not isinstance(item, str) or item not in owners:
+                raise ValueError(f"unknown {name} resource: {item!r}")
     return sources
 
 
@@ -183,7 +190,8 @@ def build(output: Path, *, build_id: str | None = None) -> dict[str, Any]:
         archives.append({"artifact": group, "filename": filename, "members": members})
     commit = _git_commit()
     selected = set().union(*map(set, sources.values()))
-    selected.update(spec["profiles"]["skill_release"].get("resource_files", []))
+    for name in sources:
+        selected.update(spec["profiles"][name].get("resource_files", []))
     release = {
         "schema_version": 1,
         "cohort": cohort,
@@ -220,6 +228,14 @@ def build(output: Path, *, build_id: str | None = None) -> dict[str, Any]:
     )
     for script in ("install_module_release.py", "verify_module_release.py"):
         shutil.copyfile(ROOT / "scripts" / script, output / script)
+    # The clean release branch omits the development-only MOD-026 demo.
+    demo_assets = (
+        ROOT / "scripts" / "run_module_demo.py",
+        ROOT / "docs" / "module-demo-guide.md",
+    )
+    if all(asset.is_file() for asset in demo_assets):
+        for asset in demo_assets:
+            shutil.copyfile(asset, output / asset.name)
     return release
 
 

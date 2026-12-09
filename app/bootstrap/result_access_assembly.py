@@ -52,10 +52,11 @@ def _tool_allowed(principal, tool):
 
 def _access_claims(result):
     for entry in result.get("tool_trace") or ():
-        yield {"tool": entry.get("tool")}
+        if entry.get("tool_status", entry.get("status")) in (None, "succeeded", "ok", "success"):
+            yield {"tool": entry.get("tool")}
     if check := result.get("duty_check_ref"):
         yield {"duty_check": check}
-    if skill := result.get("skill_execution"):
+    if (skill := result.get("skill_execution")) and skill.get("status") not in ("clarification", "not_executed"):
         yield {"skill": skill["id"]}
     sources = list(result.get("sources") or ())
     if page := result.get("tool_result_page"):
@@ -80,6 +81,10 @@ def history_access_claims(principal, messages):
     """Carry reference identity forward when a new answer can use old evidence."""
     if not _verified(principal):
         return []
+    if getattr(principal, "management", None) is not None:
+        from .conversation_access import message_claims, unique
+
+        return unique(c for basis in message_claims(messages) for c in basis)
     claims = {}
     for message in messages:
         if message.get("role") == "assistant":
@@ -94,6 +99,10 @@ def saved_answer_allowed(principal, result):
     """Recheck persisted capability and citation access for verified callers."""
     if not _verified(principal):
         return True
+    if getattr(principal, "management", None) is not None:
+        from .conversation_access import evaluate, result_claims
+
+        return not evaluate(principal, result_claims(result))["read_only"]
     try:
         from app.demo_data.shift_checklist import read_check
 
@@ -146,11 +155,23 @@ def cancel_session_result_runs(session_id, tenant_id, owner_id):
 
 
 def make_result_access_run(session_id, run_id):
+    from ..core.identity import refresh_principal
+    from .conversation_access import (
+        current_turn,
+        employee,
+        evaluate,
+        require_session,
+        result_claims,
+    )
+
     bindings = storage_identity_bindings()
     principal = bindings.current_principal()
+    guard = current_turn() if employee(principal) else None
 
     def authorize():
         current = bindings.current_principal()
+        if employee(current):
+            require_session(session_id)
         return (
             "analyst" in current.roles
             and current.tenant_id == principal.tenant_id
@@ -164,11 +185,35 @@ def make_result_access_run(session_id, run_id):
         current = bindings.current_principal()
         tool = metadata.get("tool")
         try:
+            if employee(current):
+                current = refresh_principal()
+                if evaluate(current, snapshot_claims(metadata))["read_only"]:
+                    return False
             return _tool_allowed(current, tool) and (
                 tool != "search_knowledge" or _sources_allowed(current, content)
             )
         except Exception:  # noqa: BLE001 - unverifiable stored data stays unavailable.
             return False
+
+    def snapshot_claims(page):
+        if "access_basis" in page:
+            return result_claims(page)
+        from ..conversation.sessions import get_session
+
+        for item in get_session(session_id)["messages"]:
+            if item["role"] != "assistant":
+                continue
+            meta = item.get("metadata") or {}
+            if any(n.get("result_ref") == page.get("result_ref") and n.get("status") == "saved"
+                   and n.get("tool") == page.get("tool") and n.get("source_ref") == page.get("source_ref")
+                   for n in meta.get("tool_result_access") or ()):
+                return result_claims(meta)
+        return [{"unverifiable": True}]
+
+    def adopt_snapshot(page):
+        claims = snapshot_claims(page)
+        guard.used(*claims, {"tool": page["tool"]})
+        page.pop("access_basis", None)
 
     reason = "NO_SESSION"
     store, enabled = None, False
@@ -190,6 +235,9 @@ def make_result_access_run(session_id, run_id):
         authorize=authorize,
         unavailable_reason=reason,
         authorize_snapshot=authorize_snapshot if _verified(principal) else None,
+        before_model=guard.check if guard else None,
+        snapshot_basis=(lambda: {"version": 1, "claims": list(guard.claims)}) if guard else None,
+        adopt_snapshot=adopt_snapshot if guard else None,
     )
     with _active_lock:
         _active.add(run)

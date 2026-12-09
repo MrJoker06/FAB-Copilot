@@ -278,7 +278,7 @@ async def execute_dispatched_loop_round(
             view = (access.render if access is not None else result_prompt_payload)(
                 call.name, result.data, call_id=call_id,
                 source_ref=str(projection.observation.get("source_ref") or f"TOOL:{call_id}"),
-                scope=safe_arguments,
+                scope=projection.observation["arguments"],
                 envelope={"error_code":None,"execution_state":result.execution_state.value,"error":None},
             ) if result.status is ToolStatus.SUCCEEDED else {
                 "ok":False, "data":None,
@@ -290,6 +290,7 @@ async def execute_dispatched_loop_round(
                 {
                     "role": "tool",
                     "tool_call_id": call.call_id,
+                    **({"_fab_view_id": call_id} if access is not None and result.status is ToolStatus.SUCCEEDED else {}),
                     "content": json.dumps(
                         view,
                         ensure_ascii=False,

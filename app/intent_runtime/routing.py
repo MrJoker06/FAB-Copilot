@@ -3,13 +3,14 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import date
 
+from app.core.manufacturing_directory import manufacturing_directory
+
 from .contracts import IntentRoute
 from .rules import (
     _CONJUNCTION_PATTERN,
     _CONTEXT_DEPENDENT_PATTERN,
     _DATA_REQUIREMENTS,
     _DIAGNOSIS_REQUEST,
-    _EQUIPMENT_PATTERN,
     _INTENT_PRIORITY,
     _OBSERVED_STATE,
     INTENT_LABELS,
@@ -25,24 +26,26 @@ from .rules import (
     _request_type,
     _risk,
 )
-from .scope import _manufacturing_scope_resolution, _process_steps
+from .scope import _manufacturing_scope_resolution
 from .time import _time_range
 
 
 def route_question(question: str, current_date: date | None = None) -> IntentRoute:
     normalized = " ".join(question.lower().split())
     normalized = _active_request_text(normalized)
-    equipment_ids = tuple(dict.fromkeys(match.group(0).upper() for match in _EQUIPMENT_PATTERN.finditer(normalized)))
-    process_steps = _process_steps(normalized, equipment_ids)
+    names = manufacturing_directory().recognize(normalized)
+    equipment_ids = tuple(asset.id for asset in names.equipment)
+    process_steps = names.processes
+    named_asset = bool(names.equipment or names.products)
     scores = _intent_scores(normalized)
-    request_type = _request_type(normalized, scores)
+    request_type = _request_type(normalized, scores, named_asset)
     business_topics = _business_topics(scores, process_steps)
     ranked = sorted(scores, key=lambda name: (-scores[name], _INTENT_PRIORITY.index(name)))
     positive = [name for name in ranked if scores[name] > 0]
     fab_diagnostic = _looks_like_fab_diagnostic(normalized, process_steps, scores)
 
     clarification_questions: list[str] = []
-    if _looks_like_lot_commonality(normalized):
+    if request_type not in {"mixed", "explanation"} and _looks_like_lot_commonality(normalized):
         # Commonality requests name lots and a comparison goal; without this
         # branch they score as lot_trace or as a multi-intent conjunction.
         intent = "lot_commonality"
@@ -58,7 +61,7 @@ def route_question(question: str, current_date: date | None = None) -> IntentRou
         candidate_intents = ("general_knowledge",)
         confidence = 0.8
     elif request_type == "recommendation" and not (
-        _has_operation_target(_active_request_text(normalized))
+        _has_operation_target(_active_request_text(normalized), named_asset)
         or (process_steps and (_OBSERVED_STATE.search(normalized) or _DIAGNOSIS_REQUEST.search(normalized)))
     ):
         intent = "general_knowledge"
@@ -119,15 +122,15 @@ def route_question(question: str, current_date: date | None = None) -> IntentRou
 
     scope_resolution = _manufacturing_scope_resolution(
         normalized,
-        normalized,
         intent,
         process_steps,
         equipment_ids,
+        names,
     )
     if scope_resolution.clarification_needed:
         mentions = "、".join(f"“{item}”" for item in scope_resolution.unresolved_mentions)
         clarification_questions.append(
-            f"未能将{mentions}映射到现有制程、产品或设备组。请确认它代表什么，或明确是否需要整厂分析。"
+            f"未能将{mentions}映射到现有制程、产品或设备组。请确认对象的登记名称或补充所属部门。"
         )
 
     requirements: list[str] = []

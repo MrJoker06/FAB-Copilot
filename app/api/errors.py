@@ -43,13 +43,16 @@ def handlers(deps: ErrorDependencies):
             retryable = exc.status_code >= 500
         return JSONResponse(status_code=exc.status_code, content=error_payload(error_code, detail, retryable, deps=deps, **extra), headers=exc.headers)
 
-    async def handle_validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    async def handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        if request.url.path.startswith("/api/auth/"):
+            return JSONResponse(status_code=422, content=error_payload("VALIDATION_ERROR", "请检查工号和密码字段", False, deps=deps))
         fields = [".".join(str(part) for part in item.get("loc", [])[1:]) for item in exc.errors()]
         return JSONResponse(status_code=422, content=error_payload("VALIDATION_ERROR", "请求参数不符合要求", False, deps=deps, fields=[field for field in fields if field]))
 
-    async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
         request_id = deps.current_request_id() or f"error-{uuid.uuid4()}"
-        deps.emit("api_exception", request_id, status="error", error_type=type(exc).__name__, full_content={"error_message": str(exc), "traceback": traceback.format_exc()})
+        content = None if request.url.path.startswith("/api/auth/") else {"error_message": str(exc), "traceback": traceback.format_exc()}
+        deps.emit("api_exception", request_id, status="error", error_type=type(exc).__name__, full_content=content)
         return JSONResponse(status_code=500, content=error_payload("INTERNAL_ERROR", "服务器内部错误", True, deps=deps))
 
     return handle_http_error, handle_validation_error, handle_unexpected_error

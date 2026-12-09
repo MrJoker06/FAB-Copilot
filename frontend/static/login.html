@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>工号登录 · Fab Insight</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/employee-login.js" defer></script>
+</head>
+<body class="employee-login-page">
+  <main class="employee-login-panel">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">FI</span><strong>Fab Insight</strong></div>
+    <h1>登录值班工作台</h1>
+    <p>本机模拟环境，请使用模拟工号和测试密码。</p>
+    <form id="employeeLoginForm" method="post" action="/api/auth/login">
+      <label for="employeeNumber">工号</label>
+      <input id="employeeNumber" type="text" autocomplete="username" maxlength="64" required>
+      <label for="employeePassword">密码</label>
+      <div class="employee-password"><input id="employeePassword" type="password" autocomplete="current-password" maxlength="1024" required><button type="button" id="togglePassword" aria-pressed="false" aria-controls="employeePassword">显示密码</button></div>
+      <p id="loginError" role="alert" hidden></p>
+      <button class="primary-btn" type="submit">登录</button>
+    </form>
+  </main>
+</body>
+</html>

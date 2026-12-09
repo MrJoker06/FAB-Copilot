@@ -1,30 +1,41 @@
-"""Controlled bridge from the lithography Skill to the existing named planner."""
+"""Controlled lithography capability Workflow."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-from ..skills.policies.capability import validate_skill_evidence, validate_skill_evidence_v2
-from ..skills.contracts import ComponentReference
 from ..evidence.validator import EvidenceValidation
 from ..intent_runtime.contracts import IntentRoute
-from app.planning_runtime.named_playbooks import (
-    NAMED_PLAYBOOK_VERSION,
-    select_named_playbook,
-)
-from app.planning_runtime.playbook_contracts import PlaybookSelection
+from ..intent_runtime.routing import route_question
 from ..planning_runtime.contracts import ExecutionPlan, PlanStep
-from ..planning_runtime.named_planner import create_named_execution_plan
+from ..planning_runtime.service import create_requirements_plan
+from ..skills.contracts import ComponentReference
+from ..skills.policies.capability import (
+    validate_skill_evidence,
+    validate_skill_evidence_v2,
+)
+from ..skills.policies.manufacturing import named_evidence_requirements
 
 TREND_TOOL = "get_capability_trend"
 _TREND_STEP_ID = "S05"
+_SHIFT = re.compile(r"昨晚|昨班|当班|本班|上班次|夜班|白班|早班|晚班|班次")
+_DATE_REPLY = re.compile(
+    r"(?:(?:就查|改查|查|看|用|范围是)\s*)?"
+    r"(?:今天|昨天|前天|(?:最|过|之)?近[ \d]+天|过去[ \d]+天|"
+    r"\d{4}-\d{2}-\d{2}(?:\s*(?:到|至|~|～)\s*\d{4}-\d{2}-\d{2})?)"
+    r"[。！!]?\Z"
+)
+_SCOPE_REPLY = re.compile(
+    r"(?:就查|改查|查|看)?\s*(?:整个|全)?(?:光刻|LITHO)(?:制程|站点)?[。！!]?\Z", re.IGNORECASE
+)
 
 
 def _with_trend_step(plan: ExecutionPlan) -> ExecutionPlan:
     """Add the Skill's weekly trend as optional context after the Cpk step.
 
-    The shared capability Playbook has no trend requirement, so the step carries
+    The shared capability evidence policy has no trend requirement, so the step carries
     no evidence id and cannot change required coverage or conclusion strength.
     """
     capability = next(
@@ -103,9 +114,62 @@ class LithoCpkWorkflow:
         ):
             raise LithoCpkWorkflowError("controlled workflow identity is fixed")
 
+    chat_title = "光刻 Cpk 排查"
+
+    def prepare_chat_input(self, question, route, prior=None):
+        if prior is not None:
+            missing = prior.get("missing_inputs") or ()
+            is_date = "time_range" in missing and _DATE_REPLY.fullmatch(question.strip())
+            is_scope = "process_step" in missing and _SCOPE_REPLY.fullmatch(
+                question.strip()
+            )
+            if not is_date and not is_scope:
+                return None
+            # Older stored clarification messages kept these dates at the top level.
+            dates = prior.get("clarification_context", prior).get("confirmed_time_range")
+            if is_scope and isinstance(dates, dict):
+                question += f" {dates['start']} 至 {dates['end']}"
+            if is_date and "process_step" in missing:
+                # Preserve the unresolved scope rather than widening a machine request.
+                route = route_question("光刻 Cpk 异常排查。 " + question)
+                route = replace(
+                    route,
+                    scope_resolution=replace(
+                        route.scope_resolution, scope_type="unknown", resolved_ids=()
+                    ),
+                )
+                return question, route
+            route = route_question(question)
+        if route.intent != "capability_excursion":
+            question = "光刻 Cpk 异常排查。 " + question
+            route = route_question(question)
+        return question, route
+
+    def clarification_context(self, question, route, missing):
+        if "time_range" in missing:
+            return {}
+        return {"confirmed_time_range": {"start": route.time_range.start, "end": route.time_range.end}}
+
+    def clarification_questions(self, question, route):
+        questions = {}
+        if (
+            route.scope_resolution.scope_type != "process"
+            or route.scope_resolution.resolved_ids != ("LITHO",)
+        ):
+            questions["process_step"] = (
+                "此技能按光刻制程汇总。请确认是否分析整个光刻站点。"
+            )
+        if _SHIFT.search(question):
+            questions["time_range"] = (
+                "此技能按日期查询。请提供需要核对的日期或起止日期。"
+            )
+        elif route.time_range.assumed:
+            questions["time_range"] = "请提供要分析的日期或起止日期。"
+        return questions
+
     def build(
         self, question: str, route: IntentRoute
-    ) -> tuple[ExecutionPlan, PlaybookSelection]:
+    ) -> ExecutionPlan:
         if (
             not isinstance(question, str)
             or not question.strip()
@@ -117,21 +181,31 @@ class LithoCpkWorkflow:
             or route.scope_resolution.resolved_ids != ("LITHO",)
         ):
             raise LithoCpkWorkflowError("lithography scope is not supported")
-        selection = select_named_playbook(route)
-        plan = create_named_execution_plan(question, route, selection)
-        playbook = selection.selected_playbook
+        plan = create_requirements_plan(
+            question, route, requirements=self.evidence_requirements,
+            required_inputs=("process_step", "time_range"),
+        )
         if (
-            selection.status != "selected"
-            or playbook is None
-            or playbook.playbook_id != "PB-CAPABILITY-001"
-            or playbook.playbook_version != NAMED_PLAYBOOK_VERSION
-            or plan.status != "ready"
-            or plan.schema_version != "1.2"
-            or plan.planner_version != NAMED_PLAYBOOK_VERSION
-            or any("sql" in step.parameters for step in plan.steps)
+            plan.status != "ready"
+            or any(step.tool == "query_manufacturing_data" or "sql" in step.parameters for step in plan.steps)
         ):
             raise LithoCpkWorkflowError("named capability plan is invalid")
-        return _with_trend_step(plan), selection
+        return _with_trend_step(replace(
+            plan, schema_version="1.2", planner_version="2.1.0",
+            reason="已根据光刻诊断技能生成受控计划。",
+        ))
+
+    @property
+    def evidence_requirements(self):
+        return named_evidence_requirements("capability_excursion")
+
+    def matches(self, question: str, route: IntentRoute) -> bool:
+        return (
+            route.intent == "capability_excursion"
+            and route.request_type == "diagnosis"
+            and route.process_steps == ("LITHO",)
+            and route.scope_resolution.scope_type == "process"
+        )
 
     @property
     def evidence_validator(self) -> Callable[..., EvidenceValidation]:

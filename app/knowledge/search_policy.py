@@ -5,11 +5,8 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 
-from app.core.manufacturing_terms import (
-    ANALYSIS_SCOPES,
-    MANUFACTURING_STEPS,
-    matched_process_step,
-)
+from app.core.manufacturing_directory import manufacturing_directory
+from app.core.manufacturing_terms import ANALYSIS_SCOPES
 
 PROCESS_STEPS = ANALYSIS_SCOPES
 
@@ -35,21 +32,20 @@ def infer_filters_from_aliases(
 ) -> dict[str, str | None]:
     """Preserve the legacy server-side focus inference without source access."""
     upper = query.upper()
-    equipment_families = "|".join(re.escape(step) for step in MANUFACTURING_STEPS)
-    inferred_equipment = (
-        equipment_id.upper()
-        if equipment_id
-        else next(iter(re.findall(rf"\b(?:{equipment_families})-\d+\b", upper)), None)
+    directory = manufacturing_directory()
+    names = directory.recognize(query)
+    asset = directory.lookup(equipment_id, "equipment") if equipment_id else (
+        names.equipment[0] if len(names.equipment) == 1 and not names.unresolved else None
     )
-    inferred_step = process_step.upper() if process_step else None
-    if inferred_step is None and inferred_equipment:
-        inferred_step = inferred_equipment.split("-", 1)[0]
+    inferred_equipment = asset.id if asset else equipment_id
+    explicit_step = directory.lookup(process_step, "process") if process_step else None
+    inferred_step = explicit_step.id if explicit_step else process_step.upper() if process_step else None
+    if inferred_step is None and asset:
+        inferred_step = asset.process
+    if inferred_step is None and not names.unresolved:
+        inferred_step = next(iter(names.processes), None)
     if inferred_step is None:
-        inferred_step = next(
-            (step for step in PROCESS_STEPS if re.search(rf"\b{step}\b", upper)), None
-        )
-    if inferred_step is None:
-        inferred_step = matched_process_step(query)
+        inferred_step = next((step for step in ("WIP", "YIELD", "EQUIPMENT") if re.search(rf"\b{step}\b", upper)), None)
     lower = query.lower().replace(" ", "")
     inferred_defect = defect_type or next(
         (

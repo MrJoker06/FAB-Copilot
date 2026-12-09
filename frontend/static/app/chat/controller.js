@@ -6,7 +6,7 @@
   function createChatController(deps = {}) {
     const {
       state, $, escapeHtml, api, identityHeaders, FabApiError, apiError, thinkingControl, toolLabels,
-      presenter, createConversation, loadSessionLibrary, newClientMessageId, thinkingEffort, chatDraftKey,
+      presenter, createConversation, loadSessionLibrary, refreshConversationAccess, newClientMessageId, thinkingEffort, chatDraftKey,
       windowImpl = root, documentImpl = root.document, localStorageImpl = root.localStorage,
       fetchImpl = root.fetch, TextDecoderImpl = root.TextDecoder, performanceImpl = root.performance,
       FabSmoothTextBufferImpl = root.FabSmoothTextBuffer,
@@ -25,6 +25,38 @@
     const { renderMarkdown, renderAssistantInto, addMessage, renderToolFailure } = presenter;
   let attachment = null;
   let selectedSkill = null;
+  let selectedDepartment = null;
+  let lastQuery;
+  function showQueryChoices(query) {
+    lastQuery = query;
+    const bar = $('#chatScopeChoices');
+    if (!bar || !bar.replaceChildren) return;
+    bar.replaceChildren();
+    const add = (label, handler) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.onclick = handler; bar.append(b);
+    };
+    if (!state.conversationReadOnly) {
+      if (selectedDepartment) {
+        add('本次查询：' + selectedDepartment + ' ×', () => { selectedDepartment = null; showQueryChoices(lastQuery); });
+      } else if (query?.status === 'choose_scope') {
+        for (const dept of query.choices) add(dept, () => sendChat(dept, {departments:[dept]}));
+      } else if (query?.status === 'choose_skill') {
+        for (const skill of query.skills) add((skill.owner || '通用') + ' · ' + skill.id + ' v' + skill.version,
+          () => sendChat('使用所选技能', {skillId:skill.id, skillVersion:skill.version, departments:query.departments}));
+      } else if (query?.departments?.length) {
+        bar.textContent = '当前范围：' + query.departments.join('、');
+      }
+    }
+    bar.hidden = !bar.childNodes.length;
+  }
+  function selectCatalogSkill(item, dept) {
+    clearAnalysisAttachment();
+    setSelectedSkill({id:item.name, title:item.title || item.name, version:item.version});
+    selectedDepartment = dept || null;
+    showQueryChoices(null);
+    $('#chatInput').focus();
+  }
 
   function setSelectedSkill(skill) {
     selectedSkill = skill;
@@ -52,8 +84,9 @@
         const skills = items.filter(item => item.kind === 'skill' && item.chat_executable);
         for (const item of skills) {
           const option = new root.Option(
-            (item.title || item.name) + (item.dependencies_ready ? '' : '（依赖未就绪）'), item.name,
+            (item.title || item.name) + (item.owner ? ' · ' + item.owner : '') + (item.dependencies_ready ? '' : '（依赖未就绪）'), item.name,
           );
+          option.dataset.version = item.version || '';
           option.disabled = !item.dependencies_ready;
           select.add(option);
         }
@@ -69,7 +102,11 @@
     dialog.addEventListener('close', () => {
       if (dialog.returnValue !== 'apply' || select.disabled) return;
       const option = select.selectedOptions[0];
-      setSelectedSkill(option?.value ? {id:option.value, title:option.textContent} : null);
+      if (selectedDepartment && (selectedSkill?.id !== option?.value || selectedSkill?.version !== option?.dataset.version)) {
+        selectedDepartment = null;
+        showQueryChoices(null);
+      }
+      setSelectedSkill(option?.value ? {id:option.value, title:option.textContent, version:option.dataset.version} : null);
       if (option?.value) clearAnalysisAttachment();
     });
   }
@@ -81,6 +118,13 @@
     node.innerHTML = attachment ? `<span class="chat-attachment-kind">附带${label}</span><span class="chat-attachment-name" title="${escapeHtml(attachment.analysisRef || attachment.dutyCheckRef)}">${escapeHtml(attachment.label)}</span><button type="button" class="chat-attachment-remove" aria-label="移除附带的${label}">移除</button>` : '';
     node.querySelector('.chat-attachment-remove')?.addEventListener('click', clearAnalysisAttachment);
   }
+  function clearChatContext() {
+    clearAnalysisAttachment();
+    setSelectedSkill(null);
+    selectedDepartment = null; showQueryChoices(null);
+    $('#chatInput').value = '';
+    localStorage.removeItem(chatDraftKey);
+  }
   function attachAnalysis({analysisRef, label, message}) {
     attachReference({analysisRef, label: label || analysisRef}, message);
   }
@@ -88,7 +132,7 @@
     attachReference({dutyCheckRef, label: label || dutyCheckRef}, message);
   }
   function attachReference(reference, message) {
-    setSelectedSkill(null);
+    setSelectedSkill(null); selectedDepartment = null; showQueryChoices(null);
     attachment = reference;
     renderAttachment();
     const input = $('#chatInput');
@@ -280,13 +324,14 @@
     renderLiveAnalysis(live);
   }
 
-  async function streamAgent(message, clientMessageId, onProgress, diagnostics, effort = 'off', resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null) {
+  async function streamAgent(message, clientMessageId, onProgress, diagnostics, effort = 'off', resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null, skillVersion = null, departments = null) {
     let response;
     try {
       const payload = thinkingControl.requestPayload({message, session_id:state.sessionId, client_message_id:clientMessageId}, state.modelConfig, effort);
+      if (departments?.length) payload.query_departments = departments;
       if (resultRef) Object.assign(payload, {tool_result_ref:resultRef, tool_result_cursor:resultCursor});
       else if (analysisRef) payload.analysis_ref = analysisRef;
-      else if (skillId) payload.skill_id = skillId;
+      else if (skillId) { payload.skill_id = skillId; if (skillVersion) payload.skill_version = skillVersion; }
       else if (dutyCheckRef) payload.duty_check_ref = dutyCheckRef;
       const headers = identityHeaders({'Content-Type':'application/json'});
       response = await fetch('/api/chat/stream', {method:'POST', headers, body:JSON.stringify(payload)});
@@ -348,8 +393,8 @@
     live.el.querySelector('.live-indicator').textContent = '失败';
   }
 
-  async function sendChat(message, {clientMessageId = newClientMessageId(), isRetry = false, effort = thinkingEffort(), resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null} = {}) {
-    const text = message.trim(); if (!text || state.streaming) return;
+  async function sendChat(message, {clientMessageId = newClientMessageId(), isRetry = false, effort = thinkingEffort(), resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null, skillVersion = null, departments = null} = {}) {
+    const text = message.trim(); if (!text || state.streaming || state.conversationReadOnly) return;
     if (!state.sessionId) await createConversation();
     $('.suggestions')?.remove();
     if (!isRetry) {
@@ -360,8 +405,11 @@
       }
       if (!resultRef && !analysisRef && !dutyCheckRef && selectedSkill) {
         skillId = selectedSkill.id;
+        skillVersion = selectedSkill.version;
         setSelectedSkill(null);
       }
+      if (!analysisRef && !resultRef && !dutyCheckRef) departments ??= selectedDepartment ? [selectedDepartment] : null;
+      selectedDepartment = null; showQueryChoices(null);
       addMessage('user', text, analysisRef ? {analysis_ref:analysisRef} : {}); state.history.push({role:'user', content:text});
       $('#chatInput').value = '';
       localStorage.removeItem(chatDraftKey);
@@ -369,22 +417,25 @@
     $('#sendButton').disabled = true; state.streaming = true;
     const live = createLiveAnalysis();
     try {
-      const result = await streamAgent(text, clientMessageId, event => updateLiveAnalysis(live, event), live.telemetry, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef);
+      const result = await streamAgent(text, clientMessageId, event => updateLiveAnalysis(live, event), live.telemetry, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef, skillVersion, departments);
       await finishLiveAnswer(live, result.answer);
       reportStreamTelemetry(live, result.answer);
       renderAssistantInto(live.el, result.answer, result);
       state.history.push({role:'assistant', content:result.answer});
       $('#agentMode').textContent = result.mode === 'snapshot_review' ? '已保存结果查看' : (result.mode === 'deepseek' ? `${state.modelConfig?.model || 'DeepSeek'} · 工具分析` : '本地规则分析');
+      showQueryChoices(result.department_query);
+      if (result.department_query?.departments?.length) $('#agentMode').textContent = '当前范围：' + result.department_query.departments.join('、');
     } catch (error) {
       cancelLiveAnswer(live);
       updateLiveAnalysis(live, {event:'run_failed', message:error.message});
       renderAgentRequestError(live, error, () => {
         live.el.remove();
-        sendChat(text, {clientMessageId, isRetry:true, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef});
+        sendChat(text, {clientMessageId, isRetry:true, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef, skillVersion, departments});
       });
     }
     finally {
       state.streaming = false; $('#sendButton').disabled = false; $('#chatInput').focus();
+      await refreshConversationAccess?.();
       if ($('#sessionsView').classList.contains('active')) loadSessionLibrary().catch(() => {});
     }
   }
@@ -394,7 +445,7 @@
       createLiveAnalysis, renderLiveAnalysis, startLiveAnswer, resolveLiveAnswerDrain,
       renderLiveAnswerFrame, scheduleLiveAnswerFrame, armLiveAnswerStall, appendLiveAnswer,
       finishLiveAnswer, cancelLiveAnswer, updateLiveAnalysis, streamAgent, reportStreamTelemetry,
-      renderAgentRequestError, sendChat, attachAnalysis, attachDutyCheck, clearAnalysisAttachment, bindSkillPicker,
+      renderAgentRequestError, sendChat, attachAnalysis, attachDutyCheck, clearAnalysisAttachment, clearChatContext, bindSkillPicker, selectCatalogSkill, showQueryChoices,
     };
   }
 

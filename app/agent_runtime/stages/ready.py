@@ -38,9 +38,7 @@ async def execute_ready_synthesis(
             state.execution_plan, state.loop_guard, state.run_id, state.progress,
             dispatch_binding=ready_binding,
         )
-    state.evidence_validation = deps.validate_evidence(
-        state.execution_plan, state.selected_playbook, state.evidence_observations,
-    )
+    state.evidence_validation = state.planning.validate_evidence(state.evidence_observations)
     state.knowledge_fallback = deps.knowledge_fallback_state(
         state.intent_route, state.evidence_observations, state.sources,
     )
@@ -51,7 +49,7 @@ async def execute_ready_synthesis(
         for index,item in enumerate(state.evidence_observations):
             if item.status == "success":
                 access.render(item.tool,item.result,call_id=item.source_ref or f"ready-{index}",
-                    source_ref=item.source_ref or f"TOOL:{index}",scope=item.arguments)
+                    source_ref=item.source_ref or f"TOOL:{index}",scope=item.arguments,reuse_source=True)
         await access.flush(state.progress)
     truncation = truncation_details(state.evidence_observations)
     if truncation:
@@ -95,8 +93,7 @@ async def execute_ready_synthesis(
             "必需证据检查不可用，未请求模型综合",
         )
         return await _finish_synthesis(state, deps, synthesis)
-    policy = getattr(state.answer_contract, "evidence_policy_ref", None) or {}
-    if policy.get("component_id") in {"PB-DUTY-CPK", "PB-DUTY-ALARMS"}:
+    if state.planning.local_synthesis:
         synthesis = deps.ready_synthesis_fallback(
             state.evidence_validation, state.answer_contract, state.evidence_observations,
             "按日期范围直接呈现已核对的报表结果",

@@ -22,12 +22,10 @@ if TYPE_CHECKING:
     from ..evidence.validator import EvidenceObservation, EvidenceValidation
     from ..intent_runtime.contracts import IntentRoute
     from ..knowledge.decision import RetrievalDecision
-    from app.planning_runtime.playbook_contracts import DomainPlaybook
-    from app.planning_runtime.playbook_contracts import PlaybookSelection
     from ..memory_system.contracts import ContextResolution
     from ..model_gateway.gateway import ModelSessionPort
     from ..planning_runtime.contracts import ExecutionPlan
-    from .contracts import PreparationResult, ProgressCallback
+    from .contracts import PlanningStageResult, PreparationResult, ProgressCallback
     from .coordinator_state import CoordinatorRunState
     from .execution.agent_loop import AgentLoopContext
     from .execution.loop_dispatch import LoopDispatchBinding
@@ -150,8 +148,6 @@ class AgentRunPreparer(Protocol):
 class EvidenceValidator(Protocol):
     def __call__(
         self,
-        plan: ExecutionPlan,
-        playbook: DomainPlaybook | None,
         observations: list[EvidenceObservation],
         /,
     ) -> EvidenceValidation: ...
@@ -176,8 +172,7 @@ class OfflineAnswerer(Protocol):
         self,
         question: str,
         intent_route: IntentRoute,
-        playbook_selection: PlaybookSelection,
-        execution_plan: ExecutionPlan,
+        planning: PlanningStageResult,
         loop_guard: ToolLoopGuard,
         context_resolution: ContextResolution | None = None,
         turn_decision: TurnDecision | None = None,
@@ -267,7 +262,7 @@ class ReadyUnavailableResultBuilder(Protocol):
         *,
         trace: list[dict],
         route_payload: dict,
-        playbook_payload: dict,
+        result_metadata: dict,
         plan_payload: dict,
         loop_guard: ToolLoopGuard,
         evidence_validation: EvidenceValidation,
@@ -303,8 +298,6 @@ class ReadySynthesisRequester(Protocol):
 
 ContextMessageBuilder: TypeAlias = Callable[["ContextResolution"], str]
 RouteMessageBuilder: TypeAlias = Callable[["IntentRoute"], str]
-PlaybookMessageBuilder: TypeAlias = Callable[["PlaybookSelection"], str]
-PlanMessageBuilder: TypeAlias = Callable[["ExecutionPlan"], str]
 ValidationMessageBuilder: TypeAlias = Callable[["EvidenceValidation"], str]
 ContractMessageBuilder: TypeAlias = Callable[["AnswerContract"], str]
 RetrievalMessageBuilder: TypeAlias = Callable[
@@ -373,7 +366,7 @@ class ResultBuilder(Protocol):
         connection: RuntimeModelConnection,
         total_usage: dict[str, int],
         route_payload: dict,
-        playbook_payload: dict,
+        result_metadata: dict,
         plan_payload: dict,
         loop_guard: ToolLoopGuard,
         evidence_validation: EvidenceValidation,
@@ -494,8 +487,6 @@ __all__ = [
     "ObservationList",
     "OfflineAnswerer",
     "OfflineToolRunner",
-    "PlanMessageBuilder",
-    "PlaybookMessageBuilder",
     "ProgressSink",
     "ProviderRequestOptions",
     "ReadyAssistantSynthesizer",

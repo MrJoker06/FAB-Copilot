@@ -22,8 +22,7 @@ async def prepare_model_stage(
         })
     state.messages.extend([
         {"role": "system", "content": deps.routing_system_message(state.intent_route)},
-        {"role": "system", "content": deps.playbook_system_message(state.playbook_selection)},
-        {"role": "system", "content": deps.planner_system_message(state.execution_plan)},
+        *({"role": "system", "content": text} for text in state.planning.system_messages),
         {"role": "system", "content": deps.validator_system_message(state.evidence_validation)},
         {"role": "system", "content": deps.synthesizer_system_message(state.answer_contract)},
     ])
@@ -60,9 +59,7 @@ async def prepare_model_stage(
             "reason": decision.reason if decision.model_knowledge_allowed else None,
             "disclosure": decision.disclosure,
         }
-        state.evidence_validation = deps.validate_evidence(
-            state.execution_plan, state.selected_playbook, state.evidence_observations,
-        )
+        state.evidence_validation = state.planning.validate_evidence(state.evidence_observations)
         state.answer_contract = deps.create_answer_contract(
             state.evidence_validation, list(state.sources.values()),
             allow_model_knowledge_fallback=decision.model_knowledge_allowed,
@@ -109,7 +106,7 @@ def build_result(state: CoordinatorRunState, deps: "CoordinatorDependencies", an
     return deps.build_result(
         answer, report, trace=state.trace, sources=state.sources, intent_route=state.intent_route,
         connection=state.connection, total_usage=state.total_usage, route_payload=state.route_payload,
-        playbook_payload=state.playbook_payload, plan_payload=state.plan_payload,
+        result_metadata=state.planning.result_metadata, plan_payload=state.execution_plan.to_dict(),
         loop_guard=state.loop_guard, evidence_validation=state.evidence_validation,
         answer_contract=state.answer_contract, context_resolution=state.context_resolution,
         knowledge_fallback=state.knowledge_fallback,

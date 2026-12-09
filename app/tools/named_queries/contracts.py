@@ -43,6 +43,7 @@ TOOL_KINDS = {
 _KINDS = frozenset(TOOL_KINDS.values())
 _DATED_KINDS = frozenset({"product_yield", "equipment_events", "equipment_excursions"})
 _LOT_KINDS = _KINDS - _DATED_KINDS
+LOT_QUERY_TOOLS = frozenset(name for name, kind in TOOL_KINDS.items() if kind in _LOT_KINDS)
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 

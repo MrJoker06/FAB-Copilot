@@ -1,4 +1,4 @@
-"""Domain-playbook selection and execution-plan preparation."""
+"""Execution-plan preparation and progress reporting."""
 
 from __future__ import annotations
 
@@ -10,53 +10,23 @@ from ..contracts import PlanningStageResult
 
 @dataclass(slots=True)
 class PlanningDependencies:
-    select_playbook: Callable[[Any], Any]
-    create_execution_plan: Callable[[str, Any, Any], Any]
+    plan_request: Callable[[str, Any, str, Any], Awaitable[PlanningStageResult]]
     notify: Callable[..., Awaitable[None]]
     emit: Callable[..., None]
-    playbook_message: Callable[[Any], str]
     plan_message: Callable[[Any], str]
-    focus_lookup: Callable[[str, Any, Any], Any] | None = None
 
 
 async def prepare_planning_stage(
     question: str, route: Any, run_id: str, progress: Any, *, deps: PlanningDependencies
 ) -> PlanningStageResult:
-    selection = deps.select_playbook(route)
-    if deps.focus_lookup is not None:
-        selection = deps.focus_lookup(question, route, selection)
-    playbook_payload = selection.to_dict()
-    selected = selection.selected_playbook
-    deps.emit(
-        "playbook_selected",
-        run_id,
-        status=selection.status,
-        route_intent=route.intent,
-        playbook_id=selected.playbook_id if selected else None,
-        playbook_version=selected.playbook_version if selected else None,
-        candidate_playbooks=[
-            item.playbook_id for item in selection.candidate_playbooks
-        ],
-    )
-    await deps.notify(
-        progress,
-        {
-            "event": "stage",
-            "stage": "playbook",
-            "message": deps.playbook_message(selection),
-            "playbook": playbook_payload,
-        },
-    )
-    plan = deps.create_execution_plan(question, route, selection)
-    plan_payload = plan.to_dict()
+    planning = await deps.plan_request(question, route, run_id, progress)
+    plan = planning.execution_plan
     deps.emit(
         "execution_plan_created",
         run_id,
         plan_id=plan.plan_id,
         status=plan.status,
         planner_version=plan.planner_version,
-        playbook_id=plan.playbook_id,
-        playbook_version=plan.playbook_version,
         primary_scope_type=plan.scope_contract.primary_scope_type,
         primary_scope_ids=list(plan.scope_contract.primary_scope_ids),
         context_only_tools=list(plan.scope_contract.context_only_tools),
@@ -65,8 +35,10 @@ async def prepare_planning_stage(
         planned_tool_calls=plan.budget.planned_tool_calls,
         max_tool_calls=plan.budget.max_tool_calls,
         missing_inputs=list(plan.missing_inputs),
+        **({"evidence_profile": plan.evidence_profile} if plan.evidence_profile else {}),
+        **planning.audit_metadata,
     )
-    return PlanningStageResult(selection, playbook_payload, plan, plan_payload)
+    return planning
 
 
 async def emit_plan_progress(
@@ -81,6 +53,6 @@ async def emit_plan_progress(
             "event": "stage",
             "stage": "plan",
             "message": deps.plan_message(planning.execution_plan),
-            "plan": planning.plan_payload,
+            "plan": planning.execution_plan.to_dict(),
         },
     )

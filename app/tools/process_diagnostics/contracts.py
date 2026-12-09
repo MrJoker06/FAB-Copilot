@@ -86,14 +86,15 @@ class ProcessCapabilityInput:
     start: str | None = None
     end: str | None = None
     process_step: str | None = None
+    equipment_id: str | None = None
 
     def __post_init__(self) -> None:
-        for name in ("start", "end", "process_step"):
+        for name in ("start", "end", "process_step", "equipment_id"):
             _optional_string(getattr(self, name), name)
 
     @classmethod
     def from_arguments(cls, arguments: Mapping[str, object]) -> ProcessCapabilityInput:
-        return cls(**_input_values(arguments, {"start", "end", "process_step"}))
+        return cls(**_input_values(arguments, {"start", "end", "process_step", "equipment_id"}))
 
     @classmethod
     def json_schema(cls) -> dict[str, object]:
@@ -109,6 +110,7 @@ class ProcessCapabilityInput:
                     "description": "结束日期 YYYY-MM-DD，默认今天",
                 },
                 "process_step": {"type": "string", "enum": list(MANUFACTURING_STEPS)},
+                "equipment_id": {"type": "string", "description": "设备编号，省略时按制程汇总"},
             },
             "required": [],
             "additionalProperties": False,
@@ -117,7 +119,8 @@ class ProcessCapabilityInput:
     def resolve(self, as_of: date) -> DiagnosticsQuery:
         start, end = _resolve_dates(self.start, self.end, as_of)
         return DiagnosticsQuery(
-            "capability", start, end, _resolve_process(self.process_step)
+            "capability", start, end, _resolve_process(self.process_step),
+            self.equipment_id.strip().upper() if self.equipment_id else None,
         )
 
 
@@ -212,12 +215,8 @@ class DiagnosticsQuery:
             value = getattr(self, name)
             if value is not None and (not isinstance(value, str) or not value.strip()):
                 raise DiagnosticsInputError(f"invalid {name}")
-        if self.kind == "capability" and (
-            self.equipment_id is not None or self.signal_name is not None
-        ):
-            raise DiagnosticsInputError(
-                "capability query cannot filter equipment or signal"
-            )
+        if self.kind == "capability" and self.signal_name is not None:
+            raise DiagnosticsInputError("capability query cannot filter a sensor signal")
 
     @property
     def end_exclusive(self) -> date:

@@ -7,9 +7,10 @@ import traceback
 import httpx
 from fastapi.responses import StreamingResponse
 
+from ...bootstrap.conversation_access import current_turn, employee, require_session
 from ...bootstrap.duty_chat_skill import DutySkillError
-from .analysis_attachment import analysis_references, attached_question
-from .chat import run_chat_agent
+from ...core.employee_directory import LoginProblem
+from .chat import authorized_question, persist_answer, run_chat_agent
 
 
 class ChatStreamService:
@@ -31,8 +32,9 @@ class ChatStreamService:
             thinking_effort, thinking_dialect = "off", ""
         else:
             principal, selected_model, thinking_effort, thinking_dialect = validated
-        question = attached_question(runtime, request, principal)
+        question = authorized_question(runtime, request, principal)
         session_id, history, cached, user_message = runtime["_prepare_chat"](request)
+        guard = current_turn() if employee(principal) and not cached else None
         recorder = runtime["RunExecutionRecorder"](
             session_id,
             user_message["message_id"] if user_message else None,
@@ -43,6 +45,12 @@ class ChatStreamService:
         async def event_stream():
             yield runtime["_stream_line"]("session", session_id=session_id)
             if cached:
+                if employee(principal):
+                    try:
+                        require_session(session_id)
+                    except LoginProblem as exc:
+                        yield runtime["_stream_line"]("error", detail=exc.detail, error=runtime["error_payload"](exc.code, exc.detail, False))
+                        return
                 cached["session_id"] = session_id
                 cached["request_id"] = runtime["current_request_id"]()
                 yield runtime["_stream_line"]("result", result=cached)
@@ -67,6 +75,8 @@ class ChatStreamService:
 
             async def progress(event: dict) -> None:
                 nonlocal last_answer_enqueued
+                if guard:
+                    guard.check()
                 await recorder.observe(event)
                 enqueued_at = asyncio.get_running_loop().time()
                 if event.get("event") == "answer_delta":
@@ -122,6 +132,8 @@ class ChatStreamService:
                                 round((now - last_answer_yielded) * 1000, 1),
                             )
                         last_answer_yielded = now
+                    if guard:
+                        guard.check()
                     yield runtime["_stream_line"]("progress", **event)
                 result = await task
                 delivery["duration_ms"] = round(
@@ -140,25 +152,7 @@ class ChatStreamService:
                     trace_semantics["stream_duration_ms"] = delivery[
                         "answer_stream_duration_ms"
                     ]
-                recorder.complete(result)
-                references = analysis_references(result, getattr(request, "analysis_ref", None))
-                if references:
-                    result["analysis_refs"] = references
-                result["session_id"] = session_id
-                result["request_id"] = runtime["current_request_id"]()
-                result["client_message_id"] = request.client_message_id
-                message = runtime["append_message"](
-                    session_id, "assistant", result["answer"], result
-                )
-                runtime["record_agent_result"](
-                    session_id,
-                    message["message_id"],
-                    result,
-                    user_message_id=user_message["message_id"]
-                    if user_message
-                    else None,
-                    question=request.message,
-                )
+                message = persist_answer(runtime, principal, session_id, result, user_message, request, recorder)
                 runtime["emit"](
                     "agent_run_persisted",
                     str(result.get("run_id") or session_id),
@@ -186,7 +180,16 @@ class ChatStreamService:
                     run_id=result.get("run_id"),
                     **delivery,
                 )
+                if guard:
+                    guard.check()
                 yield runtime["_stream_line"]("result", result=result)
+            except LoginProblem as exc:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                recorder.fail(exc.code)
+                runtime["finish_agent_run"](principal, "error", model=selected_model, error=exc.code)
+                activity_finished = True
+                yield runtime["_stream_line"]("error", detail=exc.detail, error=runtime["error_payload"](exc.code, exc.detail, False))
             except asyncio.CancelledError:
                 task.cancel()
                 recorder.fail("客户端已断开连接", interrupted=True)

@@ -140,6 +140,7 @@
     "app/tools/process_diagnostics/binding.py",
     "app/tools/process_diagnostics/contracts.py",
     "app/tools/process_diagnostics/handler.py",
+    "app/core/manufacturing_directory.py",
     "app/core/manufacturing_terms.py",
     "app/tools/production_reports/__init__.py",
     "app/tools/production_reports/binding.py",

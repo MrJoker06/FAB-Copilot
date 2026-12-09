@@ -27,7 +27,7 @@ from ..core.settings import (
     get_settings,
     model_api_key,
 )
-from ..demo_data.database import db_session, department_paths, ensure_department_databases
+from ..demo_data.database import db_session, department_paths
 from app.bootstrap.enterprise_data_assembly import EnterpriseDataError, get_enterprise_provider
 from ..persistence.execution_store import (
     RunExecutionRecorder,
@@ -80,7 +80,6 @@ from ..knowledge.rag import (
 from app.tools.process_diagnostics.reports import process_capability
 from app.api.report_service import report_bundle
 from ..telemetry.runtime_status import admin_runtime_overview, begin_agent_run, finish_agent_run
-from app.demo_data.seed import generate_database, seed_reference_data
 from ..conversation.sessions import (
     append_message,
     archive_session,
@@ -192,11 +191,9 @@ __all__ = (
     "department_paths",
     "emit",
     "encode_personal_job_event",
-    "ensure_department_databases",
     "ensure_model_catalog",
     "enterprise_router",
     "finish_agent_run",
-    "generate_database",
     "get_enterprise_provider",
     "get_historical_case",
     "get_knowledge_document",
@@ -245,7 +242,6 @@ __all__ = (
     "save_model_compatibility_report",
     "search_knowledge",
     "search_personal_knowledge",
-    "seed_reference_data",
     "select_user_model",
     "session_history",
     "sessions_router",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections import Counter
 import time
 import traceback
 from dataclasses import dataclass
@@ -11,7 +12,7 @@ from typing import Any, Awaitable, Callable
 
 from ...core.tool_result_projection import truncation_prompt_note
 from ...evidence.answer_synthesizer import AnswerSynthesisReport, SynthesizedAnswer
-from ..result_access_run import current_result_access, result_prompt_payload, stream_result_model, ResultRequestLimit
+from ..result_access_run import current_result_access, ResultAccessRun, stream_result_model, ResultRequestLimit
 
 
 READY_SYNTHESIS_MAX_TOKENS = 8192
@@ -209,14 +210,19 @@ def ready_synthesis_messages(
     observations: list[Any],
     *,
     deps: ReadySynthesisDependencies,
+    plan_metadata: dict | None = None,
 ) -> list[dict[str, str]]:
     evidence: list[dict[str, Any]] = []
+    access = current_result_access() or ResultAccessRun()
+    refs = []
     for index, item in enumerate(observations):
         result = item.result if item.status == "success" else None
         meta: dict[str, Any] | None = None
+        ref = item.source_ref or f"TOOL:{index}"
+        refs.append(ref if item.status == "success" else None)
         if item.status == "success":
-            view = result_prompt_payload(item.tool, result, call_id=item.source_ref or f"ready-{index}",
-                source_ref=item.source_ref or f"TOOL:{index}", scope=getattr(item, "arguments", {}))
+            view = access.render(item.tool, result, call_id=item.source_ref or f"ready-{index}",
+                source_ref=ref, scope=getattr(item, "arguments", {}), reuse_source=True)
             result, meta = view["data"], view.get("truncation")
         entry: dict[str, Any] = {
             "source_ref": item.source_ref,
@@ -230,7 +236,7 @@ def ready_synthesis_messages(
                 meta, note=truncation_prompt_note(item.tool, meta)
             )
         if item.status == "success":
-            for field in ("result_access", "preview", "preview_format"):
+            for field in ("result_access", "preview", "preview_format", "source_limit"):
                 if field in view:
                     entry[field] = view[field]
         evidence.append(entry)
@@ -238,8 +244,8 @@ def ready_synthesis_messages(
         "question": question,
         "plan_id": plan.plan_id,
         "intent": plan.route_intent,
-        "playbook_id": plan.playbook_id,
-        "playbook_version": plan.playbook_version,
+        **(plan_metadata or {}),
+        **({"evidence_profile": plan.evidence_profile} if getattr(plan, "evidence_profile", None) else {}),
         "scope": {
             "type": plan.scope_contract.primary_scope_type,
             "ids": plan.scope_contract.primary_scope_ids,
@@ -256,7 +262,7 @@ def ready_synthesis_messages(
         },
         "evidence": evidence,
     }
-    return deps.stage_memory_messages("ready_synthesis", None) + [
+    messages = deps.stage_memory_messages("ready_synthesis", None) + [
         {
             "role": "system",
             "content": ("你是 Fab Copilot 的最终综合器。业务工具已由服务端确定性执行；依据下面已验证证据最终单独调用 submit_analysis。"
@@ -266,11 +272,13 @@ def ready_synthesis_messages(
         {
             "role": "user",
             "_fab_tool_result":True,
+            "_fab_evidence_refs": refs,
             "content": json.dumps(
                 task, ensure_ascii=False, separators=(",", ":"), default=str
             ),
         },
     ]
+    return messages if current_result_access() is not None else access.fit_messages({"messages": messages})
 
 
 def ready_synthesis_fallback(
@@ -280,8 +288,9 @@ def ready_synthesis_fallback(
     reason: str,
     *,
     deps: ReadySynthesisDependencies,
+    lookup_profile: str | None = None,
 ) -> Any:
-    lookup = synthesize_duty_lookup(validation, contract, observations)
+    lookup = synthesize_duty_lookup(validation, contract, observations, profile=lookup_profile)
     if lookup is not None:
         return lookup
     succeeded = [item.source_ref for item in observations if item.status == "success"]
@@ -311,12 +320,14 @@ def ready_synthesis_fallback(
     )
 
 
-def synthesize_duty_lookup(validation, contract, observations) -> SynthesizedAnswer | None:
+def synthesize_duty_lookup(validation, contract, observations, *, profile=None) -> SynthesizedAnswer | None:
     """Render fixed reports from the completed call, without a model rewrite."""
-    component = (getattr(contract, "evidence_policy_ref", None) or {}).get("component_id")
-    if component not in {"PB-DUTY-CPK", "PB-DUTY-ALARMS"} or validation.assessment_status != "checked":
+    component = profile or (getattr(contract, "evidence_policy_ref", None) or {}).get("component_id")
+    if component not in {
+        "equipment-cpk", "equipment-alarm-count", "equipment-alarm-reasons",
+    } or validation.assessment_status != "checked":
         return None
-    capability = component == "PB-DUTY-CPK"
+    capability = component == "equipment-cpk"
     title = "制程能力报表" if capability else "设备事件时间线"
     tool = "get_process_capability" if capability else "get_equipment_event_timeline"
     calls = [item for item in observations if item.tool == tool]
@@ -362,11 +373,21 @@ def synthesize_duty_lookup(validation, contract, observations) -> SynthesizedAns
     elif any(not row.get("event_type") for row in rows):
         lines.append("部分事件缺少类型，无法确认报警总数。")
     else:
-        alarms = sum(str(row["event_type"]).casefold() in {"alarm", "报警"} for row in rows)
+        records = [row for row in rows if str(row["event_type"]).casefold() in {"alarm", "报警"}]
+        alarms = len(records)
         if len(rows) >= 100:
             lines.append(f"返回的前 100 条事件中有 {alarms} 条报警。已达到来源上限，无法确认该范围内的报警总数。")
         else:
             lines.append(f"该来源在上述范围内记录了 {alarms} 条报警。")
+        if component == "equipment-alarm-reasons" and records:
+            reasons = [str(row.get("reason") or "").strip() for row in records]
+            groups = Counter(reason for reason in reasons if reason)
+            if not groups or any(not reason for reason in reasons) or len(rows) >= 100:
+                lines.append("报警原因或覆盖范围不完整，无法确认哪种原因最多。")
+            else:
+                maximum = max(groups.values())
+                leaders = sorted(reason for reason, count in groups.items() if count == maximum)
+                lines.append(f"按来源记录的原因文本统计，最多的是 {'、'.join(leaders)}，各 {maximum} 条。")
     return SynthesizedAnswer("\n\n".join(lines), AnswerSynthesisReport(
         schema_version=contract.schema_version,
         synthesizer_version=contract.synthesizer_version,
@@ -444,6 +465,8 @@ async def request_ready_synthesis(
     thinking_effort="off", thinking_dialect="",
 ):
     access = current_result_access()
+    if access is not None:
+        messages = access.fit_messages({"messages": messages}, session)
     if access is None or not any(item.get("status") == "saved" for item in access.notices):
         return await _request_ready_once(session, connection, settings, messages, run_id, thinking, retry_budget,
             deps=deps, thinking_effort=thinking_effort, thinking_dialect=thinking_dialect)

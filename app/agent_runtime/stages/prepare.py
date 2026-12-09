@@ -25,7 +25,7 @@ async def prepare_immediate(
     """Prepare a run and return deterministic clarification/conversation results."""
 
     state.settings = deps.effective_agent_settings(deps.get_settings())
-    state.preparation = await deps.prepare_agent_run(
+    preparation = await deps.prepare_agent_run(
         state.question,
         state.history,
         state.settings,
@@ -35,9 +35,9 @@ async def prepare_immediate(
         deps.perf_counter(),
         deps=deps.agent_preparation_dependencies(),
     )
-    context = state.preparation.context
-    routing = state.preparation.routing
-    planning = state.preparation.planning
+    context = preparation.context
+    routing = preparation.routing
+    planning = preparation.planning
     state.context_resolution = context.resolution
     state.context_usage = context.usage
     state.health_enabled = isinstance(state.settings, deps.settings_type)
@@ -46,15 +46,9 @@ async def prepare_immediate(
     state.intent_route = routing.intent_route
     state.turn_decision = routing.turn_decision
     state.route_payload = state.intent_route.to_dict()
-    state.playbook_selection = planning.playbook_selection
-    state.playbook_payload = planning.playbook_payload
-    state.selected_playbook = state.playbook_selection.selected_playbook
-    state.execution_plan = planning.execution_plan
-    state.plan_payload = planning.plan_payload
-    state.loop_guard = deps.tool_loop_guard_type(state.execution_plan)
-    state.evidence_validation = deps.validate_evidence(
-        state.execution_plan, state.selected_playbook, state.evidence_observations,
-    )
+    state.planning = planning
+    state.loop_guard = deps.tool_loop_guard_factory(state.execution_plan)
+    state.evidence_validation = planning.validate_evidence(state.evidence_observations)
     state.answer_contract = deps.create_answer_contract(
         state.evidence_validation, question=state.question,
         resolved_question=state.analysis_question,
@@ -92,8 +86,7 @@ async def prepare_immediate(
 
 def _immediate_answer(state: CoordinatorRunState, deps: CoordinatorDependencies) -> dict:
     result = deps.offline_answer(
-        state.analysis_question, state.intent_route, state.playbook_selection,
-        state.execution_plan, state.loop_guard, state.context_resolution,
+        state.analysis_question, state.intent_route, state.planning, state.loop_guard, state.context_resolution,
         state.turn_decision,
         {
             "thinking_requested": state.thinking,

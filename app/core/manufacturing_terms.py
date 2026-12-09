@@ -29,25 +29,6 @@ PROCESS_ALIASES = {
 }
 
 
-def matched_process_step(text: str) -> str | None:
-    compact = text.lower().replace(" ", "")
-    return next(
-        (
-            step
-            for step, aliases in PROCESS_ALIASES.items()
-            if step.lower() in text.lower()
-            or any(alias.lower().replace(" ", "") in compact for alias in aliases)
-        ),
-        None,
-    )
-
-
-def process_query_terms(text: str) -> tuple[str, ...]:
-    step = matched_process_step(text)
-    if step is None:
-        return ()
-    return tuple(dict.fromkeys((*PROCESS_ALIASES[step], step.lower())))
-
 PROCESS_LABELS = {
     "LITHO": "光刻",
     "ETCH": "刻蚀",

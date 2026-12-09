@@ -55,13 +55,11 @@ async def handle_model_availability(
     precomputed_tools = await offline_tool_runner(state) if offline_tool_runner is not None else None
     if precomputed_tools is None:
         result = deps.offline_answer(
-            state.analysis_question, state.intent_route, state.playbook_selection,
-            state.execution_plan, state.loop_guard, fallback_reason=reason,
+            state.analysis_question, state.intent_route, state.planning, state.loop_guard, fallback_reason=reason,
         )
     else:
         result = deps.offline_answer(
-            state.analysis_question, state.intent_route, state.playbook_selection,
-            state.execution_plan, state.loop_guard, fallback_reason=reason,
+            state.analysis_question, state.intent_route, state.planning, state.loop_guard, fallback_reason=reason,
             precomputed_tools=precomputed_tools,
         )
     deps.emit_evidence_validation(state.run_id, 1, result["evidence_validation"])
@@ -113,7 +111,7 @@ async def _ready_fallback(state: CoordinatorRunState, deps: "CoordinatorDependen
             state.execution_plan, state.loop_guard, state.run_id, state.progress,
             dispatch_binding=ready_binding,
         )
-    validation = deps.validate_evidence(state.execution_plan, state.selected_playbook, observations)
+    validation = state.planning.validate_evidence(observations)
     present_observations(observations)
     access = current_result_access()
     if access is not None:
@@ -143,7 +141,7 @@ async def _ready_fallback(state: CoordinatorRunState, deps: "CoordinatorDependen
     await deps.stream_answer(state.progress, synthesis.answer)
     return deps.build_ready_model_unavailable_result(
         synthesis.answer, synthesis.report, trace=trace, route_payload=state.route_payload,
-        playbook_payload=state.playbook_payload, plan_payload=state.plan_payload,
+        result_metadata=state.planning.result_metadata, plan_payload=state.execution_plan.to_dict(),
         loop_guard=state.loop_guard, evidence_validation=validation, answer_contract=contract,
         context_resolution=state.context_resolution, thinking=state.thinking,
         turn_decision=state.turn_decision, selected_model_id=state.selected_model_id,

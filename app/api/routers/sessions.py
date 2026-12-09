@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Query
 
 from ...bootstrap.result_access_assembly import filter_saved_history, saved_answer_allowed
+from ...bootstrap.conversation_access import employee, present, require_session
 from ...conversation.result_lifecycle import SessionResultCleanupPending
 from ..schemas import BulkSessionDeleteRequest, SessionUpdateRequest
 from .runtime import NamespaceProvider, RouterBundle
@@ -17,10 +18,32 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
         limit: int = Query(100, ge=1, le=200),
         include_archived: bool = False,
     ) -> list[dict]:
-        return deps()["list_sessions"](q, limit, include_archived)
+        runtime = deps()
+        principal = runtime["current_principal"]()
+        if not employee(principal):
+            return runtime["list_sessions"](q, limit, include_archived)
+        found, offset = [], 0
+        needle = q.strip().casefold()
+        while len(found) < limit:
+            rows = runtime["list_sessions"]("", 50, include_archived, offset=offset)
+            for row in rows:
+                try:
+                    view = present(runtime["get_session"](row["session_id"]), principal)
+                except ValueError:  # Concurrent deletion.
+                    continue
+                preview = next((m["content"][:160] for m in reversed(view["messages"])
+                                if not m["metadata"].get("restricted")), "")
+                if needle in (view["title"] + " " + preview).casefold():
+                    found.append({**row, "title": view["title"], "last_message_preview": preview, "access": view["access"]})
+            if len(rows) < 50:
+                break
+            offset += len(rows)
+        return found[:limit]
 
     def update_session(session_id: str, request: SessionUpdateRequest) -> dict:
         try:
+            if employee(deps()["current_principal"]()):
+                require_session(session_id)
             return deps()["rename_session"](session_id, request.title)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -55,6 +78,8 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
         runtime = deps()
         try:
             result = runtime["get_session"](session_id)
+            if employee(runtime["current_principal"]()):
+                return present(result, runtime["current_principal"]())
             result["messages"] = filter_saved_history(runtime["current_principal"](), result["messages"])
             return result
         except ValueError as exc:
@@ -68,6 +93,8 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
             if getattr(principal, "authentication_scheme", None) == "verified":
                 run = audit["run"]
                 session = runtime["get_session"](run["session_id"])
+                if employee(principal):
+                    session = present(session, principal)
                 response = next(
                     (item for item in session["messages"] if item["message_id"] == run["assistant_message_id"]),
                     None,

@@ -8,13 +8,13 @@ import time
 import traceback
 import uuid
 from datetime import date, datetime, timezone
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 
 from .tools.catalog import TOOLS  # noqa: F401 - legacy dynamic export
 from .tools.registry import TOOL_HANDLERS, search_agent_knowledge
-from .contracts import ProgressCallback
+from .contracts import PlanningStageResult, ProgressCallback
 from .dependencies import (
     AvailabilityDependencies as CoordinatorAvailabilityDependencies,  # noqa: F401 - legacy dynamic export
     CoordinatorDependencies,
@@ -102,9 +102,6 @@ from ..memory_system.context.resolver import (
     unresolved_context,
 )
 from ..conversation.decision_arbiter import arbitrate_decision, recover_active_flow
-from app.planning_runtime.playbook_contracts import PlaybookSelection
-from app.planning_runtime.playbooks import playbook_system_message as playbook_system_message
-from app.planning_runtime.playbooks import select_playbook
 from ..bootstrap.evidence_assembly import validate_evidence
 from ..evidence.validator import (
     EvidenceObservation,
@@ -138,9 +135,6 @@ from ..model_gateway.streaming import (
     retryable_model_error,
     stream_completion,
 )
-from ..bootstrap.legacy_agent_assembly import (
-    build_legacy_coordinator_dependencies as _build_legacy_coordinator_dependencies,
-)
 from ..bootstrap.default_coordinator_assembly import build_default_coordinator_dependencies
 from ..planning_runtime.contracts import ExecutionPlan, PlanStep
 from ..planning_runtime.service import create_execution_plan, planner_system_message  # noqa: F401 - legacy dynamic export
@@ -148,6 +142,9 @@ from app.core.manufacturing_terms import MANUFACTURING_STEPS as MANUFACTURING_ST
 from app.tools.equipment_health.reports import equipment_health
 from app.tools.production_reports.reports import fab_overview
 from ..conversation.turn_decision import TurnDecision, build_turn_decision
+
+if TYPE_CHECKING:
+    from app.planning_runtime.playbook_contracts import PlaybookSelection
 
 LEGACY_SYSTEM_PROMPT = f"""你是晶圆厂制造分析 Agent「Fab Copilot」。你的职责是基于工具返回的真实数据回答问题。
 
@@ -188,7 +185,14 @@ LEGACY_SYSTEM_PROMPT = f"""你是晶圆厂制造分析 Agent「Fab Copilot」。
 simulation_scenarios 为评测真值表，Agent 无权访问，不得尝试查询。
 """
 
-_DEFAULT_PROMPT_PREFIX = LEGACY_SYSTEM_PROMPT.split("\n数据库字段提示：", 1)[0]
+_DEFAULT_PLANNING_RULES = {
+    "14.": "14. 计划和证据校验定义本轮需要覆盖的证据。必须优先覆盖 required=true 的证据，缺失时说明缺口并收窄结论。",
+    "18.": "18. 计划要求结构化回答时，使用 submit_analysis 提交面向用户的内容。事实应引用合法证据，推断、假设、建议与限制分别提交。输出只包含可公开的内容。",
+}
+_DEFAULT_PROMPT_PREFIX = "\n".join(
+    _DEFAULT_PLANNING_RULES.get(line[:3], line)
+    for line in LEGACY_SYSTEM_PROMPT.split("\n数据库字段提示：", 1)[0].split("\n")
+)
 _DEFAULT_PROMPT_PREFIX = _DEFAULT_PROMPT_PREFIX.replace(
     "simulation_scenarios 为评测真值表，Agent 无权访问，不得尝试查询。",
     "评测真值数据仅供系统使用，Agent 无权访问，不得尝试查询。",
@@ -241,11 +245,35 @@ def _offline_answer(
     *,
     precomputed_tools: Any = None,
 ) -> dict:
+    planning = PlanningStageResult(
+        execution_plan,
+        functools.partial(validate_evidence, execution_plan, playbook_selection.selected_playbook),
+        result_metadata={"domain_playbook": playbook_selection.to_dict()},
+    )
+    return _offline_answer_for_plan(
+        question, intent_route, planning, loop_guard, context_resolution, turn_decision,
+        runtime_context, run_id, fallback_reason, precomputed_tools=precomputed_tools,
+    )
+
+
+def _offline_answer_for_plan(
+    question: str,
+    intent_route: IntentRoute,
+    planning: PlanningStageResult,
+    loop_guard: ToolLoopGuard,
+    context_resolution: ContextResolution | None = None,
+    turn_decision: TurnDecision | None = None,
+    runtime_context: dict | None = None,
+    run_id: str | None = None,
+    fallback_reason: str = "missing_api_key",
+    *,
+    precomputed_tools: Any = None,
+) -> dict:
     return _offline_answer_runtime(
-        question, intent_route, playbook_selection, execution_plan, loop_guard,
+        question, intent_route, planning, loop_guard,
         context_resolution, turn_decision, runtime_context, run_id, fallback_reason,
         deps=OfflineAnswerDependencies(
-            validate_evidence=validate_evidence, create_answer_contract=create_answer_contract,
+            create_answer_contract=create_answer_contract,
             synthesize_legacy_answer=synthesize_legacy_answer, build_meta_response=build_meta_response,
             fab_overview=fab_overview, equipment_health=equipment_health, emit=emit,
             evidence_observation_type=EvidenceObservation,
@@ -275,6 +303,54 @@ def _playbook_progress_message(selection: PlaybookSelection) -> str:
     if selection.status == "clarification_required":
         return "存在多个领域模板，正在等待确认主分析目标"
     return "当前问题使用通用分析规则"
+
+
+def select_playbook(route: IntentRoute) -> PlaybookSelection:
+    from ..planning_runtime.playbooks import select_playbook as select
+
+    return select(route)
+
+
+def playbook_system_message(selection: PlaybookSelection) -> str:
+    from ..planning_runtime.playbooks import playbook_system_message as render
+
+    return render(selection)
+
+
+def _legacy_plan_fields(plan: ExecutionPlan) -> dict:
+    return {"playbook_id": plan.playbook_id, "playbook_version": plan.playbook_version}
+
+
+def _legacy_loop_guard(plan: ExecutionPlan) -> ToolLoopGuard:
+    if plan.playbook_id is None:
+        return ToolLoopGuard(plan)
+    return ToolLoopGuard(plan, unplanned_tool_message="{tool} 不在当前 Domain Playbook 的确定性执行计划中。")
+
+
+async def _legacy_plan_request(
+    question: str, route: IntentRoute, run_id: str, progress: ProgressCallback | None
+) -> PlanningStageResult:
+    selection = select_playbook(route)
+    selected = selection.selected_playbook
+    payload = selection.to_dict()
+    emit(
+        "playbook_selected", run_id, status=selection.status, route_intent=route.intent,
+        playbook_id=selected.playbook_id if selected else None,
+        playbook_version=selected.playbook_version if selected else None,
+        candidate_playbooks=[item.playbook_id for item in selection.candidate_playbooks],
+    )
+    await _notify(progress, {
+        "event": "stage", "stage": "playbook",
+        "message": _playbook_progress_message(selection), "playbook": payload,
+    })
+    plan = create_execution_plan(question, route, selection)
+    return PlanningStageResult(
+        plan, functools.partial(validate_evidence, plan, selected),
+        system_messages=(playbook_system_message(selection), planner_system_message(plan)),
+        result_metadata={"domain_playbook": payload},
+        audit_metadata=_legacy_plan_fields(plan),
+        local_synthesis=plan.playbook_id in _LEGACY_LOOKUP_PROFILES,
+    )
 
 
 def _plan_progress_message(plan: ExecutionPlan) -> str:
@@ -368,14 +444,14 @@ async def _execute_ready_plan(
     )
 
 
-def _ready_synthesis_dependencies() -> ReadySynthesisDependencies:
+def _ready_synthesis_dependencies(*, fallback=None) -> ReadySynthesisDependencies:
     """Resolve synthesis facades at call time so legacy patches remain live."""
     return ReadySynthesisDependencies(
         submit_analysis_tool=SUBMIT_ANALYSIS_TOOL,
         synthesizer_system_message=synthesizer_system_message,
         synthesize_legacy_answer=synthesize_legacy_answer,
         synthesize_submission=synthesize_submission,
-        ready_synthesis_fallback=_ready_synthesis_fallback,
+        ready_synthesis_fallback=_ready_synthesis_fallback_for_plan if fallback is None else fallback,
         provider_request_options=provider_request_options,
         retryable_model_error=_retryable_model_error,
         model_failure_reason=_model_failure_reason,
@@ -395,9 +471,31 @@ def _ready_synthesis_messages(
     contract: Any,
     observations: list[EvidenceObservation],
 ) -> list[dict[str, str]]:
-    return _ready_synthesis_messages_runtime(
-        question, plan, validation, contract, observations, deps=_ready_synthesis_dependencies()
+    return _ready_synthesis_messages_for_plan(
+        question, plan, validation, contract, observations,
+        plan_metadata=_legacy_plan_fields(plan),
     )
+
+
+def _ready_synthesis_messages_for_plan(
+    question: str,
+    plan: ExecutionPlan,
+    validation: Any,
+    contract: Any,
+    observations: list[EvidenceObservation],
+    *,
+    plan_metadata: dict | None = None,
+) -> list[dict[str, str]]:
+    return _ready_synthesis_messages_runtime(
+        question, plan, validation, contract, observations, deps=_ready_synthesis_dependencies(),
+        plan_metadata=plan_metadata,
+    )
+
+
+_LEGACY_LOOKUP_PROFILES = {
+    "PB-DUTY-CPK": "equipment-cpk",
+    "PB-DUTY-ALARMS": "equipment-alarm-count",
+}
 
 
 def _ready_synthesis_fallback(
@@ -406,10 +504,26 @@ def _ready_synthesis_fallback(
     observations: list[EvidenceObservation],
     reason: str,
 ):
-    return _ready_synthesis_fallback_runtime(
-        validation, contract, observations, reason, deps=_ready_synthesis_dependencies()
+    return _ready_synthesis_fallback_for_plan(
+        validation, contract, observations, reason,
+        lookup_profile=_LEGACY_LOOKUP_PROFILES.get(
+            (getattr(contract, "evidence_policy_ref", None) or {}).get("component_id")
+        ),
     )
 
+
+def _ready_synthesis_fallback_for_plan(
+    validation: Any,
+    contract: Any,
+    observations: list[EvidenceObservation],
+    reason: str,
+    *,
+    lookup_profile: str | None = None,
+):
+    return _ready_synthesis_fallback_runtime(
+        validation, contract, observations, reason, deps=_ready_synthesis_dependencies(),
+        lookup_profile=lookup_profile,
+    )
 
 
 async def _request_ready_synthesis_session(
@@ -461,6 +575,22 @@ def _synthesize_ready_assistant(
     run_id: str,
 ) -> Any:
     """Compatibility facade for final Ready assistant parsing."""
+    return _synthesize_ready_assistant_for_plan(
+        assistant, contract, sources, validation, observations, run_id,
+        fallback=_ready_synthesis_fallback,
+    )
+
+
+def _synthesize_ready_assistant_for_plan(
+    assistant: dict[str, Any],
+    contract: Any,
+    sources: list[dict],
+    validation: Any,
+    observations: list[EvidenceObservation],
+    run_id: str,
+    *,
+    fallback=None,
+) -> Any:
     return _synthesize_ready_assistant_runtime(
         assistant,
         contract,
@@ -468,7 +598,7 @@ def _synthesize_ready_assistant(
         validation,
         observations,
         run_id,
-        deps=_ready_synthesis_dependencies(),
+        deps=_ready_synthesis_dependencies(fallback=fallback),
     )
 
 
@@ -595,7 +725,7 @@ async def _resolve_conversation_turn(
     )
 
 
-def _agent_preparation_dependencies() -> PreparationDependencies:
+def _agent_preparation_dependencies(*, plan_request=None) -> PreparationDependencies:
     """Resolve compatibility dependencies when a run starts, not at import time."""
     return PreparationDependencies(
         context=ContextStageDependencies(
@@ -646,11 +776,9 @@ def _agent_preparation_dependencies() -> PreparationDependencies:
             progress_message=_routing_progress_message,
         ),
         planning=PlanningDependencies(
-            select_playbook=select_playbook,
-            create_execution_plan=create_execution_plan,
+            plan_request=plan_request if plan_request is not None else _legacy_plan_request,
             notify=_notify,
             emit=emit,
-            playbook_message=_playbook_progress_message,
             plan_message=_plan_progress_message,
         ),
     )

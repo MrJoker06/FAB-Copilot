@@ -19,8 +19,11 @@ class ToolCallDecision:
 
 
 class ToolLoopGuard:
-    def __init__(self, plan: ExecutionPlan):
+    def __init__(
+        self, plan: ExecutionPlan, *, unplanned_tool_message: str = "{tool} 不在当前确定性执行计划中。",
+    ):
         self.plan = plan
+        self._unplanned_tool_message = unplanned_tool_message
         self._claim_lock = threading.Lock()
         self.total_calls = 0
         self.tool_calls: Counter[str] = Counter()
@@ -112,7 +115,7 @@ class ToolLoopGuard:
         if self.plan.status == "ready" and tool not in budget.per_tool_limits:
             return self._blocked(
                 "unplanned_tool",
-                f"{tool} 不在当前 Domain Playbook 的确定性执行计划中。",
+                self._unplanned_tool_message.format(tool=tool),
                 signature_hash,
             )
 

@@ -10,11 +10,21 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import shutil
 import subprocess
+import time
 import venv
 from pathlib import Path
 from typing import Any
+
+DEMO_PROFILES = (
+    "tool_sources",
+    "skill_release",
+    "model_transport",
+    "application_storage",
+    "memory_context",
+)
 
 TOOLS = (
     "get_equipment_health",
@@ -71,7 +81,12 @@ def _purelib(python: Path) -> Path:
 
 def _run(command: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        command, cwd=cwd, env=_child_env(), text=True, capture_output=True, check=False
+        command,
+        cwd=cwd,
+        env=_child_env(),
+        encoding="utf-8",
+        capture_output=True,
+        check=False,
     )
 
 
@@ -162,6 +177,12 @@ def _source_child_code(manifest: Path) -> str:
         _COMMON_GUARDS
         + rf"""
 import asyncio
+from contextlib import ExitStack
+from app.core.manufacturing_directory import ManufacturingDirectory
+from app import core
+catalog_path = Path(core.__file__).resolve().parents[1] / 'demo_data' / 'manufacturing_directory.json'
+catalog_context = ExitStack()
+catalog_context.enter_context(ManufacturingDirectory(json.loads(catalog_path.read_text(encoding='utf-8'))).activate())
 manifest=json.loads(Path({str(manifest)!r}).read_text(encoding='utf-8'))
 allowed=set(manifest['profiles']['tool_sources']['source_files']) | set(manifest['profiles']['skill_release']['source_files'])
 allowed.update(path for path in manifest['ownership'] if path.startswith('app/skills/litho-cpk-diagnostic/'))
@@ -184,7 +205,6 @@ ready=run_litho_cpk_demo_sync('ready'); loop=run_litho_cpk_demo_sync('loop')
 assert ready['validation'].coverage['required_covered']==3
 assert loop['validation'].coverage['required_covered']==3
 from app.skills.releases import SkillReleaseStore
-from app.skills.catalog import SkillReference
 from app.bootstrap.litho_cpk_demo import _Events, _Principal, _QUESTION, _ReadyModel, _TOOLS, _bindings
 from app.bootstrap.litho_cpk_workflow import LithoCpkWorkflow
 from app.bootstrap.skill_assembly import SkillAssemblyConfiguration, SkillExecutionRequest, _inventory
@@ -198,9 +218,9 @@ from app.agent_runtime.tools.dispatch_policy import DemoToolPolicy
 from app.intent_runtime.routing import route_question
 from datetime import date
 import time
-as_of=date(2026,10,31); workflow=LithoCpkWorkflow(); route=route_question(_QUESTION,as_of); plan,_=workflow.build(_QUESTION, route); bindings,_=_bindings(plan,as_of,_Principal())
+as_of=date(2026,10,31); workflow=LithoCpkWorkflow(); route=route_question(_QUESTION,as_of); plan=workflow.build(_QUESTION, route); bindings,_=_bindings(plan,as_of,_Principal())
 store=SkillReleaseStore(); root=Path(__import__('app.bootstrap.litho_cpk_demo',fromlist=['x']).__file__).resolve().parents[1]/'skills'/'litho-cpk-diagnostic'
-published=store.publish(root,_inventory(bindings,(workflow,))); ref=SkillReference('litho-cpk-diagnostic','2.0.0'); store.activate(ref)
+published=store.publish(root,_inventory(bindings,(workflow,))); ref=published.reference; store.activate(ref)
 before=published.resource('SKILL.md').text; (root/'SKILL.md').read_text(encoding='utf-8'); assert store.get(ref).resource('SKILL.md').text==before
 definition=AgentDefinition('release-boundary','1.0.0','analyst','released',tuple(ComponentReference(item,'1.0.0') for item in _TOOLS),ComponentReference('model','1.0.0'),ComponentReference('policy','1.0.0'),(ComponentReference(ref.skill_id,ref.version),))
 application=assemble_agent(definition,model=_ReadyModel(),events=_Events(),bindings=bindings,policy=DemoToolPolicy(frozenset(_TOOLS),frozenset({{'analyst'}}),tenant_id='demo'),budget_factory=lambda:LoopGuardToolBudget(ToolLoopGuard(plan)),server_capabilities=frozenset(_TOOLS),model_policy_ref=definition.model_policy,policy_ref=definition.default_policy,skill_configuration=SkillAssemblyConfiguration((),(workflow,),store),skill_request=SkillExecutionRequest(_QUESTION,route,'ready'))
@@ -211,6 +231,7 @@ else: raise AssertionError('disabled release accepted for new run')
 try: application.new_run(RuntimeContext(_Principal(),'disabled-new-run',ToolExecutionLimits(20,100,time.monotonic()+5)))
 except AssemblyError: pass
 else: raise AssertionError('disabled release accepted a new application run')
+catalog_context.close()
 assert DEFAULT_TOOL_REGISTRY.model_tools==[] and DEFAULT_TOOL_REGISTRY.legacy_handlers=={{}}
 for name,module in tuple(sys.modules.items()):
  if name=='app' or name.startswith('app.'):
@@ -224,7 +245,9 @@ print(json.dumps({{'tool_cases':cases,'cpk_modes':2,'release_disabled':True,'gua
 
 
 _MODEL_CHILD = (
-    _COMMON_GUARDS.replace("'app.model_gateway',", "'app.memory_system','app.demo_data',")
+    _COMMON_GUARDS.replace(
+        "'app.model_gateway',", "'app.memory_system','app.demo_data',"
+    )
     + r"""
 import asyncio, json, socket
 import httpx
@@ -360,14 +383,84 @@ def verify(delivery: Path, work_dir: Path, wheelhouse: Path | None) -> dict[str,
     return report
 
 
+def verify_demo(
+    delivery: Path, work_dir: Path, profile: str, wheelhouse: Path | None
+) -> dict[str, Any]:
+    """Install and demonstrate one Profile using only the delivered files."""
+    delivery, work_dir = delivery.resolve(), work_dir.resolve()
+    if work_dir.is_relative_to(delivery) or delivery.is_relative_to(work_dir):
+        raise ValueError("demo work directory and delivery must be disjoint")
+    if work_dir.exists():
+        raise ValueError("demo requires a new work directory")
+    manifest_path = delivery / "module-release.json"
+    runner = delivery / "run_module_demo.py"
+    if not runner.is_file():
+        raise ValueError("delivery does not contain the MOD-026 demo runner")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    selected = manifest["profiles"][profile]
+    dependencies = selected["external_dependencies"]
+    report: dict[str, Any] = {
+        "schema_version": 1,
+        "module_id": profile,
+        "report_kind": "offline_module_demo",
+        "release": {
+            key: manifest[key]
+            for key in ("cohort", "version", "build_id", "source_commit")
+        },
+        "environment": {
+            "platform": platform.system(),
+            "machine": platform.machine(),
+            "python": platform.python_version(),
+        },
+        "data_kind": "synthetic",
+        "locked_dependencies": dependencies,
+        "cases": [],
+    }
+    if dependencies and wheelhouse is None:
+        return {**report, "status": "NOTRUN", "reason": "offline_wheelhouse_required"}
+
+    work_dir.mkdir(parents=True)
+    cwd = work_dir / "isolated"
+    cwd.mkdir()
+    started = time.perf_counter()
+    try:
+        python = _make_venv(work_dir / "venv", with_pip=bool(dependencies))
+        _install(delivery, python, [profile], cwd, wheelhouse)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        return {**report, "status": "FAIL", "reason": "profile_install_failed"}
+    report["install_ms"] = round((time.perf_counter() - started) * 1000, 3)
+    try:
+        completed = _run(
+            [str(python), "-I", "-X", "utf8", str(runner), profile, str(manifest_path)],
+            cwd=cwd,
+        )
+        completed.check_returncode()
+        result = json.loads(completed.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {**report, "status": "FAIL", "reason": "demo_execution_failed"}
+    report.update(result)
+    cases = result["cases"]
+    report["status"] = (
+        "PASS" if cases and all(item["status"] == "PASS" for item in cases) else "FAIL"
+    )
+    return report
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--delivery", type=Path, required=True)
     parser.add_argument("--work-dir", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--wheelhouse", type=Path)
+    parser.add_argument(
+        "--demo", choices=DEMO_PROFILES, help="demonstrate one installed Profile"
+    )
     args = parser.parse_args()
-    report = verify(args.delivery, args.work_dir, args.wheelhouse)
+    report = (
+        verify_demo(args.delivery, args.work_dir, args.demo, args.wheelhouse)
+        if args.demo
+        else verify(args.delivery, args.work_dir, args.wheelhouse)
+    )
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n",
@@ -375,6 +468,8 @@ def main() -> int:
         newline="\n",
     )
     print(json.dumps(report, sort_keys=True))
+    if args.demo:
+        return {"PASS": 0, "FAIL": 1, "NOTRUN": 2}[report["status"]]
     return (
         0
         if all(item["status"] != "FAIL" for item in report["profiles"].values())

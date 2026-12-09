@@ -28,9 +28,7 @@ async def validate_round(
     execution_plan = context.execution_plan
     loop_guard = context.loop_guard
     emit = context.emit_event
-    evidence_validation = context.validate_evidence(
-        execution_plan, context.selected_playbook, context.evidence_observations
-    )
+    evidence_validation = context.planning.validate_evidence(context.evidence_observations)
     state.evidence_validation = evidence_validation
     coverage = evidence_validation.coverage
     if getattr(evidence_validation, "assessment_status", None) == "check_failed":

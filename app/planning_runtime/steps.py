@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from app.planning_runtime.playbook_contracts import DomainPlaybook
-from app.planning_runtime.playbook_contracts import EvidenceRequirement
 from ..intent_runtime.contracts import IntentRoute
 from .contracts import PlanBudget, PlanStep
 from .queries import _base_parameters, _manufacturing_queries
 from .scope import _scope_role, _step_scope, _step_semantics, _target_scope
+
+if TYPE_CHECKING:
+    from ..skills.policies.manufacturing import EvidenceRequirement
 
 
 @dataclass
@@ -42,6 +43,8 @@ def _tool_invocations(
     route: IntentRoute,
     resolved: dict[str, Any],
     evidence: EvidenceRequirement,
+    *,
+    legacy: bool,
 ) -> tuple[tuple[str, str, dict[str, Any], dict[str, str]], ...]:
     invocations: list[tuple[str, str, dict[str, Any], dict[str, str]]] = []
     for tool in evidence.source_tools:
@@ -59,7 +62,7 @@ def _tool_invocations(
                 ))
             continue
         parameters, sources = _base_parameters(
-            tool, question, route, evidence, resolved
+            tool, question, route, evidence, resolved, legacy=legacy,
         )
         if tool == "get_yield_trend" and route.scope_resolution.scope_type == "product" and route.scope_resolution.resolved_ids:
             parameters["product"] = route.scope_resolution.resolved_ids[0]
@@ -71,15 +74,17 @@ def _tool_invocations(
 def _ready_steps(
     question: str,
     route: IntentRoute,
-    playbook: DomainPlaybook,
+    requirements: tuple[EvidenceRequirement, ...],
     resolved: dict[str, Any],
+    *,
+    legacy: bool,
 ) -> tuple[PlanStep, ...]:
     builders: dict[str, _StepBuilder] = {}
     previous_required_group_keys: tuple[str, ...] = ()
 
-    for evidence in playbook.evidence_requirements:
+    for evidence in requirements:
         current_group_keys: list[str] = []
-        for tool, title, parameters, parameter_sources in _tool_invocations(question, route, resolved, evidence):
+        for tool, title, parameters, parameter_sources in _tool_invocations(question, route, resolved, evidence, legacy=legacy):
             key = json.dumps({"tool": tool, "parameters": parameters}, ensure_ascii=False, sort_keys=True)
             current_group_keys.append(key)
             builder = builders.get(key)

@@ -5,13 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from ..contracts import PlanningStageResult
 from ..result_access_run import current_result_access, present_observations
 from ..tools.contracts import ToolExecutionState, make_tool_error, tool_error_details
 
 
 @dataclass(slots=True)
 class OfflineAnswerDependencies:
-    validate_evidence: Callable[..., Any]
     create_answer_contract: Callable[..., Any]
     synthesize_legacy_answer: Callable[..., Any]
     build_meta_response: Callable[..., tuple[str, tuple[str, ...]]]
@@ -33,7 +33,7 @@ class PrecomputedTools:
 def _result(
     mode: str,
     intent_route: Any,
-    selection: Any,
+    result_metadata: dict,
     plan: Any,
     guard: Any,
     validation: Any,
@@ -47,7 +47,7 @@ def _result(
         "sources": [],
         "mode": mode,
         "intent_route": intent_route.to_dict(),
-        "domain_playbook": selection.to_dict(),
+        **result_metadata,
         "execution_plan": plan.to_dict(),
         "loop_guard": guard.summary(),
         "evidence_validation": validation.to_dict(),
@@ -59,8 +59,7 @@ def _result(
 def offline_answer(
     question: str,
     intent_route: Any,
-    playbook_selection: Any,
-    execution_plan: Any,
+    planning: PlanningStageResult,
     loop_guard: Any,
     context_resolution: Any = None,
     turn_decision: Any = None,
@@ -71,11 +70,10 @@ def offline_answer(
     deps: OfflineAnswerDependencies,
     precomputed_tools: PrecomputedTools | None = None,
 ) -> dict:
+    execution_plan = planning.execution_plan
     if intent_route.intent == "conversation":
         advertised_ids: tuple[str, ...] = ()
-        validation = deps.validate_evidence(
-            execution_plan, playbook_selection.selected_playbook, []
-        )
+        validation = planning.validate_evidence([])
         contract = deps.create_answer_contract(validation)
         if (
             context_resolution
@@ -188,7 +186,7 @@ def offline_answer(
         result = _result(
             "deterministic",
             intent_route,
-            playbook_selection,
+            planning.result_metadata,
             execution_plan,
             loop_guard,
             validation,
@@ -203,9 +201,7 @@ def offline_answer(
                 "advertised_capability_count": len(advertised_ids),
             }
         return result
-    validation = deps.validate_evidence(
-        execution_plan, playbook_selection.selected_playbook, []
-    )
+    validation = planning.validate_evidence([])
     contract = deps.create_answer_contract(validation)
     if execution_plan.status == "clarification_required":
         questions = (
@@ -222,7 +218,7 @@ def offline_answer(
         return _result(
             "offline",
             intent_route,
-            playbook_selection,
+            planning.result_metadata,
             execution_plan,
             loop_guard,
             validation,
@@ -239,7 +235,7 @@ def offline_answer(
         return _result(
             "offline",
             intent_route,
-            playbook_selection,
+            planning.result_metadata,
             execution_plan,
             loop_guard,
             validation,
@@ -316,16 +312,14 @@ def offline_answer(
         if unavailable
         else "配置根目录 .env 的 FAB_MODEL_API_KEY 后，可获得针对问题的多轮工具分析。"
     )
-    validation = deps.validate_evidence(
-        execution_plan, playbook_selection.selected_playbook, observations
-    )
+    validation = planning.validate_evidence(observations)
     access = current_result_access()
     contract = deps.create_answer_contract(validation, extra_limitations=[item["message"] for item in access.notices]) if access is not None else deps.create_answer_contract(validation)
     synthesis = deps.synthesize_legacy_answer("\n\n".join(lines), contract)
     return _result(
         "offline",
         intent_route,
-        playbook_selection,
+        planning.result_metadata,
         execution_plan,
         loop_guard,
         validation,

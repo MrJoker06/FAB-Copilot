@@ -1,4 +1,4 @@
-"""Small cross-platform, non-blocking runtime-instance locks."""
+"""Cross-platform, non-blocking locks shared by the launcher and instance maintenance."""
 
 from __future__ import annotations
 

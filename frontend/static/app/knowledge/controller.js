@@ -19,7 +19,7 @@ function personalKnowledgeStatusLabel(status) {
 }
 
 function resetKnowledgeReader(mode = state.knowledgeMode) {
-  $('#knowledgeSource').textContent = mode === 'personal' ? 'PERSONAL KNOWLEDGE · 私有' : 'KNOWLEDGE BASE';
+  $('#knowledgeSource').textContent = mode === 'personal' ? '我的知识 · 仅自己可见' : '工厂知识库';
   $('#knowledgeTitle').textContent = mode === 'personal' ? '选择一份个人文档' : '选择一份知识文档';
   $('#knowledgeMeta').innerHTML = '';
   $('#personalKnowledgeActions').hidden = true;
@@ -36,7 +36,7 @@ function renderPersonalKnowledgeDocuments() {
     const source = doc.tags_source === 'auto' ? '自动标记' : '手动标记';
     return `<button class="knowledge-document personal-document ${doc.document_id === state.selectedPersonalDocumentId ? 'active' : ''}" data-personal-document-id="${escapeHtml(doc.document_id)}"><span class="personal-document-title"><strong>${escapeHtml(doc.title)}</strong><em class="personal-status ${tone}">${escapeHtml(label)}</em></span><span>${escapeHtml(details)}</span><small class="personal-document-tags"><i class="tag-source-badge ${doc.tags_source === 'auto' ? 'auto' : 'user'}">${source}</i>${tags || '无标签'}</small></button>`;
   }).join('');
-  $('#knowledgeDocuments').innerHTML = documentItems ? `${documentItems}<div class="personal-knowledge-upload-more"><button type="button" class="secondary-btn" data-open-knowledge-upload>＋ 上传文档</button></div>` : '<div class="personal-knowledge-empty"><strong>还没有个人文档</strong><span>上传 SOP、分析记录或设备资料后，可在此预览和检索。</span><button type="button" class="secondary-btn" data-open-knowledge-upload>上传文档</button></div>';
+  $('#knowledgeDocuments').innerHTML = documentItems ? `${documentItems}<div class="personal-knowledge-upload-more"><button type="button" class="secondary-btn" data-open-knowledge-upload><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>上传文档</button></div>` : '<div class="personal-knowledge-empty"><strong>还没有个人文档</strong><span>上传 SOP、分析记录或设备资料后，可在此预览和检索。</span><button type="button" class="secondary-btn" data-open-knowledge-upload>上传文档</button></div>';
 }
 
 function schedulePersonalKnowledgeRefresh() {
@@ -213,7 +213,7 @@ async function openPersonalKnowledgeDocument(documentId, {scroll = true} = {}) {
     const personalDocument = await api(`/api/knowledge/personal/documents/${encodeURIComponent(documentId)}/content`);
     if (requestId !== state.personalKnowledgeRequestId || state.knowledgeMode !== 'personal' || state.selectedPersonalDocumentId !== documentId) return;
     state.selectedPersonalDocument = personalDocument;
-    $('#knowledgeSource').textContent = 'PERSONAL KNOWLEDGE · 私有';
+    $('#knowledgeSource').textContent = '我的知识 · 仅自己可见';
     $('#knowledgeTitle').textContent = personalDocument.title;
     $('#knowledgeMeta').innerHTML = personalKnowledgeMeta(personalDocument);
     $('#knowledgeContent').innerHTML = renderPersonalKnowledgeContent(personalDocument);
@@ -272,7 +272,7 @@ function renderKnowledgeUploadQueue() {
   $('#knowledgeUploadDrop').classList.toggle('is-disabled', uploading);
   $('#knowledgeUploadFile').disabled = uploading;
   $('#knowledgeUploadFileState').textContent = queue.length ? `队列中 ${queue.length} 个文件；可继续添加，重复文件会自动忽略。` : KNOWLEDGE_UPLOAD_FILE_HINT;
-  $('#knowledgeUploadQueue').innerHTML = queue.map(item => `<div class="knowledge-upload-item ${item.status}"><div><strong>${escapeHtml(item.file.name)}</strong><span>${formatFileSize(item.file.size)} · ${statusLabels[item.status] || item.status}${item.error ? `：${escapeHtml(item.error)}` : ''}</span></div>${!uploading && item.status !== 'success' ? `<button type="button" class="icon-btn knowledge-upload-remove" data-upload-key="${escapeHtml(item.key)}" aria-label="移除 ${escapeHtml(item.file.name)}">×</button>` : ''}</div>`).join('') || '<p class="knowledge-upload-empty">尚未添加文件。可分多次选择或拖入文件。</p>';
+  $('#knowledgeUploadQueue').innerHTML = queue.map(item => `<div class="knowledge-upload-item ${item.status}"><div><strong>${escapeHtml(item.file.name)}</strong><span>${formatFileSize(item.file.size)} · ${statusLabels[item.status] || item.status}${item.error ? `：${escapeHtml(item.error)}` : ''}</span></div>${!uploading && item.status !== 'success' ? `<button type="button" class="icon-btn knowledge-upload-remove" data-upload-key="${escapeHtml(item.key)}" aria-label="移除 ${escapeHtml(item.file.name)}"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>` : ''}</div>`).join('') || '<p class="knowledge-upload-empty">尚未添加文件。可分多次选择或拖入文件。</p>';
   const pending = queue.filter(item => item.status === 'queued' || item.status === 'failed').length;
   const hasInvalid = personalUploadQueue.hasInvalid(queue);
   $('#confirmKnowledgeUpload').disabled = uploading || !personalUploadQueue.canUpload(queue);

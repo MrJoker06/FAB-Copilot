@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 from ..result_access_run import stream_result_model
 from .failure import decide_model_failure
+from .loop_request import request_with_result_reader
 
 if TYPE_CHECKING:
     from ...model_gateway.gateway import ModelSessionPort
@@ -85,7 +86,7 @@ async def call_model(
         }
         try:
             assistant, usage, response_id = await stream_result_model(session,
-                request_payload,
+                request_with_result_reader(request_payload, session),
                 None if state.answer_contract.status == "required" else progress,
                 stream_state,
             )
@@ -248,8 +249,7 @@ async def _local_fallback(
         result = context.offline_answer(
             context.analysis_question,
             context.intent_route,
-            context.playbook_selection,
-            context.execution_plan,
+            context.planning,
             context.loop_guard,
             context_resolution,
             fallback_reason="upstream_unavailable",
