@@ -36,6 +36,11 @@ DEFAULT_RETENTION = timedelta(days=7)
 REQUIRED_ROLE = "analyst"
 
 
+class MissingChatScope(LotCommonalityAccessError):
+    error_code = "QUERY_SCOPE_UNAVAILABLE"
+    detail = "附件缺少可核实的部门范围，无法加入对话。"
+
+
 class LotCommonalityResultError(Exception):
     """A stored version cannot be used; codes follow the shared result-store vocabulary."""
 
@@ -122,20 +127,22 @@ class LotCommonalityService:
         )
         return self._summary(snapshot, stored)
 
-    def _load(self, analysis_ref: object, principal: ToolPrincipal) -> tuple[AnalysisStore, StoredAnalysis, AnalysisSnapshot]:
+    def _load(self, analysis_ref: object, principal: ToolPrincipal, *, require_chat_scope: bool = False) -> tuple[AnalysisStore, StoredAnalysis, AnalysisSnapshot]:
         self._authorize(principal)
         if not isinstance(analysis_ref, str) or not ANALYSIS_REF_RE.fullmatch(analysis_ref):
             raise LotCommonalityResultError("RESULT_UNAVAILABLE")
         store = self.store_factory()
         stored = store.load(principal=principal, analysis_ref=analysis_ref, now=self.clock())
+        if require_chat_scope and not stored.content.get("_chat_access"):
+            raise MissingChatScope()
         try:
             snapshot = AnalysisSnapshot.from_dict(stored.content)
         except (KeyError, TypeError, ValueError):
             raise LotCommonalityResultError("RESULT_STORE_UNAVAILABLE") from None
         return store, stored, snapshot
 
-    def read(self, analysis_ref: object, principal: ToolPrincipal) -> dict[str, object]:
-        _, stored, snapshot = self._load(analysis_ref, principal)
+    def read(self, analysis_ref: object, principal: ToolPrincipal, *, require_chat_scope: bool = False) -> dict[str, object]:
+        _, stored, snapshot = self._load(analysis_ref, principal, require_chat_scope=require_chat_scope)
         return self._summary(snapshot, stored)
 
     def _page(self, operation, reader, analysis_ref, body, principal):

@@ -396,6 +396,73 @@ class EmployeeConversationTests(unittest.TestCase):
             self.assertEqual(self.counts(sid), (1, 0))
             self.assertTrue(self.read(sid)["access"]["read_only"])
 
+    def test_attachment_snapshot_reads_per_phase(self):
+        from datetime import timedelta
+        from app.bootstrap.lot_commonality_assembly import ResultStoreAnalyses
+        from app.bootstrap.storage_identity_assembly import configured_result_store
+        from app.api.services import chat, chat_stream
+        from app.tools.lot_commonality.analysis import create_snapshot
+        from tests.test_lot_commonality_analysis import PRINCIPAL, FixtureSource, _json
+
+        payload = _json("contract_examples.json")["examples"]["create_analysis"]["request"]
+        snapshot = create_snapshot(payload, FixtureSource(_json("source_passes.json")), PRINCIPAL).to_dict()
+        now = datetime.now(timezone.utc)
+        for module, path in ((chat, "/api/chat"), (chat_stream, "/api/chat/stream")):
+            for failure in (None, "expired", "revoked", "unscoped"):
+                with self.subTest(path=path, failure=failure):
+                    grant = self.grant()
+                    content = dict(snapshot)
+                    if failure != "unscoped":
+                        content["_chat_access"] = [{"department": "WET"}]
+                    ref = configured_result_store().save_analysis(
+                        kind="lot_commonality", tenant_id="p2", owner_id="MOCK006",
+                        session_id=None, content=content, now=now, retention=timedelta(days=1),
+                        permit=lambda _: True,
+                    )["analysis_ref"]
+                    reads = []
+                    phase = "prepare"
+                    load = ResultStoreAnalyses.load
+                    authorize = module.authorized_question
+
+                    def counted(store, **args):
+                        reads.append(phase)
+                        if phase == "execute" and failure == "expired":
+                            args["now"] = now + timedelta(days=2)
+                        return load(store, **args)
+
+                    def prepared(*args):
+                        nonlocal phase
+                        question = authorize(*args)
+                        phase = "execute"
+                        if failure == "revoked":
+                            self.revoke(grant)
+                        return question
+
+                    with (patch.object(ResultStoreAnalyses, "load", counted),
+                          patch.object(module, "authorized_question", prepared),
+                          patch("app.main.run_agent", return_value={"answer": "fixture answer", "sources": [],
+                                                                    "tool_trace": []}) as agent):
+                        response = self.staff.post(path, json={"message": "整理附件", "analysis_ref": ref})
+                        if failure == "unscoped":
+                            self.assertEqual(self.checked(response, 403)["error_code"], "QUERY_SCOPE_UNAVAILABLE")
+                        elif failure:
+                            if path == "/api/chat":
+                                self.assertGreaterEqual(response.status_code, 400, response.text)
+                            else:
+                                events = [json.loads(line) for line in response.text.splitlines()]
+                                self.assertIn("error", [event["type"] for event in events])
+                                self.assertNotIn("result", [event["type"] for event in events])
+                            self.assertNotIn("fixture answer", response.text)
+                        else:
+                            self.assertEqual(response.status_code, 200)
+                            self.assertIn("fixture answer", response.text)
+                            self.assertIn(ref, agent.call_args.args[0])
+                        self.assertEqual(agent.call_count, int(failure is None))
+                    if failure != "revoked":
+                        self.revoke(grant)
+                    self.assertEqual(reads.count("prepare"), 1)
+                    self.assertEqual(reads.count("execute"), 0 if failure == "unscoped" else 1)
+
     def test_snapshot_attachment_and_derived_answer_rechecked(self):
         from app.bootstrap.storage_identity_assembly import configured_result_store
         from app.tools.lot_commonality.analysis import create_snapshot

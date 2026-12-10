@@ -29,11 +29,9 @@ def attached_question(runtime: Mapping[str, Any], request: Any, principal: Any) 
         raise runtime["http_problem"](403, "CAPABILITY_DENIED", "当前身份无权使用 Lot 共性分析附件。", False)
     try:
         service = runtime["lot_commonality_service"]()
-        if getattr(principal, "management", None) is not None:
-            stored = service.store_factory().load(principal=principal, analysis_ref=reference, now=service.clock())
-            if not stored.content.get("_chat_access"):
-                raise runtime["http_problem"](403, "QUERY_SCOPE_UNAVAILABLE", "附件缺少可核实的部门范围，无法加入对话。", False)
-        summary = service.read(reference, principal)
+        summary = service.read(
+            reference, principal, require_chat_scope=getattr(principal, "management", None) is not None,
+        )
     except LotCommonalityAccessError as exc:
         raise runtime["http_problem"](403, exc.error_code, exc.detail, False) from None
     except LotCommonalityResultError as exc:
