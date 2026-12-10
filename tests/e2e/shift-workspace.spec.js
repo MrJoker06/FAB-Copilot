@@ -167,8 +167,10 @@ test('duty checklist shows separate overnight windows and attaches the selected 
   const handover = page.locator('.duty-checklist-item').filter({hasText:'上一班未结事项'});
   await handover.locator('summary').click();
   await expect(handover).toContainText('HO-PE-001');
+  await page.locator('#chatInput').fill('为什么需要跟进？');
   await handover.getByRole('button', {name:'带入值班助手'}).click();
   await expect(page.locator('#chatAttachment')).toContainText('上一班未结事项');
+  await expect(page.locator('#chatInput')).toHaveValue('为什么需要跟进？');
   await page.locator('#sendButton').click();
   await expect(page.locator('#chatMessages')).toContainText('HO-PE-001');
   await expect(page.locator('#chatMessages')).toContainText('值班交接台账');

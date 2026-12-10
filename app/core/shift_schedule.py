@@ -1,0 +1,27 @@
+"""Shift identity and windows used by the checklist and shift data sources."""
+
+from datetime import datetime, time, timedelta, timezone
+
+ROLES = ("PE", "EE")
+SHIFT_TZ = timezone(timedelta(hours=8))
+CHECK_REFERENCE_PATTERN = r"^(PE|EE)/20[0-9]{2}-[0-9]{2}-[0-9]{2}/(day|night)/[a-z-]{1,24}$"
+
+
+class ChecklistError(ValueError):
+    def __init__(self, status, code, message):
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+
+def allowed_roles(principal):
+    if getattr(principal, "authentication_scheme", "") != "verified":
+        return ROLES
+    roles = {role.upper() for role in principal.roles}
+    return tuple(role for role in ROLES if role in roles)
+
+
+def shift_window(work_date, shift):
+    start = datetime.combine(work_date, time(8 if shift == "day" else 20), SHIFT_TZ)
+    end = start + timedelta(hours=12)
+    return start, end

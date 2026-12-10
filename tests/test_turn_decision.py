@@ -1,9 +1,7 @@
 from __future__ import annotations
 import unittest
-import importlib
-from app.agent_runtime.service import TOOL_HANDLERS
 
-from app.agent_runtime.assistant_capabilities import CAPABILITIES, build_meta_response, user_capabilities
+from app.agent_runtime.assistant_capabilities import build_meta_response
 from app.conversation.turn_decision import TurnDecisionValidationError, build_turn_decision, validate_turn_actions
 from app.intent_runtime.routing import route_question
 from app.memory_system.context.resolver import semantic_context_resolution
@@ -20,11 +18,10 @@ class TurnDecisionTests(unittest.TestCase):
 
     def test_model_correction_supports_detailed_capabilities(self):
         decision = build_turn_decision(route="conversation", relation="correction", confidence=.9, question="具体能力", model_actions=[{"type":"answer_meta","subject":"capabilities","detail":"detailed"}])
-        answer, ids = build_meta_response(decision.actions[0].subject, decision.actions[0].detail)
+        answer, ids = build_meta_response(decision.actions[0].subject, decision.actions[0].detail, runtime_context={"available_tools": {"search_knowledge": "知识检索"}})
         self.assertEqual(decision.source, "model")
-        self.assertIn("例如：", answer)
-        self.assertIn("限制：", answer)
-        self.assertEqual(len(ids), len(user_capabilities()))
+        self.assertIn("知识检索", answer)
+        self.assertEqual(ids, ("search_knowledge",))
 
     def test_invalid_actions_do_not_create_tool_surface(self):
         with self.assertRaises(TurnDecisionValidationError):
@@ -36,17 +33,10 @@ class TurnDecisionTests(unittest.TestCase):
         decision = build_turn_decision(route="yield_decline", relation="standalone", confidence=.9, question="昨天良率")
         self.assertEqual(decision.actions[0].target_intent, "yield_decline")
 
-    def test_catalog_hides_admin_and_backing_references_are_real(self):
-        self.assertNotIn("model_governance", [item.capability_id for item in user_capabilities()])
-        for item in CAPABILITIES:
-            for reference in item.backing_references:
-                kind, value = reference.split(":", 1)
-                if kind == "TOOL_HANDLERS":
-                    self.assertIn(value, TOOL_HANDLERS)
-                elif kind == "MODULE":
-                    self.assertIsNotNone(importlib.util.find_spec(value), value)
-                else:
-                    self.fail(f"unknown backing reference kind: {kind}")
+    def test_missing_grants_do_not_advertise_data_capabilities(self):
+        answer, ids = build_meta_response("capabilities", "detailed")
+        self.assertEqual(ids, ())
+        self.assertIn("没有可用的数据工具", answer)
 
     def test_unknown_and_ambiguous_are_valid_clarifications(self):
         for route in ("unknown", "ambiguous"):

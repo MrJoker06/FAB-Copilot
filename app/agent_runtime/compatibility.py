@@ -186,11 +186,14 @@ simulation_scenarios 为评测真值表，Agent 无权访问，不得尝试查�
 """
 
 _DEFAULT_PLANNING_RULES = {
+    "7.": "7. 依据本次量测的规格、样本和已提供的判定标准解释 Cpk。缺少适用门槛时只报告读数与限制。",
+    "11.": "11. 依据工具返回的来源、覆盖范围及模拟标记解释数据。aggregation.exact=false 表示投影；抽样或截断结果仅代表已返回记录。",
+    "12.": "12. 按问题和已授权范围选择工具，引用各自来源。跨来源汇总前确认口径一致。",
     "14.": "14. 计划和证据校验定义本轮需要覆盖的证据。必须优先覆盖 required=true 的证据，缺失时说明缺口并收窄结论。",
     "18.": "18. 计划要求结构化回答时，使用 submit_analysis 提交面向用户的内容。事实应引用合法证据，推断、假设、建议与限制分别提交。输出只包含可公开的内容。",
 }
 _DEFAULT_PROMPT_PREFIX = "\n".join(
-    _DEFAULT_PLANNING_RULES.get(line[:3], line)
+    _DEFAULT_PLANNING_RULES.get(line.partition(".")[0] + ".", line)
     for line in LEGACY_SYSTEM_PROMPT.split("\n数据库字段提示：", 1)[0].split("\n")
 )
 _DEFAULT_PROMPT_PREFIX = _DEFAULT_PROMPT_PREFIX.replace(
@@ -242,8 +245,6 @@ def _offline_answer(
     runtime_context: dict | None = None,
     run_id: str | None = None,
     fallback_reason: str = "missing_api_key",
-    *,
-    precomputed_tools: Any = None,
 ) -> dict:
     planning = PlanningStageResult(
         execution_plan,
@@ -252,7 +253,7 @@ def _offline_answer(
     )
     return _offline_answer_for_plan(
         question, intent_route, planning, loop_guard, context_resolution, turn_decision,
-        runtime_context, run_id, fallback_reason, precomputed_tools=precomputed_tools,
+        runtime_context, run_id, fallback_reason, legacy_replay=True,
     )
 
 
@@ -267,7 +268,7 @@ def _offline_answer_for_plan(
     run_id: str | None = None,
     fallback_reason: str = "missing_api_key",
     *,
-    precomputed_tools: Any = None,
+    legacy_replay: bool = False,
 ) -> dict:
     return _offline_answer_runtime(
         question, intent_route, planning, loop_guard,
@@ -278,7 +279,7 @@ def _offline_answer_for_plan(
             fab_overview=fab_overview, equipment_health=equipment_health, emit=emit,
             evidence_observation_type=EvidenceObservation,
         ),
-        precomputed_tools=precomputed_tools,
+        legacy_replay=legacy_replay,
     )
 
 

@@ -16,12 +16,10 @@ from .storage_identity_assembly import install_default_storage_identity
 from .result_access_assembly import make_result_access_run
 
 if TYPE_CHECKING:
-    from ..agent_runtime.coordinator_state import CoordinatorRunState
     from ..agent_runtime.dependencies import CoordinatorDependencies
     from ..agent_runtime.execution.loop_guard import ToolLoopGuard
     from ..agent_runtime.ports import RuntimeSettings
     from ..agent_runtime.preparation.pipeline import PreparationDependencies
-    from ..agent_runtime.synthesis.fallback import PrecomputedTools
     from ..planning_runtime.contracts import ExecutionPlan
     from .default_tool_assembly import DefaultRunTools
 
@@ -107,71 +105,6 @@ def build_default_coordinator_dependencies(
             session_id=getattr(current_result_access(), "session_id", None),
         )
 
-    async def offline_tool_runner(
-        state: CoordinatorRunState,
-    ) -> PrecomputedTools | None:
-        from ..agent_runtime.execution.loop_dispatch import (
-            execute_dispatched_loop_round,
-        )
-        from ..agent_runtime.execution.loop_response import LoopResponse, ModelToolCall
-        from ..agent_runtime.synthesis.fallback import PrecomputedTools
-
-        deps = dependencies
-        # A default native run must never fall through to the historical local
-        # callbacks.  Even routes which intentionally select no business reads get
-        # an explicit empty native bundle; legacy replay still uses ``None``.
-        precomputed_tools = (
-            PrecomputedTools(trace=[], observations=[], results={})
-            if getattr(getattr(state, "tool_run", None), "loop", None) is not None
-            else None
-        )
-        loop_binding = getattr(getattr(state, "tool_run", None), "loop", None)
-        if (
-            loop_binding is not None
-            and state.intent_route.intent
-            not in {
-                "general_knowledge",
-                "conversation",
-                "unknown",
-                "ambiguous",
-                # Lot groups come from the user; there is no offline default query.
-                "lot_commonality",
-            }
-            and state.execution_plan.status != "clarification_required"
-        ):
-            response = LoopResponse(
-                "tools",
-                "",
-                (
-                    ModelToolCall("offline-overview", "get_fab_overview", "{}"),
-                    ModelToolCall("offline-equipment", "get_equipment_health", "{}"),
-                ),
-            )
-            outcome = await execute_dispatched_loop_round(
-                state.execution_plan,
-                state.loop_guard,
-                state.run_id,
-                1,
-                response,
-                state.progress,
-                binding=loop_binding,
-                notify=deps.notify,
-                emit_event=deps.emit,
-            )
-            values: dict[str, object] = {}
-            for result_item in outcome.tool_results:
-                if result_item.status.value == "succeeded":
-                    values[result_item.tool_name] = result_item.data
-            precomputed_tools = PrecomputedTools(
-                trace=outcome.trace,
-                observations=[
-                    deps.evidence_observation_type(**item)
-                    for item in outcome.observation_payloads
-                ],
-                results=values,
-            )
-        return precomputed_tools
-
     from .duty_chat_skill import current_chat_skill
 
     def skill_synthesis_messages(*args):
@@ -205,6 +138,5 @@ def build_default_coordinator_dependencies(
     return replace(
         dependencies,
         tool_run_factory=tool_run_factory,
-        offline_tool_runner=offline_tool_runner,
         result_access_factory=make_result_access_run,
     )

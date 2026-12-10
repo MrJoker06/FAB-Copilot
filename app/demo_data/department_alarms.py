@@ -5,7 +5,7 @@ from typing import ClassVar
 
 from ..agent_runtime.tools.contracts import ToolSource, ToolSourceKind
 from ..tools.named_queries.contracts import NamedQuerySnapshot, named_query_scope
-from .shift_checklist import SHIFT_TZ
+from ..core.shift_schedule import SHIFT_TZ
 
 
 def last_night():

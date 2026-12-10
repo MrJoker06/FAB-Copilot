@@ -6,7 +6,8 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 
 from app.core.manufacturing_terms import PROCESS_STEP_PATTERN
-from app.demo_data import shift_checklist
+from app.bootstrap import shift_checklist
+from app.core.shift_schedule import SHIFT_TZ
 from .runtime import NamespaceProvider, RouterBundle
 
 
@@ -38,10 +39,10 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
             raise deps()["http_problem"](403, "CAPABILITY_DENIED", "当前身份无权查看开班检查", False)
         try:
             result = shift_checklist.checklist(
-                principal, role or roles[0], work_date or datetime.now(shift_checklist.SHIFT_TZ).date(), shift,
+                principal, role or roles[0], work_date or datetime.now(SHIFT_TZ).date(), shift,
             )
         except shift_checklist.ChecklistError as exc:
-            raise deps()["http_problem"](exc.status, exc.code, str(exc), False) from None
+            raise deps()["http_problem"](exc.status, exc.code, str(exc), exc.status == 503) from None
         return {**result, "available_roles": roles}
 
     router = APIRouter()

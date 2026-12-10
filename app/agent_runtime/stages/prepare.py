@@ -85,10 +85,19 @@ async def prepare_immediate(
 
 
 def _immediate_answer(state: CoordinatorRunState, deps: CoordinatorDependencies) -> dict:
+    capabilities = {}
+    if state.turn_decision and getattr(deps, "tool_run_factory", None) is not None and any(
+        action.type == "answer_meta" and action.subject == "capabilities" for action in state.turn_decision.actions
+    ):
+        bindings = deps.tool_run_factory(
+            settings=state.settings, plan=state.execution_plan, guard=state.loop_guard, run_id=state.run_id,
+        )
+        capabilities = bindings.capabilities_for_turn()
     result = deps.offline_answer(
         state.analysis_question, state.intent_route, state.planning, state.loop_guard, state.context_resolution,
         state.turn_decision,
         {
+            "available_tools": capabilities,
             "thinking_requested": state.thinking,
             "previous_metadata": next((
                 item.get("metadata") for item in reversed(state.history or [])

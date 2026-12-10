@@ -1,38 +1,11 @@
-"""Deterministic non-production shift windows, checks and their source records."""
+"""Synthetic shift checklist source for explicit demonstrations."""
 
-from datetime import date, datetime, time, timedelta, timezone
-
-ROLES = ("PE", "EE")
-SHIFT_TZ = timezone(timedelta(hours=8))
-CHECK_REFERENCE_PATTERN = r"^(PE|EE)/20[0-9]{2}-[0-9]{2}-[0-9]{2}/(day|night)/[a-z-]{1,24}$"
-
-
-class ChecklistError(ValueError):
-    def __init__(self, status, code, message):
-        super().__init__(message)
-        self.status = status
-        self.code = code
-
-
-def allowed_roles(principal):
-    if getattr(principal, "authentication_scheme", "") != "verified":
-        return ROLES
-    roles = {role.upper() for role in principal.roles}
-    return tuple(role for role in ROLES if role in roles)
-
-
-def _window(work_date, shift):
-    start = datetime.combine(work_date, time(8 if shift == "day" else 20), SHIFT_TZ)
-    end = start + timedelta(hours=12)
-    return start, end
+from datetime import timedelta
+from ..core.shift_schedule import shift_window
 
 
 def checklist(principal, role, work_date, shift):
-    if role not in allowed_roles(principal):
-        raise ChecklistError(403, "CAPABILITY_DENIED", "当前身份无权查看该岗位的开班检查")
-    if shift not in {"day", "night"} or not 2000 <= work_date.year < 2100:
-        raise ChecklistError(422, "VALIDATION_ERROR", "无效的班次或日期")
-    start, end = _window(work_date, shift)
+    start, end = shift_window(work_date, shift)
     report = "/display_mock_data/reports/"
     updated = (start + timedelta(minutes=30)).isoformat()
     previous = start - timedelta(hours=12)
@@ -75,16 +48,3 @@ def checklist(principal, role, work_date, shift):
     ]
     return {"role": role, "work_date": work_date.isoformat(), "shift": shift,
             "window": scope, "checks": checks, "data_mode": "synthetic"}
-
-
-def read_check(principal, reference):
-    role, work_date, shift, check_id = reference.split("/")
-    try:
-        day = date.fromisoformat(work_date)
-    except ValueError:
-        raise ChecklistError(422, "VALIDATION_ERROR", "无效的班次日期") from None
-    result = checklist(principal, role, day, shift)
-    for check in result["checks"]:
-        if check["id"] == check_id:
-            return check
-    raise ChecklistError(404, "RESULT_UNAVAILABLE", "开班检查项不存在")

@@ -339,6 +339,68 @@ class SessionsStreamingSystemTests(unittest.TestCase):
             self.assertNotIn("Restricted fixture contents", client.get("/api/sessions", headers=litho).text)
             client.delete(f"/api/sessions/{session_id}/permanent", headers=litho)
 
+    def test_no_model_no_plan_never_dispatches_overview_and_capabilities_follow_grants(self):
+        from app.agent_runtime.tools.dispatcher import ToolDispatcher
+        from app.bootstrap import capability_catalog
+        from tests.test_default_native_runtime import DefaultNativeRuntimeTests
+
+        fixture = DefaultNativeRuntimeTests()
+        fixture.setUp()
+        self.addCleanup(fixture.tearDown)
+        with (
+            patch("app.agent_runtime.service.get_settings", return_value=fixture._settings()),
+            patch("app.agent_runtime.service._stream_completion", side_effect=AssertionError("model contacted")),
+            patch.object(ToolDispatcher, "dispatch", side_effect=AssertionError("unexpected tool")) as dispatch,
+            patch.object(capability_catalog, "tool_allowed", side_effect=lambda name, *args: name == "search_knowledge"),
+            TestClient(app) as client,
+        ):
+            for url in ("/api/chat", "/api/chat/stream"):
+                for question in ("查询这些 lot 的共同点", "查询企业数据规模", "查今天的工厂总览", "你能做什么"):
+                    response = client.post(url, json={"message": question})
+                    self.assertEqual(response.status_code, 200, response.text)
+                    result = (json.loads(response.text.splitlines()[-1])["result"]
+                              if url.endswith("stream") else response.json())
+                    self.assertEqual(result["tool_trace"], [])
+                    if question == "你能做什么":
+                        self.assertEqual(result["conversation_response"]["advertised_capability_ids"], ["search_knowledge"])
+                    else:
+                        self.assertIn("未执行新的业务查询", result["answer"])
+                        self.assertNotIn("工厂汇总", result["answer"])
+            dispatch.assert_not_called()
+
+    def test_checklist_source_is_shared_by_page_chat_and_history(self):
+        from types import SimpleNamespace
+        from app.demo_data.shift_checklist import checklist as synthetic_fixture
+
+        def reader(principal, role, day, shift):
+            page = synthetic_fixture(principal, role, day, shift)
+            page["data_mode"] = "fixture"
+            page["checks"][0]["source"] = "独立验收来源"
+            return page
+
+        with (
+            patch.dict(os.environ, {"FAB_DUTY_CHECKLIST_SOURCE": "fixture"}),
+            patch("app.bootstrap.shift_checklist.entry_points",
+                  return_value=(SimpleNamespace(load=lambda: reader),)),
+            patch("app.main.run_agent", side_effect=AssertionError("model contacted")),
+            TestClient(app) as client,
+        ):
+            page = client.get("/api/reports/duty-checklist").json()
+            check = page["checks"][0]
+            self.assertEqual(check["source"], "独立验收来源")
+            for url in ("/api/chat", "/api/chat/stream"):
+                response = client.post(url, json={"message": "为什么出现这条记录？", "duty_check_ref": check["reference"]})
+                result = json.loads(response.text.splitlines()[-1])["result"] if url.endswith("stream") else response.json()
+                self.assertIn("独立验收来源", result["answer"])
+                self.assertIn("无法确定原因", result["answer"])
+                session = "/api/sessions/" + result["session_id"]
+                self.assertIn("独立验收来源", client.get(session).text)
+                with patch.dict(os.environ, {"FAB_DUTY_CHECKLIST_SOURCE": ""}):
+                    self.assertEqual(client.get("/api/reports/duty-checklist").status_code, 503)
+                    refused = client.post(url, json={"message": "继续", "duty_check_ref": check["reference"]})
+                    self.assertEqual(refused.status_code, 503)
+                    self.assertNotIn("独立验收来源", client.get(session).text)
+
     def test_duty_checklist_chat_rechecks_role_and_uses_the_exact_previous_shift(self):
         from app.core.identity import VERIFIED_IDENTITY_SCOPE_KEY
         from app.core.identity_contracts import IdentityClaims
@@ -355,7 +417,7 @@ class SessionsStreamingSystemTests(unittest.TestCase):
             await app(scope, receive, send)
 
         with (
-            patch.dict(os.environ, {"FAB_REQUIRE_VERIFIED_IDENTITY": "true"}),
+            patch.dict(os.environ, {"FAB_REQUIRE_VERIFIED_IDENTITY": "true", "FAB_DUTY_CHECKLIST_SOURCE": "demo"}),
             patch("app.main.run_agent", side_effect=AssertionError("checklist reference must not call the model")),
             TestClient(verified_app) as client,
         ):

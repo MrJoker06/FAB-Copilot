@@ -97,7 +97,7 @@
         role.value = data.role;
         day.value = data.work_date;
         recentChecks = data.checks;
-        status.textContent = `${data.window.start.replace('T', ' ')} 至 ${data.window.end.replace('T', ' ')} · 合成数据`;
+        status.textContent = `${data.window.start.replace('T', ' ')} 至 ${data.window.end.replace('T', ' ')}${data.data_mode === 'synthetic' ? ' · 合成数据' : ''}`;
         area.innerHTML = recentChecks.map(check => `
           <details class="panel duty-checklist-item">
             <summary><strong>${esc(check.title)}</strong><span class="shift-tag">${esc(checkStatuses[check.status])}</span></summary>

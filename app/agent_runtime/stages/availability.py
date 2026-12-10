@@ -51,17 +51,9 @@ async def handle_model_availability(
         )
     if state.execution_plan.status == "ready":
         return AvailabilityOutcome(state, await _ready_fallback(state, deps, reason))
-    offline_tool_runner = getattr(deps, "offline_tool_runner", None)
-    precomputed_tools = await offline_tool_runner(state) if offline_tool_runner is not None else None
-    if precomputed_tools is None:
-        result = deps.offline_answer(
-            state.analysis_question, state.intent_route, state.planning, state.loop_guard, fallback_reason=reason,
-        )
-    else:
-        result = deps.offline_answer(
-            state.analysis_question, state.intent_route, state.planning, state.loop_guard, fallback_reason=reason,
-            precomputed_tools=precomputed_tools,
-        )
+    result = deps.offline_answer(
+        state.analysis_question, state.intent_route, state.planning, state.loop_guard, fallback_reason=reason,
+    )
     deps.emit_evidence_validation(state.run_id, 1, result["evidence_validation"])
     deps.emit(
         "answer_synthesis_completed", state.run_id,

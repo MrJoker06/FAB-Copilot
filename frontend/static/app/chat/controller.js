@@ -136,7 +136,9 @@
     attachment = reference;
     renderAttachment();
     const input = $('#chatInput');
-    input.value = String(message || '').slice(0, input.maxLength > 0 ? input.maxLength : 4000);
+    if (!reference.dutyCheckRef || !input.value.trim()) {
+      input.value = String(message || '').slice(0, input.maxLength > 0 ? input.maxLength : 4000);
+    }
     input.dispatchEvent(new root.Event('input', {bubbles:true}));
     input.focus();
   }

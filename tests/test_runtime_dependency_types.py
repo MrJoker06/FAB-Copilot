@@ -270,7 +270,6 @@ class DependencyAnnotationGuardTests(unittest.TestCase):
                 "ready",
                 "loop",
                 "tool_run_factory",
-                "offline_tool_runner",
                 "result_access_factory",
             ],
         )
@@ -278,7 +277,7 @@ class DependencyAnnotationGuardTests(unittest.TestCase):
             [item.default for item in dataclasses.fields(CoordinatorDependencies)][-2:],
             [None, None],
         )
-        self.assertEqual(sum(len(dataclasses.fields(group)) for group in GROUPS), 58)
+        self.assertEqual(sum(len(dataclasses.fields(group)) for group in GROUPS), 55)
         self.assertEqual(
             [item.name for item in dataclasses.fields(PreparationDependencies)][:3],
             ["system_prompt", "perf_counter", "settings_type"],
@@ -300,7 +299,7 @@ class DependencyTypeResolutionTests(unittest.TestCase):
         names = [
             name for name in ports.__all__ if _is_callable_port(getattr(ports, name))
         ]
-        self.assertEqual(len(names), 23)
+        self.assertEqual(len(names), 22)
         for name in names:
             with self.subTest(port=name):
                 hints = typing.get_type_hints(
@@ -358,10 +357,10 @@ class LegacyAssemblySatisfiesPortsTests(unittest.TestCase):
                 with self.subTest(field=label):
                     self._check_value(label, hint, value)
                     checked += 1
-        self.assertEqual(checked, 58)
+        self.assertEqual(checked, 55)
 
         hints = _resolved_hints(dependencies, CoordinatorDependencies)
-        for name in ("tool_run_factory", "offline_tool_runner"):
+        for name in ("tool_run_factory",):
             hint, optional = _unwrap_optional(hints[name])
             self.assertTrue(optional)
             with self.subTest(field=name):
@@ -441,7 +440,6 @@ class LegacyAssemblySatisfiesPortsTests(unittest.TestCase):
             "record_model_failure": "record_model_failure",
             "execute_tool": "execute_registered_tool",
             "knowledge_fallback_state": "knowledge_fallback_state",
-            "validate_evidence": "validate_evidence",
             "create_answer_contract": "create_answer_contract",
             "validator_system_message": "validator_system_message",
             "synthesizer_system_message": "synthesizer_system_message",

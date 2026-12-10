@@ -36,7 +36,7 @@ REQUIREMENTS: dict[str, tuple[EvidenceRequirement, ...]] = {
             acceptance_criteria=(
                 "时间范围和制程与路由一致。",
                 "至少返回一台设备，并同时报告样本量与规格限。",
-                "按统一门槛区分 Cpk<1.33、1.33<=Cpk<1.67 和 Cpk>=1.67。",
+                "依据该指标已提供的适用规格、样本和判定标准解释 Cpk，缺少门槛时只报告读数。",
             ),
         ),
         EvidenceRequirement(

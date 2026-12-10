@@ -2,7 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, model_validator
 
-from app.demo_data.shift_checklist import CHECK_REFERENCE_PATTERN
+from app.core.shift_schedule import CHECK_REFERENCE_PATTERN
 
 ThinkingEffort = Literal["off", "low", "medium", "high", "xhigh"]
 ThinkingDialect = Literal["qwen", "deepseek", "openai"]

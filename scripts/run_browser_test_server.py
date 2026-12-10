@@ -286,6 +286,7 @@ def browser_test_environment(root: Path, environ: dict[str, str] | None = None) 
         "FAB_ADMIN_API_TOKEN": BROWSER_TEST_ADMIN_TOKEN,
         "FAB_REQUIRE_IDENTITY": "false",
         "FAB_ENTERPRISE_MODE": "true",
+        "FAB_DUTY_CHECKLIST_SOURCE": "demo",
         "FAB_DATA_PROVIDER": "synthetic",
         "FAB_DEFAULT_TENANT_ID": "browser-test",
         "FAB_DEFAULT_USER_ID": "browser-test-user",

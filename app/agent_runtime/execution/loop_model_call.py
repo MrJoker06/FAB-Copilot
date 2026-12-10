@@ -140,7 +140,7 @@ async def call_model(
                         transition=transition,
                     )
                 if failure_decision.fallback_before_first_body and (
-                    dispatch_binding is None or native_fallback is not None
+                    dispatch_binding is None or (native_fallback is not None and not context.trace and not context.evidence_observations)
                 ):
                     return await _local_fallback(context, state, native_fallback)
                 raise

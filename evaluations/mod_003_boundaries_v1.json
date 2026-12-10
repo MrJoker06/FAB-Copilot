@@ -573,6 +573,11 @@
       "artifact_group": "application_bundle"
     },
     {
+      "path": "app/bootstrap/shift_checklist.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
       "path": "app/bootstrap/knowledge_search_demo.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
@@ -714,6 +719,11 @@
     },
     {
       "path": "app/core/call_scope.py",
+      "primary_module": "core_contracts_configuration",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/core/shift_schedule.py",
       "primary_module": "core_contracts_configuration",
       "artifact_group": "platform_core"
     },
@@ -2411,16 +2421,6 @@
     {
       "file": "tests/test_stream_diagnostics.py",
       "symbol": "app.agent_runtime.service",
-      "kind": "import"
-    },
-    {
-      "file": "tests/test_turn_decision.py",
-      "symbol": "app.agent_runtime.service",
-      "kind": "import"
-    },
-    {
-      "file": "tests/test_turn_decision.py",
-      "symbol": "app.agent_runtime.service.TOOL_HANDLERS",
       "kind": "import"
     }
   ],

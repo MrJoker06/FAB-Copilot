@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import httpx
 
-from app.demo_data.shift_checklist import ChecklistError, read_check
+from app.bootstrap.shift_checklist import ChecklistError, read_check
 
 from ...bootstrap.duty_chat_skill import (
     ChatSkillRequest,
@@ -32,7 +32,7 @@ def _checklist_item(runtime, principal, reference):
     try:
         return read_check(principal, reference)
     except ChecklistError as exc:
-        raise runtime["http_problem"](exc.status, exc.code, str(exc), False) from None
+        raise runtime["http_problem"](exc.status, exc.code, str(exc), exc.status == 503) from None
 
 
 def authorized_question(runtime, request, principal):
@@ -126,7 +126,12 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
             f"- {row['object']} · {row['detail']}。{row.get('follow_up', '')}"
             for row in check["records"]
         )
-        lines.append("以上为合成开班记录，现场情况与处置请由工程师核对。")
+        if any(word in request.message for word in ("下一步", "跟进", "怎么办", "怎么处理")):
+            actions = [row["follow_up"] for row in check["records"] if row.get("follow_up")]
+            if not actions:
+                lines.append("此项来源未登记下一步处置，请核对相应 SOP。")
+        elif any(word in request.message for word in ("为什么", "原因", "根因")):
+            lines.append("开班记录仅描述已观察到的情况，单凭这条记录无法确定原因。")
         answer = "\n\n".join(lines)
         run_id = str(uuid4())
         await progress({"event": "run_started", "run_id": run_id, "message": "已读取开班检查项"})
