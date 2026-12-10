@@ -1,7 +1,7 @@
 from datetime import date
 from unittest import TestCase
 
-from app.agent_runtime.synthesis.ready import synthesize_duty_lookup
+from app.skills.policies.duty_reports import synthesize_duty_lookup
 from app.bootstrap.evidence_assembly import validate_evidence, validate_planned_evidence
 from app.evidence.answer_synthesizer import create_answer_contract, synthesize_submission
 from app.evidence.validator import EvidenceObservation

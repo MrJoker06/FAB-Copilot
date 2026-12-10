@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, Protocol
 
+from ..core.cpk_readings import verified_cpk_readings
 from .contracts import EvidencePolicy
 from .semantics import EvidenceScope, descriptor_for_tool
 from .serialization import json_dataclass_payload
@@ -456,15 +457,6 @@ def validate_evidence(
         observed_refs.update(f"TOOL:{step.step_id}" for step in plan.steps if step_matcher(step, observation))
     observed_refs.discard("")
     reference_evidence = _reference_evidence(plan, matched, checks, risks, conflicts, step_matcher)
-    capability_values = {
-        observation.source_ref: tuple(
-            (str(row.get("equipment_id") or ""), row["cpk"])
-            for row in _rows(observation.result)
-            if type(row.get("cpk")) in {int, float} and math.isfinite(row["cpk"])
-        )
-        for observation, _ in matched
-        if observation.tool == "get_process_capability" and observation.source_ref
-    }
     return EvidenceValidation(
         schema_version="1.3",
         validator_version=policy.version,
@@ -486,7 +478,7 @@ def validate_evidence(
         source_semantics=_source_semantics(plan, policy.describe_source) if policy is not None else _source_semantics(plan),
         observed_source_refs=tuple(sorted(observed_refs)),
         reference_evidence=reference_evidence,
-        capability_values=capability_values,
+        capability_values=verified_cpk_readings(matched, _rows),
     )
 
 

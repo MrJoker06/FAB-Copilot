@@ -85,7 +85,7 @@ _DATA_REQUIREMENTS: dict[str, tuple[str, ...]] = {
         "get_sensor_summary",
         "search_knowledge",
     ),
-    "lot_trace": ("query_manufacturing_data", "search_knowledge"),
+    "lot_trace": ("get_lot_identity", "get_lot_process_history", "get_lot_excursion_history", "get_lot_defect_history", "get_lot_wafer_map_patterns", "search_knowledge"),
     "lot_commonality": (
         "create_lot_commonality_analysis",
         "read_lot_commonality_members",
@@ -95,7 +95,6 @@ _DATA_REQUIREMENTS: dict[str, tuple[str, ...]] = {
     "defect_analysis": (
         "get_defect_pareto",
         "get_recent_excursions",
-        "query_manufacturing_data",
         "search_knowledge",
     ),
     "fab_diagnostic": (

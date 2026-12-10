@@ -45,7 +45,7 @@ def route_question(question: str, current_date: date | None = None) -> IntentRou
     fab_diagnostic = _looks_like_fab_diagnostic(normalized, process_steps, scores)
 
     clarification_questions: list[str] = []
-    if _looks_like_lot_commonality(normalized):
+    if request_type not in {"mixed", "explanation"} and _looks_like_lot_commonality(normalized):
         # Commonality requests name lots and a comparison goal; without this
         # branch they score as lot_trace or as a multi-intent conjunction.
         intent = "lot_commonality"

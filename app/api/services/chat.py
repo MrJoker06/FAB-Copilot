@@ -24,7 +24,7 @@ from ...bootstrap.conversation_access import (
 )
 from ...core.lot_commonality_view import CREATE_TOOL, MEMBERS_TOOL, RECORDS_TOOL
 from ...memory_system.ports import HistoryReader
-from ...planning_runtime.duty_planner import resolve_duty_date_reply, resolve_lookup_reply
+from ...skills.policies.duty_reports import resolve_duty_date_reply, resolve_lookup_reply
 from .analysis_attachment import analysis_references, attached_question
 
 

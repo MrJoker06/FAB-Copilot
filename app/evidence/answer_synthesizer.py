@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from ..core.cpk_readings import check_cpk_reading
+
 import json
 import os
 import re
@@ -216,12 +218,6 @@ _PRODUCTION_SCOPE_PATTERN = re.compile(
 _DIAGNOSTIC_TARGET_PATTERN = re.compile(r"原因|根因|问题|失效|故障")
 _HIGH_RISK_PATTERN = re.compile(r"停机|报废|放行|返工|配方(?:修改|变更)|恢复量产")
 _FORMAL_DECISION_PATTERN = re.compile(r"(?:已(?:经)?|批准|同意|可以|应当|建议|立即)\s*(?:放行|判退|报废|恢复量产)")
-_CPK_READING_PATTERN = re.compile(
-    r"\bcpk\s*(?:值\s*)?(?:约为|为|是|[:：=])?\s*([+-]?\d+(?:\.\d+)?)(\s*[%％]|\s*(?:nm|mm|μm)\b)?",
-    re.IGNORECASE,
-)
-_EQUIPMENT_LABEL_PATTERN = re.compile(r"\b[A-Z][A-Z0-9]{1,9}-\d{2,}\b")
-_ISO_DAY_PATTERN = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 # A claim may legitimately report that a scoped query returned no records.  The
 # wording must stay an absence assertion; anything else cannot use empty results.
 _ABSENCE_PATTERN = re.compile(
@@ -1054,24 +1050,9 @@ def _final_claim_status(
 ) -> tuple[str, tuple[str, ...]]:
     """Combine evidence support with semantic, scope, and wording guards."""
     support, reasons = _claim_support(claim, contract, allow_absence=allow_absence)
-    scoped_capability_reading = False
-    if claim.semantic_id == "process_capability_cpk" and contract.evidence_policy_ref:
-        values = _CPK_READING_PATTERN.findall(claim.statement)
-        observations = contract.capability_values or {}
-        equipment_ids = set(_EQUIPMENT_LABEL_PATTERN.findall(claim.statement.upper()))
-        dates = set(_ISO_DAY_PATTERN.findall(claim.statement))
-        window = claim.time_range or {}
-        if values and not all(
-            not unit and dates <= {window.get("start"), window.get("end")} and any(
-                value == float(reported) and (not equipment_ids or equipment_ids == {equipment})
-                for ref in claim.evidence_refs for equipment, value in observations.get(ref, ())
-            )
-            for reported, unit in values
-        ):
-            return "unsupported", (*reasons, "声明中的 Cpk 数值与所引用的结果不一致。")
-        scoped_capability_reading = bool(values) and bool(equipment_ids) and (
-            equipment_ids == set(contract.primary_scope_ids)
-        )
+    scoped_capability_reading, mismatch = check_cpk_reading(claim, contract)
+    if mismatch:
+        return "unsupported", (*reasons, mismatch)
     if _structured_claim_mismatch(claim, contract):
         return "unsupported", (*reasons, "结构化语义、范围、时间或粒度与引用不一致。")
     if not scoped_capability_reading and _scope_mismatch(claim.statement, claim.evidence_refs, contract):

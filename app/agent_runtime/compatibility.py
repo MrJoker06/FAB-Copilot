@@ -102,7 +102,7 @@ from ..memory_system.context.resolver import (
     unresolved_context,
 )
 from ..conversation.decision_arbiter import arbitrate_decision, recover_active_flow
-from ..bootstrap.evidence_assembly import validate_evidence
+from ..bootstrap.evidence_assembly import synthesize_duty_lookup, validate_evidence
 from ..evidence.validator import (
     EvidenceObservation,
     validator_system_message,  # noqa: F401 - legacy dynamic export
@@ -520,9 +520,11 @@ def _ready_synthesis_fallback_for_plan(
     *,
     lookup_profile: str | None = None,
 ):
+    report = synthesize_duty_lookup(validation, contract, observations, profile=lookup_profile)
+    if report is not None:
+        return report
     return _ready_synthesis_fallback_runtime(
         validation, contract, observations, reason, deps=_ready_synthesis_dependencies(),
-        lookup_profile=lookup_profile,
     )
 
 

@@ -62,7 +62,7 @@ class IntentRouterTests(unittest.TestCase):
     def test_routes_supported_domain_intents(self):
         cases = (
             ("最近四周工厂良率下降趋势", "yield_decline", "get_yield_trend"),
-            ("追踪批次 L260708-02460 的完整履历", "lot_trace", "query_manufacturing_data"),
+            ("追踪批次 L260708-02460 的完整履历", "lot_trace", "get_lot_process_history"),
             ("查询光刻设备恢复量产 SOP", "sop_lookup", "search_knowledge"),
             ("分析 CVD 颗粒缺陷 Pareto", "defect_analysis", "get_defect_pareto"),
             ("查看工厂总览和生产概况", "fab_overview", "get_fab_overview"),
@@ -73,6 +73,22 @@ class IntentRouterTests(unittest.TestCase):
                 route = route_question(question, current_date=date(2026, 7, 18))
                 self.assertEqual(route.intent, expected_intent)
                 self.assertIn(expected_requirement, route.data_requirements)
+
+    def test_lot_commonality_respects_explanation_and_mixed_requests(self):
+        explanation = route_question("什么是 Lot 共性分析？")
+        self.assertEqual(explanation.intent, "general_knowledge")
+        self.assertFalse(explanation.clarification_needed)
+        mixed = route_question("先解释 Lot 共性分析的含义，再查询这些批次的共同点")
+        self.assertEqual(mixed.intent, "ambiguous")
+        self.assertTrue(mixed.clarification_needed)
+        self.assertEqual(route_question("查询这些批次的共同点").intent, "lot_commonality")
+
+    def test_live_routing_prompts_do_not_offer_retired_manufacturing_tool(self):
+        for question in ("追踪批次 L260708-02460 的完整履历", "查询最近7天的缺陷分布"):
+            with self.subTest(question=question):
+                route = route_question(question)
+                self.assertNotIn("query_manufacturing_data", route.data_requirements)
+                self.assertNotIn("query_manufacturing_data", routing_system_message(route))
 
     def test_lot_commonality_needs_both_a_lot_subject_and_a_commonality_goal(self):
         for question in (

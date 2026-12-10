@@ -7,6 +7,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, Mapping
 
 from ..core.identity import current_principal
+from ..skills.policies.duty_reports import REPORT_PROFILES
 from ..planning_runtime.duty_planner import create_duty_plan
 from ..planning_runtime.service import create_requirements_plan
 from .legacy_agent_assembly import build_coordinator_dependencies
@@ -40,9 +41,7 @@ def build_default_coordinator_dependencies(
             plan,
             partial(validate_evidence, plan),
             system_messages=(namespace["planner_system_message"](plan, legacy=False),),
-            local_synthesis=plan.evidence_profile in {
-                "equipment-cpk", "equipment-alarm-count", "equipment-alarm-reasons",
-            },
+            local_synthesis=plan.evidence_profile in REPORT_PROFILES,
         )
 
     async def direct_lookup(question, route, _run_id, _progress):

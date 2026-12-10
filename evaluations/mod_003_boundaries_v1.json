@@ -718,6 +718,11 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/core/cpk_readings.py",
+      "primary_module": "core_contracts_configuration",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/core/employee_directory.py",
       "primary_module": "core_contracts_configuration",
       "artifact_group": "platform_core"
@@ -1346,6 +1351,11 @@
     },
     {
       "path": "app/skills/policies/manufacturing.py",
+      "primary_module": "manufacturing_domain",
+      "artifact_group": "manufacturing_capability"
+    },
+    {
+      "path": "app/skills/policies/duty_reports.py",
       "primary_module": "manufacturing_domain",
       "artifact_group": "manufacturing_capability"
     },
