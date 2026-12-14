@@ -53,7 +53,7 @@ class SQLiteProcessDiagnosticsAdapter:
         return f"{path.resolve().as_uri()}?mode=ro"
 
     @staticmethod
-    def _capability_sql(query: DiagnosticsQuery) -> tuple[str, tuple[object, ...]]:
+    def _capability_sql(query: DiagnosticsQuery, *, measured_samples: bool = False) -> tuple[str, tuple[object, ...]]:
         clauses = ["run_time >= ?", "run_time < ?", "measurement_value IS NOT NULL"]
         params: list[object] = [
             query.start.isoformat(),
@@ -65,6 +65,7 @@ class SQLiteProcessDiagnosticsAdapter:
         if query.equipment_id:
             clauses.append("equipment_id = ?")
             params.append(query.equipment_id)
+        table = "recipe_measurement_samples" if measured_samples else "process_runs"
         sql = f"""WITH stats AS (
                    SELECT process_step, equipment_id, COUNT(measurement_value) AS samples,
                           AVG(measurement_value) AS mean_value,
@@ -75,9 +76,9 @@ class SQLiteProcessDiagnosticsAdapter:
                           MAX(measurement_unit) AS metric_unit,
                           MIN(spec_lsl) AS spec_lsl,
                           MAX(spec_usl) AS spec_usl
-                   FROM process_runs
+                   FROM {table}
                    WHERE {" AND ".join(clauses)}
-                   GROUP BY process_step, equipment_id
+                   GROUP BY process_step, equipment_id, measurement_name, measurement_unit, spec_lsl, spec_usl
                )
                SELECT process_step, equipment_id, samples,
                       ROUND(mean_value, 3) AS mean_value,
@@ -151,7 +152,10 @@ class SQLiteProcessDiagnosticsAdapter:
 
             connection.set_progress_handler(progress, 1000)
             if query.kind == "capability":
-                sql, params = self._capability_sql(query)
+                measured = connection.execute(
+                    "SELECT 1 FROM sqlite_schema WHERE type='view' AND name='recipe_measurement_samples'"
+                ).fetchone()
+                sql, params = self._capability_sql(query, measured_samples=bool(measured))
             elif query.kind == "sensors":
                 sql, params = self._sensor_sql(query)
             else:

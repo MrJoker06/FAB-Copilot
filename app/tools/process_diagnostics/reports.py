@@ -17,6 +17,10 @@ def process_capability(start: str | None = None, end: str | None = None, process
         clauses.append("process_step = ?")
         params.append(process_step.upper())
     with storage_identity_bindings().session_factory() as connection:
+        measured = connection.execute(
+            "SELECT 1 FROM sqlite_schema WHERE type='view' AND name='recipe_measurement_samples'"
+        ).fetchone()
+        table = "recipe_measurement_samples" if measured else "process_runs"
         rows = connection.execute(
             f"""WITH stats AS (
                    SELECT process_step, equipment_id, COUNT(measurement_value) AS samples,
@@ -28,9 +32,9 @@ def process_capability(start: str | None = None, end: str | None = None, process
                           MAX(measurement_unit) AS metric_unit,
                           MIN(spec_lsl) AS spec_lsl,
                           MAX(spec_usl) AS spec_usl
-                   FROM process_runs
+                   FROM {table}
                    WHERE {' AND '.join(clauses)}
-                   GROUP BY process_step, equipment_id
+                   GROUP BY process_step, equipment_id, measurement_name, measurement_unit, spec_lsl, spec_usl
                )
                SELECT process_step, equipment_id, samples,
                       ROUND(mean_value, 3) AS mean_value,

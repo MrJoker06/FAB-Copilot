@@ -341,6 +341,14 @@ def ensure_department_databases() -> dict[str, int]:
                 0
             ],
         }
+        # A fresh, short historical window can end before any wafer reached CP.
+        if not companion_counts["quality"] and connection.execute(
+            "SELECT 1 FROM simulation_metadata WHERE profile_id IN ('gan-duty-v1','gan-duty-v2') "
+            "AND NOT EXISTS (SELECT 1 FROM lots WHERE complete_time IS NOT NULL)"
+        ).fetchone() and connection.execute(
+            "SELECT 1 FROM quality.sqlite_schema WHERE name='gan_cp_sites' AND type='table'"
+        ).fetchone():
+            del companion_counts["quality"]
     if not has_manufacturing_data:
         return migrate_legacy_database()
     missing = [

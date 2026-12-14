@@ -1,6 +1,6 @@
 # Fab Insight Agent
 
-面向 PE / EE 值班工程师的智能助手，支持当班报表查阅、SOP 与历史 case 复核、制程和设备异常分析。现有制造报表、24 个月合成历史数据、RAG 与模型工具调用能力继续保留。
+面向 PE / EE 值班工程师的智能助手，支持当班报表查阅、SOP 与历史 case 复核、制程和设备异常分析。提供制造报表、可复现的 GaN 值班模拟履历、RAG 与模型工具调用。
 
 ## 值班工作区
 
@@ -14,7 +14,7 @@
 
 ## 已实现能力
 
-- 约 9,500 个制造批次、170,000 条分层工序、100 万条传感器记录、28 台设备及对应状态、事件和缺陷记录
+- 空的本地模拟实例默认生成最近 30 天的 GaN HEMT 履历。按两个产品实际过站，每天投 4 批，每批 12 片；可在报表和 Lot 共性分析查看 recipe、分腔、返工和 Hold。
 - 企业模拟数据适配器按签名游标提供 2,500 万虚拟批次、4.5 亿工序和 36 亿传感器事件，无需在本地物化全部记录
 - 企业聚合接口按租户、日期、制程和设备返回确定性投影 KPI、风险排序及数据血缘，Agent 不再从明细样本外推全量结论
 - 请求级租户与用户上下文隔离个人知识和历史会话；默认演示身份兼容现有单用户页面
@@ -47,7 +47,9 @@ OCR 黄金集由 `python scripts/evaluate_ocr.py` 离线执行，使用仓库固
 
 ## 模拟数据依据
 
-数据生成器采用“公开真实数据形态 + 行业指标定义 + 工艺约束”的混合方法：
+当前值班演示使用 `gan-duty-v1`。两个合成产品均经过 MOCVD 外延、多次光刻、刻蚀、独立湿法、薄膜、接触退火和晶圆电测。OPEN 刻蚀的两个版本有不同机台资格、时长和温度，同一产品的两个版本沿用同一 CD 规格。只有过 CP 的批次才计入完工良率。
+
+旧版 DATA-016 的市场规模与预测样本仍用于历史回归。该基准采用以下公开参考。
 
 - [UCI SECOM](https://archive.ics.uci.edu/dataset/179/secom)：校准高维传感器、缺失值、噪声和稀疏异常形态。
 - [SEMI E10/E79](https://www.semi.org/en/products-services/standards/step/equipment-performance-metrics)：组织 Productive、Standby、Engineering、Scheduled/Unscheduled Downtime 等设备状态与生产率指标。
@@ -60,7 +62,7 @@ DATA-016 的版本化市场校准档案为 `public-2026-market-anchors-v1`：
 - [TSMC 2025 Annual Report](https://investor.tsmc.com/static/annualReports/2025/english/index.html) 的 2026 年 12 吋约当晶圆出货量 `16–17m`、产能 `17–18m`，仅作为高利用率边界参考。
 - [UMC 2025 Q2 results](https://www.umc.com/en/News/press_release/Content/investor/20250730) 的 `76%` 产能利用率与 `22/28nm` 营收占比 `40%`，用于成熟/特殊制程的量级参考；本样例的 28nm 批次目标约为 40%。
 
-生成数据会写入制造库的单例 `simulation_metadata`，分类固定为 `synthetic_non_production`。默认固定生成至 `2026-12-25`（可通过 `FAB_SIMULATION_END_DATE` 或 `python -m app.demo_data.seed --end-date YYYY-MM-DD` 覆盖）；`2026-08-11` 至 `2026-12-25` 是已声明的预测合成段，不是实际 fab 记录。良率、周期时间、recipe、规格、传感器、异常根因和每日 76–86% productive utilization 的设备差异均是工程假设，不应被表述为公开市场数据或真实量产事实。
+上述旧基准会写入制造库的单例 `simulation_metadata`，分类固定为 `synthetic_non_production`。默认固定生成至 `2026-12-25`（可通过 `FAB_SIMULATION_END_DATE` 或 `python -m app.demo_data.seed --end-date YYYY-MM-DD` 覆盖）；`2026-08-11` 至 `2026-12-25` 是已声明的预测合成段，不是实际 fab 记录。良率、周期时间、recipe、规格、传感器、异常根因和每日 76–86% productive utilization 的设备差异均是工程假设，不应被表述为公开市场数据或真实量产事实。
 
 SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据库文件位置、Journal、ATTACH/TEMP VIEW、FTS 与迁移行为不变。旧的根目录 Python 导入已退役。
 
@@ -170,7 +172,7 @@ FTS5 trigram，输出启动位置，不创建实例、生成数据库或启动�
 在调用脚本前设置 `FAB_PYTHON` 为该 Python 可执行文件的路径。
 
 `--port` / `PORT` 默认 8888，监听地址默认 `127.0.0.1`。启动时输出解释器、运行目录、
-源码位置和访问地址。首次启动空的 `synthetic` 实例时，启动器生成 730 天合成演示数据。
+源码位置和访问地址。首次启动空的 `synthetic` 实例时，启动器生成 30 天 GaN 合成演示数据，截止日默认取 UTC+8 当天，可用 `FAB_SIMULATION_END_DATE` 固定。
 `--seed-days` 可用于独立验收环境。实例已有业务数据或历史资料时，启动器跳过生成。
 已有旧单库时，停服备份并按该实例配置源库和目标库路径，再通过 `python -m scripts.manage_databases migrate` 显式处理迁移。
 配置外部 Provider 时，启动器跳过模拟数据准备。直接启动 ASGI 应用只执行所选的存储初始化和任务恢复，演示数据可通过 `python -m app.demo_data.seed --startup` 准备。
@@ -247,10 +249,10 @@ conda run -n fab-insight-agent python -m pip install -r requirements.txt
 
 ## 常用命令
 
-重新生成相同分布的历史数据：
+重建本地 GaN 值班样本时，先停止读取该目录的实例。下例只替换三份已识别的合成业务库；使用具名实例时，将目录改为该实例的 `data/departments`。保留现状用于回退时，应先备份这三份文件。
 
 ```bash
-conda run -n fab-insight-agent python -m app.demo_data.seed --force --end-date 2026-12-25
+python -m app.demo_data.gan_publish --directory data/departments --days 30 --end-date 2026-12-11 --replace-demo
 ```
 
 安装测试依赖并运行快速质量门（非 `tests.system.*` Python、Node、静态 JS、RAG/OCR/Playbook 黄金集、Ready 性能基准与脱敏 Trace 回放）：

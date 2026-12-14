@@ -18,9 +18,16 @@ function readOracle() {
     const lots = db.prepare('SELECT DISTINCT lot_id FROM process_runs ORDER BY lot_id LIMIT 60').all().map(row => row.lot_id);
     const runsOf = db.prepare(`SELECT run_id, lot_id, operation_seq, layer_name || '/' || process_step AS operation_key,
       equipment_id, chamber, recipe, run_time, queue_hours, rework_flag FROM process_runs WHERE lot_id = ? ORDER BY operation_seq`);
+    const allocated = db.prepare("SELECT name FROM sqlite_schema WHERE name='gan_wafer_passes'").get();
+    const chambers = allocated && db.prepare('SELECT chamber, COUNT(*) AS n FROM gan_wafer_passes WHERE run_id=? GROUP BY chamber ORDER BY chamber');
+    const parent = allocated && db.prepare('SELECT rework_of FROM gan_pass_details WHERE run_id=?');
     for (let start = 0; start + 6 <= lots.length; start += 6) {
       const main = lots.slice(start, start + 4), reference = lots.slice(start + 4, start + 6);
-      const runs = new Map([...main, ...reference].map(lot => [lot, runsOf.all(lot)]));
+      const runs = new Map([...main, ...reference].map(lot => [lot, runsOf.all(lot).map(r => ({
+        ...r,
+        allocation: allocated ? chambers.all(r.run_id).map(c => `${c.chamber}（${c.n} 片）`).join('、') : `${r.chamber}（片数未知）`,
+        parent: allocated ? parent.get(r.run_id).rework_of : null,
+      }))]));
       const hitsOf = (group, op, eq) => group.filter(lot => runs.get(lot).some(run => run.operation_key === op && run.equipment_id === eq));
       const pairs = new Set([...runs.get(main[0]), ...runs.get(main[1])].map(run => `${run.operation_key}\u0000${run.equipment_id}`));
       for (const pair of [...pairs].sort()) {
@@ -68,7 +75,7 @@ const memberPath = ref => `${ANALYSES}/${ref}/members`;
 
 function expectedRow(run) {
   return [`process_runs:${run.run_id}`, run.lot_id, String(run.operation_seq), run.operation_key, run.equipment_id,
-    `${run.chamber}（片数未知）`, run.recipe, `${run.run_time}+08:00`.replace('T', ' '), String(run.queue_hours), run.rework_flag ? '返工自 —' : '否'];
+    run.allocation, run.recipe, `${run.run_time}+08:00`.replace('T', ' '), String(run.queue_hours), run.rework_flag ? `返工自 ${run.parent ? 'process_runs:' + run.parent : '—'}` : '否'];
 }
 async function renderedRows(records) {
   return records.locator('[data-record-row]').evaluateAll(rows => rows.map(node => {

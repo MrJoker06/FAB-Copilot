@@ -38,7 +38,7 @@ class ChatRequest(BaseModel):
     tool_result_ref: str | None = Field(default=None, pattern=r"^tr_[a-f0-9]{32}$")
     tool_result_cursor: str | None = Field(default=None, min_length=1, max_length=2048)
     analysis_ref: str | None = Field(default=None, pattern=r"^lca_[a-f0-9]{32}$")
-    duty_check_ref: str | None = Field(default=None, pattern=CHECK_REFERENCE_PATTERN, max_length=45)
+    duty_check_ref: str | None = Field(default=None, pattern=CHECK_REFERENCE_PATTERN, max_length=100)
 
     skill_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     skill_version: str | None = Field(default=None, max_length=48, pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")

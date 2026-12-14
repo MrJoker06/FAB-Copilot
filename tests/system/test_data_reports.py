@@ -16,7 +16,6 @@ from app.api.report_service import (
     report_bundle,  # noqa: E402 - isolated fixture must precede application imports
 )
 from app.bootstrap.storage_identity_assembly import install_default_storage_identity
-from app.core.manufacturing_terms import MANUFACTURING_STEPS
 from app.core.report_dates import (
     timestamp_bounds,  # noqa: E402 - isolated fixture must precede application imports
 )
@@ -31,7 +30,7 @@ from app.demo_data.database import (
     initialize,
     sqlite_journal_mode,
 )
-from app.demo_data.seed import MARKET_PROFILE, MARKET_PROFILE_ID, seed_reference_data
+from app.demo_data.seed import MARKET_PROFILE, MARKET_PROFILE_ID, generate_database
 from app.tools.equipment_health.reports import (
     equipment_health,  # noqa: E402 - isolated fixture must precede application imports
 )
@@ -49,6 +48,8 @@ from app.tools.production_reports.reports import (
 
 REFERENCE_START = "2026-06-01"
 REFERENCE_END = "2026-08-10"
+# This suite verifies the 2026 reference dataset, independent of the active duty demo.
+REFERENCE_STEPS = ("LITHO", "ETCH", "CVD", "PVD", "DIFFUSION", "IMPLANT", "CMP", "CLEAN", "METROLOGY")
 
 
 class DataReportsSystemTests(unittest.TestCase):
@@ -60,7 +61,19 @@ class DataReportsSystemTests(unittest.TestCase):
             cls.addClassCleanup(reset_storage_identity)
         else:
             cls.addClassCleanup(install_storage_identity, previous)
-        seed_reference_data()
+        reference = tempfile.TemporaryDirectory(prefix="fab-reference-reports-")
+        cls.addClassCleanup(reference.cleanup)
+        root = Path(reference.name)
+        overrides = {f"FAB_{key}_DATABASE_PATH": str(root / name) for key, name in (
+            ("MANUFACTURING", "manufacturing_operations.db"), ("EQUIPMENT", "equipment_engineering.db"),
+            ("QUALITY", "yield_quality.db"), ("KNOWLEDGE", "process_knowledge.db"),
+            ("AGENT", "ai_operations.db"), ("PERSONAL", "personal_knowledge.db"),
+        )}
+        env = patch.dict(os.environ, {**overrides, "FAB_DATABASE_DIR": str(root),
+                                     "FAB_DATABASE_PATH": str(root / "legacy.db")})
+        env.start()
+        cls.addClassCleanup(env.stop)
+        generate_database(days=730, end_date="2026-12-25")
         # Reference snapshots predate DATA-016; make their disposable copy declare the
         # same bounded synthetic profile without touching repository data files.
         with db_session() as connection:
@@ -93,7 +106,7 @@ class DataReportsSystemTests(unittest.TestCase):
     def test_operational_reports_keep_every_process_scope_isolated(self):
         start, end = REFERENCE_START, REFERENCE_END
 
-        for process_step in MANUFACTURING_STEPS:
+        for process_step in REFERENCE_STEPS:
             with self.subTest(process_step=process_step):
                 health = equipment_health(start, end, process_step)
                 productivity = equipment_productivity(start, end, process_step)
@@ -107,7 +120,7 @@ class DataReportsSystemTests(unittest.TestCase):
 
     def test_process_pass_rate_is_process_scoped_for_every_registered_step(self):
         start, end = REFERENCE_START, REFERENCE_END
-        for process_step in MANUFACTURING_STEPS:
+        for process_step in REFERENCE_STEPS:
             with self.subTest(process_step=process_step):
                 rows = process_pass_rate(start, end, process_step)
                 self.assertEqual(len(rows), 1)
@@ -155,12 +168,17 @@ class DataReportsSystemTests(unittest.TestCase):
                 "FROM process_runs GROUP BY process_step"
             ).fetchall()
         equipment_counts = {row["process_step"]: row["equipment_count"] for row in rows}
-        self.assertEqual(set(equipment_counts), set(MANUFACTURING_STEPS))
+        self.assertEqual(set(equipment_counts), set(REFERENCE_STEPS))
         self.assertTrue(all(count >= 3 for count in equipment_counts.values()))
-        for step in MANUFACTURING_STEPS:
+        for step in REFERENCE_STEPS:
             with self.subTest(step=step):
                 capability = process_capability(process_step=step)
-                self.assertEqual(len(capability), equipment_counts[step])
+                self.assertEqual(len({row["equipment_id"] for row in capability}), equipment_counts[step])
+                groups = {(row["equipment_id"], row["product"], row["layer_name"], row["recipe"],
+                           row["metric_name"], row["metric_unit"], row["spec_lsl"], row["spec_usl"])
+                          for row in capability}
+                self.assertEqual(len(groups), len(capability))
+                self.assertTrue(all(row["sample_grain"] == "run" for row in capability))
                 self.assertTrue(all(row["metric_name"] and row["metric_unit"] for row in capability))
 
     def test_expanded_fab_history_has_route_sensor_and_hidden_ground_truth(self):
@@ -183,7 +201,7 @@ class DataReportsSystemTests(unittest.TestCase):
         self.assertEqual(counts["wafer_maps"], counts["lots"])
         self.assertEqual(tuple(scenarios), (9, 0))
         self.assertEqual(max_operation, 18)
-        self.assertEqual({row[0] for row in signal_coverage}, set(MANUFACTURING_STEPS))
+        self.assertEqual({row[0] for row in signal_coverage}, set(REFERENCE_STEPS))
         self.assertTrue(all(row[1] >= 6 for row in signal_coverage))
 
     def test_history_declares_its_synthetic_forecast_horizon(self):

@@ -178,6 +178,7 @@
           <label>岗位 <select id="dutyChecklistRole"><option value="">默认岗位</option></select></label>
           <label>开班日期 <input id="dutyChecklistDate" type="date"></label>
           <label>班次 <select id="dutyChecklistShift"><option value="day">白班</option><option value="night">夜班</option></select></label>
+          <label id="dutyReplayField" hidden>回看时间（UTC+8） <input id="dutyReplayAt" type="datetime-local"></label>
           <button type="submit" class="secondary-btn">查看班次</button>
         </form>
         <p id="dutyChecklistStatus" class="shift-status" role="status"></p>
@@ -225,7 +226,7 @@
         <div class="page-heading">
           <div><h1>制程能力分析</h1><p>按设备比较均值、变异与 Cpk</p></div>
           <div class="segmented" id="stepSelector" aria-label="选择制程站点">
-            <button data-step="LITHO">光刻</button><button data-step="ETCH">刻蚀</button><button data-step="CVD" class="active">CVD</button><button data-step="PVD">PVD</button><button data-step="DIFFUSION">扩散</button><button data-step="IMPLANT">注入</button><button data-step="CMP">CMP</button><button data-step="CLEAN">清洗</button><button data-step="METROLOGY">量测</button>
+            <button data-step="EPI">外延</button><button data-step="LITHO">光刻</button><button data-step="ETCH">刻蚀</button><button data-step="CVD" class="active">CVD</button><button data-step="PVD">PVD</button><button data-step="DIFFUSION">扩散 / 热处理</button><button data-step="IMPLANT">注入</button><button data-step="CMP">CMP</button><button data-step="CLEAN">清洗</button><button data-step="METROLOGY">量测</button><button data-step="CP">晶圆电测</button>
           </div>
         </div>
         <section class="panel capability-table">

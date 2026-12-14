@@ -72,6 +72,16 @@
   ],
   "documents": [
     {
+      "id": "SOP-GAN-EPI", "kind": "sop", "process": "EPI", "roles": ["PE"],
+      "title": "GaN 外延厚度与复测回报", "summary": "核对初测、复测和迟到记录，保留未回传的结果。",
+      "updated_at": "2026-11-01", "knowledge_source": "GaN_epi_retest.md"
+    },
+    {
+      "id": "SOP-GAN-CVD", "kind": "sop", "process": "CVD", "roles": ["EE"],
+      "title": "GaN 薄膜设备报警、复机与交接", "summary": "区分自行恢复的预警、联锁停机与复机。",
+      "updated_at": "2026-11-01", "knowledge_source": "GaN_cvd_recovery.md"
+    },
+    {
       "id": "SOP-CVD-012",
       "kind": "sop",
       "title": "CVD 膜厚偏移复核流程",

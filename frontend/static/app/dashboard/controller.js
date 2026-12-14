@@ -5,7 +5,7 @@
 function renderKpis(data) {
   const items = [
     ['综合良率', data.yield_pct, '%', `${formatNumber(data.good_wafers)} 片良品`],
-    ['完成批次', data.lots, '', `${formatNumber(data.wafers)} 片投产`],
+    ['统计批次', data.lots, '', `${formatNumber(data.wafers)} 片投产`],
     ['平均周期', data.avg_cycle_hours, 'h', `平均 Hold ${data.avg_hold_hours}h`],
     ['制程异常', data.excursions, '次', '控制计划规则触发'],
     ['Hold 批次', data.held_lots, '批', '当前查询窗口'],

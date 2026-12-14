@@ -122,7 +122,7 @@ async def _run_chat_agent(runtime, request, principal, question, history, progre
     if reference := getattr(request, "duty_check_ref", None):
         check = _checklist_item(runtime, principal, reference)
         status = {
-            "exception": "有待跟进事项", "clear": "已检查，无异常",
+            "exception": "有待跟进事项", "clear": "已检查，无异常", "resolved": "所列事项已有关闭记录",
             "unavailable": "当前数据不足", "error": "来源读取失败",
         }[check["status"]]
         window = check["window"]
@@ -130,6 +130,8 @@ async def _run_chat_agent(runtime, request, principal, question, history, progre
             f"**{check['title']}** · {status}",
             f"查询窗口：{window['start']} 至 {window['end']}。来源：{check['source']}。",
         ]
+        if check.get("coverage_end"):
+            lines.append(f"可核对记录截至 {check['coverage_end']}。")
         if check["count"] is not None:
             lines.append(f"记录数：{check['count']}。")
         lines.extend(

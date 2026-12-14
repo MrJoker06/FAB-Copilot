@@ -61,6 +61,17 @@
           if (version !== renderVersion) return;
           item.sections = detail.sections;
         } catch (error) { if (version === renderVersion) $('#shiftDocumentReader').textContent = error.message; return; }
+      } else if (item.knowledge_source) {
+        $('#shiftDocumentReader').textContent = '正在读取知识库 SOP…';
+        try {
+          const index = await api('/api/knowledge/documents');
+          const ref = index.find(doc => doc.source === item.knowledge_source && doc.doc_type === 'SOP');
+          if (!ref) throw new Error('当前知识来源没有可读的该份 SOP。');
+          const detail = await api(`/api/knowledge/chunks/${encodeURIComponent(ref.first_chunk_id)}`);
+          if (version !== renderVersion) return;
+          if (detail.document.source !== item.knowledge_source) throw new Error('知识来源已更新，请刷新。');
+          item.sections = detail.chunks.map(chunk => ({title:chunk.section, text:chunk.content}));
+        } catch (error) { if (version === renderVersion) $('#shiftDocumentReader').textContent = error.message; return; }
       } else if (item.key.startsWith('case:')) {
         try {
           const detail = await api(`/api/cases/${encodeURIComponent(item.id)}`);
@@ -75,7 +86,7 @@
     let checkLoadVersion = 0;
     let recentChecks = [];
     const checkStatuses = {
-      exception: '待跟进', clear: '已检查 · 无异常', unavailable: '数据不足', error: '来源失败',
+      exception: '待跟进', clear: '已检查 · 无异常', resolved: '事项已处理', unavailable: '数据不足', error: '来源失败',
     };
 
     async function loadChecklist() {
@@ -87,6 +98,8 @@
       const query = new URLSearchParams({shift: $('#dutyChecklistShift').value});
       if (role.value) query.set('role', role.value);
       if (day.value) query.set('work_date', day.value);
+      const replay = $('#dutyReplayAt');
+      if (replay?.value && !$('#dutyReplayField').hidden) query.set('as_of', replay.value + '+08:00');
       status.textContent = '正在读取开班检查…';
       recentChecks = [];
       area.replaceChildren();
@@ -96,8 +109,10 @@
         role.replaceChildren(...data.available_roles.map(name => new root.Option(name, name)));
         role.value = data.role;
         day.value = data.work_date;
+        if ($('#dutyReplayField')) $('#dutyReplayField').hidden = !data.replay_supported;
         recentChecks = data.checks;
         status.textContent = `${data.window.start.replace('T', ' ')} 至 ${data.window.end.replace('T', ' ')}${data.data_mode === 'synthetic' ? ' · 合成数据' : ''}`;
+        if (data.as_of) status.textContent += ` · 可核对至 ${data.as_of.replace('T', ' ')}`;
         area.innerHTML = recentChecks.map(check => `
           <details class="panel duty-checklist-item">
             <summary><strong>${esc(check.title)}</strong><span class="shift-tag">${esc(checkStatuses[check.status])}</span></summary>

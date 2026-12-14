@@ -4,7 +4,8 @@ from datetime import datetime, time, timedelta, timezone
 
 ROLES = ("PE", "EE")
 SHIFT_TZ = timezone(timedelta(hours=8))
-CHECK_REFERENCE_PATTERN = r"^(PE|EE)/20[0-9]{2}-[0-9]{2}-[0-9]{2}/(day|night)/[a-z-]{1,24}$"
+CHECK_REFERENCE_PATTERN = (r"^(PE|EE)/20[0-9]{2}-[0-9]{2}-[0-9]{2}/(day|night)/[a-z-]{1,24}"
+                           r"(?:/gan/[0-9]{8}T[0-9]{6}/(?:all|[A-Z]{2,3}(?:-[A-Z]{2,3}){0,6}))?$")
 
 
 class ChecklistError(ValueError):

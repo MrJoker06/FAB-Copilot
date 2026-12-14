@@ -288,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--source-mode", choices=("snapshot", "worktree"), default="snapshot"
     )
-    parser.add_argument("--seed-days", type=int, default=730)
+    parser.add_argument("--seed-days", type=int, default=30)
     args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535 or args.seed_days <= 0 or not args.host:
         print("port, host and seed-days are invalid", file=sys.stderr)
