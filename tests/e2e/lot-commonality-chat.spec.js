@@ -27,7 +27,7 @@ const LOTS = referenceLots();
 
 test.beforeAll(async ({ playwright }) => {
   expect(LOTS).toHaveLength(3);
-  for (const lot of LOTS) expect(lot).toMatch(/^L\d{4,}-\d{3,}$/);
+  for (const lot of LOTS) expect(lot).toMatch(/^(?:L\d{4,}-\d{3,}|GN-\d{6}-\d{2})$/);
   const admin = await playwright.request.newContext({ baseURL: BASE_URL, extraHTTPHeaders: ADMIN });
   const published = await admin.post('/api/admin/models', { data: {
     model_id: MODEL_ID, display_name: 'LCA chat fixture', provider: 'openai-compatible', provider_model: 'fixture-lot-commonality',

@@ -9,7 +9,7 @@ from threading import Thread
 
 CHANNEL = "LOCAL_PROTOCOL_FIXTURE"
 _REQUEST_SCENARIOS = {"compatibility", "invalid-tool", "image-rejected", "upstream-unavailable", "lot-commonality"}
-_LOT_ID = re.compile(r"\bL\d{4,}-\d{3,}\b")
+_LOT_ID = re.compile(r"\b(?:L\d{4,}-\d{3,}|GN-\d{6}-\d{2})\b")
 _ATTACHED_REF = re.compile(r"analysis_ref=(lca_[a-f0-9]{32})")
 
 
@@ -32,6 +32,8 @@ def _lot_commonality_delta(payload: dict) -> dict:
         attached = _ATTACHED_REF.search(question)
         if attached:
             summary, _end = json.JSONDecoder().raw_decode(question, question.index("{", attached.end()))
+            if not summary.get("candidates"):
+                return {"content": "该分析中没有可供读取的共性候选。"}
             arguments = {
                 "analysis_ref": attached.group(1),
                 "group_id": summary["groups"][0]["group_id"],
@@ -56,9 +58,11 @@ def _lot_commonality_delta(payload: dict) -> dict:
         candidates = view.get("candidates") or []
         if candidates:
             answer = f"共性分析已完成（{reference}）：排序第一的候选是 {candidates[0]['label']}，共 {view.get('candidate_count')} 个候选。"
-        else:
+        elif "counts" in view:
             counts = view.get("counts") or {}
             answer = f"已读取附带分析 {reference} 的成员：命中 {counts.get('hit')}，确认未命中 {counts.get('miss')}，未知 {counts.get('unknown')}。"
+        else:
+            answer = f"共性分析已完成（{reference}），没有可供读取的共性候选。"
         return {"content": answer}
     return {"content": "ok"}
 

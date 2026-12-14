@@ -33,16 +33,20 @@ from .time import _time_range
 def route_question(question: str, current_date: date | None = None) -> IntentRoute:
     normalized = " ".join(question.lower().split())
     normalized = _active_request_text(normalized)
-    names = manufacturing_directory().recognize(normalized)
+    directory = manufacturing_directory()
+    names = directory.recognize(normalized)
     equipment_ids = tuple(asset.id for asset in names.equipment)
     process_steps = names.processes
     named_asset = bool(names.equipment or names.products)
-    scores = _intent_scores(normalized)
+    # A word inside a process name (e.g. wafer in "wafer probe") is not
+    # an independent request. Retain the original for scope, risk and dates.
+    intent_text = directory.without_process_names(normalized, process_steps)
+    scores = _intent_scores(intent_text)
     request_type = _request_type(normalized, scores, named_asset)
     business_topics = _business_topics(scores, process_steps)
     ranked = sorted(scores, key=lambda name: (-scores[name], _INTENT_PRIORITY.index(name)))
     positive = [name for name in ranked if scores[name] > 0]
-    fab_diagnostic = _looks_like_fab_diagnostic(normalized, process_steps, scores)
+    fab_diagnostic = _looks_like_fab_diagnostic(intent_text, process_steps, scores)
 
     clarification_questions: list[str] = []
     if request_type not in {"mixed", "explanation"} and _looks_like_lot_commonality(normalized):

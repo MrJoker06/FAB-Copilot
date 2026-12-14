@@ -276,11 +276,13 @@ def _request_type(normalized: str, scores: dict[str, int], named_asset: bool = F
     text = _active_request_text(normalized)
     if _looks_like_conversation(text):
         return "conversation"
-    explanation = bool(_EXPLANATION_REQUEST.search(text))
+    diagnosis = bool(_DIAGNOSIS_REQUEST.search(text))
+    # Asking for supporting evidence within an analysis is a single task.
+    # Keep any separate request to explain a concept in the same message.
+    explanation = bool(_EXPLANATION_REQUEST.search(text.replace("依据是什么", "") if diagnosis else text))
     data = bool(_DATA_REQUEST.search(text))
     live = _has_operation_target(text, named_asset)
     causal = bool(_CAUSAL_REQUEST.search(text))
-    diagnosis = bool(_DIAGNOSIS_REQUEST.search(text))
     advice = bool(_ADVICE_REQUEST.search(text))
     procedure = scores.get("sop_lookup", 0) > 0
     # "Explain X, then query Y" is two requests; a causal question beginning

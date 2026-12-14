@@ -18,7 +18,6 @@ import httpx  # noqa: E402
 from scripts.local_openai_protocol_fixture import LocalOpenAIProtocolFixture  # noqa: E402
 
 LOOPBACK = {"127.0.0.1", "localhost", "testserver"}
-LOTS = ("L241226-00001", "L241226-00002", "L241226-00003")
 TOOLS = {
     "create_lot_commonality_analysis",
     "read_lot_commonality_members",
@@ -66,6 +65,10 @@ class LotCommonalityChatTests(unittest.TestCase):
         cls.client.__enter__()
         cls.addClassCleanup(cls.client.__exit__, None, None, None)
         with db_session() as connection:
+            # Match the isolated reference set (legacy or GaN), like the browser test.
+            cls.lots = [r[0] for r in connection.execute(
+                "SELECT DISTINCT lot_id FROM process_runs ORDER BY lot_id LIMIT 3"
+            )]
             connection.execute("UPDATE agent.model_catalog SET base_url = ?", (base_url,))
             connection.commit()
 
@@ -77,7 +80,8 @@ class LotCommonalityChatTests(unittest.TestCase):
         return [request for request in self.fixture.requests if request.get("tools")]
 
     def _create(self):
-        question = f"分析 {'、'.join(LOTS)} 这几个 lot 的共性"
+        self.assertEqual(len(self.lots), 3)
+        question = f"分析 {'、'.join(self.lots)} 这几个 lot 的共性"
         response = self.client.post("/api/chat/stream", json={"message": question, "session_id": self.session})
         self.assertEqual(response.status_code, 200)
         return _stream_result(response)
@@ -110,7 +114,8 @@ class LotCommonalityChatTests(unittest.TestCase):
 
         page = self.client.get(f"/api/lot-commonality/analyses/{reference}")
         self.assertEqual(page.status_code, 200)
-        self.assertEqual([lot["lot_id"] for lot in page.json()["groups"][0]["lot_states"]], list(LOTS))
+        self.assertEqual([lot["lot_id"] for lot in page.json()["groups"][0]["lot_states"]], self.lots)
+        self.assertTrue(page.json()["candidates"])
         history = self.client.get(f"/api/sessions/{self.session}").json()["messages"]
         assistant = [message for message in history if message["role"] == "assistant"][-1]
         self.assertIn(reference, json.dumps(assistant, ensure_ascii=False))
@@ -118,9 +123,10 @@ class LotCommonalityChatTests(unittest.TestCase):
     def test_attached_reference_is_reauthorized_and_read_by_reference(self):
         reference = self._create()["analysis_refs"][0]["analysis_ref"]
         self.fixture.requests.clear()
+        question = "请解读附带的 Lot 共性分析结果，哪些候选值得优先排查，依据是什么？"
         response = self.client.post(
             "/api/chat",
-            json={"message": "请解读这次结果，哪些候选值得优先排查？", "session_id": self.session, "analysis_ref": reference},
+            json={"message": question, "session_id": self.session, "analysis_ref": reference},
         )
         self.assertEqual(response.status_code, 200, response.text)
         result = response.json()
@@ -137,7 +143,7 @@ class LotCommonalityChatTests(unittest.TestCase):
         self.assertIn(f"analysis_ref={reference}", prompt)
         messages = self.client.get(f"/api/sessions/{self.session}").json()["messages"]
         attached = [message for message in messages if message["role"] == "user"][-1]
-        self.assertEqual(attached["content"], "请解读这次结果，哪些候选值得优先排查？")
+        self.assertEqual(attached["content"], question)
         self.assertEqual(attached["metadata"], {"analysis_ref": reference})
 
     def test_catalog_policy_controls_chat_tools_and_reference_attachments(self):

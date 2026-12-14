@@ -81,6 +81,10 @@ class IntentRouterTests(unittest.TestCase):
         mixed = route_question("先解释 Lot 共性分析的含义，再查询这些批次的共同点")
         self.assertEqual(mixed.intent, "ambiguous")
         self.assertTrue(mixed.clarification_needed)
+        self.assertEqual(
+            route_question("解释什么是 Lot 共性分析，再查询这些批次的共同点，依据是什么？").intent,
+            "ambiguous",
+        )
         self.assertEqual(route_question("查询这些批次的共同点").intent, "lot_commonality")
 
     def test_live_routing_prompts_do_not_offer_retired_manufacturing_tool(self):
@@ -96,6 +100,7 @@ class IntentRouterTests(unittest.TestCase):
             "这几个批次有什么共同点：L241226-00004 L241226-00005",
             "Lot commonality for L241226-00001 and L241226-00002",
             "请解读这次 Lot 共性分析，哪些候选值得优先排查？",
+            "请解读附带的 Lot 共性分析结果，哪些共同经历最值得优先排查，依据是什么？",
         ):
             with self.subTest(question=question):
                 route = route_question(question, current_date=date(2026, 11, 21))
@@ -211,6 +216,17 @@ class IntentRouterTests(unittest.TestCase):
                     self.assertEqual(route.intent, "fab_diagnostic")
                     self.assertEqual(route.process_steps, (process_step,))
                     self.assertFalse(route.clarification_needed)
+
+    def test_process_name_does_not_imply_lot_history_or_hide_explicit_topics(self):
+        for alias in ("晶圆电测", "Wafer Probe"):
+            with self.subTest(alias=alias):
+                review = route_question(f"分析最近一周{alias}设备运行情况")
+                self.assertEqual(review.intent, "fab_diagnostic")
+                self.assertEqual(review.process_steps, ("CP",))
+                self.assertNotIn("lot", review.business_topics)
+                self.assertEqual(route_question(f"查看{alias}设备报警").intent, "equipment_fault")
+                self.assertEqual(route_question(f"追踪{alias}晶圆批次履历").intent, "lot_trace")
+                self.assertEqual(route_question(f"什么是{alias}").intent, "general_knowledge")
 
     def test_diagnostic_routing_message_allows_required_manufacturing_tools(self):
         route = route_question(
