@@ -54,7 +54,9 @@ test('layout controller updates view ARIA and clamps persisted panel widths', ()
     getItem: () => null,
     removeItem() {},
   };
+  let loads = 0;
   const controller = layoutModule.createLayoutController({
+    loadDashboard: async () => { loads++; },
     state: { knowledgeMode: 'factory' },
     $: selector => fakeNodes[selector] || fakeNode,
     documentImpl: fakeDocument,
@@ -63,7 +65,11 @@ test('layout controller updates view ARIA and clamps persisted panel widths', ()
     requestAnimationFrameImpl: callback => callback(),
   });
 
+  controller.showView('reports');
+  assert.equal(loads, 0);
   controller.showView('dashboard');
+  controller.showView('dashboard');
+  assert.equal(loads, 1, 'a second click shares the pending dashboard request');
   controller.setAgentPanelWidth(999);
 
   assert.equal(attributes['--agent-width'], '620px');
@@ -115,7 +121,7 @@ test('bootstrap preserves the server-selected view while initializing and marks 
 
   await app.init();
 
-  assert.deepEqual(calls, ['dates', 'resize', 'restore', 'status', 'dashboard', 'conversation', 'open', 'view:reports']);
+  assert.deepEqual(calls, ['dates', 'resize', 'restore', 'status', 'conversation', 'open', 'view:reports']);
   assert.equal(fakeDocument.documentElement.dataset.appReady, 'true');
 });
 

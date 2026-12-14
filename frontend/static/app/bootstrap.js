@@ -349,10 +349,10 @@
       } catch {
         $('#systemStatus').textContent = '数据源不可用';
       }
-      await loadDashboard();
+      const requestedView = new URLSearchParams(window.location.search).get('view');
+      if (initialView === 'dashboard' && requestedView !== 'dashboard') await loadDashboard();
       await restoreConversation();
       setAgentOpen(true, false);
-      const requestedView = new URLSearchParams(window.location.search).get('view');
       if (initialView !== 'dashboard' || requestedView === 'dashboard') {
         showView(initialView);
       }

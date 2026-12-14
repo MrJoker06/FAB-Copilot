@@ -1,4 +1,24 @@
 const { test, expect } = require('./support/fixture');
+
+for (const view of ['reports', 'procedures', 'commonality']) {
+  test('deep link to ' + view + ' starts without fetching the dashboard', async ({ page }) => {
+    let dashboardCalls = 0;
+    await page.route('**/api/reports/dashboard?*', async route => {
+      dashboardCalls++;
+      await route.continue();
+    });
+    await page.goto('/?view=' + view);
+    await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+    await expect(page.locator('#' + view + 'View')).toHaveClass(/active/);
+    expect(dashboardCalls).toBe(0);
+    const dashboardRequest = page.waitForRequest(req => new URL(req.url()).pathname === '/api/reports/dashboard');
+    await page.evaluate(() => {
+      document.querySelector('button[data-view="dashboard"]').click();
+    });
+    await dashboardRequest;
+    await expect(page.locator('#dashboardView')).toHaveClass(/active/);
+  });
+}
 const AxeBuilder = require('@axe-core/playwright').default;
 
 const CHAMBER_B = 'ch:GATE/ETCH:ETCH-07/CH-B';

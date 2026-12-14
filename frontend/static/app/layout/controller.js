@@ -12,7 +12,7 @@
       state, $, loadCapability = () => {}, loadPersonalKnowledgeDocuments = () => {},
       loadKnowledgeIndex = () => {}, loadSessionLibrary = () => {},
       stopPersonalJobEvents = () => {}, drawYieldChart = () => {}, windowImpl = root,
-      loadShiftView = () => {},
+      loadShiftView = () => {}, loadDashboard = () => {},
       documentImpl = root.document, localStorageImpl = root.localStorage,
       requestAnimationFrameImpl = root.requestAnimationFrame,
       historyImpl = root.history, locationImpl = root.location,
@@ -21,6 +21,7 @@
     const document = documentImpl;
     const localStorage = localStorageImpl;
     const requestAnimationFrame = requestAnimationFrameImpl;
+    let dashboardLoad;
 
     // Only the view name enters the address; page inputs such as lot lists stay in memory.
     function recordViewHistory(name, mode) {
@@ -64,7 +65,10 @@
         if (state.knowledgeMode === 'personal') loadPersonalKnowledgeDocuments();
         else loadKnowledgeIndex();
       } else if (name === 'sessions') loadSessionLibrary();
-      else requestAnimationFrame(() => state.dashboard && drawYieldChart(state.dashboard.yield_trend));
+      else if (name === 'dashboard') {
+        if (state.dashboard) requestAnimationFrame(() => drawYieldChart(state.dashboard.yield_trend));
+        else if (!dashboardLoad) dashboardLoad = Promise.resolve(loadDashboard()).finally(() => { dashboardLoad = null; });
+      }
     }
 
     function setAgentOpen(open, focusInput = true) {
