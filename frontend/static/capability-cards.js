@@ -13,6 +13,31 @@
     button.onclick = fn;
     return button;
   }
+  function toolInterfaceButton(item) {
+    const button = action('查看接口', () => {
+      const dialog = node('dialog', null, 'cap-interface-dialog');
+      const header = node('header', null, 'cap-interface-heading');
+      const heading = node('h2', item.name);
+      heading.id = 'cap-interface-' + ++nextDetailId;
+      dialog.setAttribute('aria-labelledby', heading.id);
+      header.append(heading, action('关闭', () => dialog.close()));
+
+      // The directory includes registration and access data alongside the native MCP fields.
+      const {name, title, description, inputSchema, outputSchema, annotations} = item;
+      const definition = {name, title, description, inputSchema, outputSchema, annotations};
+      const json = node('pre', JSON.stringify(definition, null, 2), 'cap-interface-json');
+      json.tabIndex = 0;
+      json.setAttribute('role', 'region');
+      json.setAttribute('aria-label', 'Tool 接口 JSON');
+      dialog.append(header, json);
+      button.after(dialog);
+      dialog.addEventListener('close', () => dialog.remove(), {once:true});
+      dialog.showModal();
+      json.focus({preventScroll:true});
+    });
+    button.setAttribute('aria-haspopup', 'dialog');
+    return button;
+  }
   function render(item, {configure, use, read, department} = {}) {
     const card = node('article', null, 'cap-card');
     card.dataset.capability = item.name;
@@ -40,13 +65,15 @@
     overview.append(info);
     if (item.missing?.length) overview.append(node('p', '缺少工具：' + item.missing.join('、'), 'cap-warning'));
     overview.append(node('p', item.description, 'cap-description'));
-    const details = node('div', null, 'cap-detail');
-    details.id = 'cap-detail-' + ++nextDetailId;
-    details.hidden = true;
-    details.append(node('code', item.name));
+    content.append(heading, overview);
+    const footer = node('div', null, 'cap-actions');
     if (tool) {
-      details.append(node('pre', JSON.stringify({输入:item.inputSchema, 输出:item.outputSchema || '未声明'}, null, 2)));
+      footer.append(toolInterfaceButton(item));
     } else {
+      const details = node('div', null, 'cap-detail');
+      details.id = 'cap-detail-' + ++nextDetailId;
+      details.hidden = true;
+      details.append(node('code', item.name));
       if (item.required_inputs?.length) details.append(node('p', '所需输入：' + item.required_inputs.join('、')));
       details.append(node('pre', item.instructions || (ready ? item.description : '当前范围的依赖未就绪。')));
       for (const path of item.resources || []) {
@@ -58,21 +85,19 @@
         });
         details.append(button, output);
       }
+      content.append(details);
+      const toggle = action('查看指引', () => {
+        const opening = details.hidden;
+        overview.hidden = opening;
+        details.hidden = !opening;
+        toggle.setAttribute('aria-expanded', String(opening));
+        toggle.textContent = opening ? '返回简介' : '查看指引';
+        content.scrollTop = 0;
+      });
+      toggle.setAttribute('aria-controls', details.id);
+      toggle.setAttribute('aria-expanded', 'false');
+      footer.append(toggle);
     }
-    content.append(heading, overview, details);
-    const footer = node('div', null, 'cap-actions');
-    const detailLabel = tool ? '查看接口' : '查看指引';
-    const toggle = action(detailLabel, () => {
-      const opening = details.hidden;
-      overview.hidden = opening;
-      details.hidden = !opening;
-      toggle.setAttribute('aria-expanded', String(opening));
-      toggle.textContent = opening ? '返回简介' : detailLabel;
-      content.scrollTop = 0;
-    });
-    toggle.setAttribute('aria-controls', details.id);
-    toggle.setAttribute('aria-expanded', 'false');
-    footer.append(toggle);
     if (configure) footer.append(action('查看 / 配置', () => configure(item.name)));
     if (use && !tool && item.chat_executable && ready) {
       footer.append(action(department ? '在 ' + department + ' 范围使用' : '在值班助手中使用', () => use(item, department)));
@@ -141,5 +166,5 @@
       dialog.showModal(); load();
     };
   }
-  window.FabCapabilityCards = {render, bindEmployee};
+  window.FabCapabilityCards = {render, bindEmployee, toolInterfaceButton};
 })();

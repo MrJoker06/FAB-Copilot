@@ -1085,7 +1085,22 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/model_gateway/api_formats.py",
+      "primary_module": "models",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/model_gateway/compatibility.py",
+      "primary_module": "models",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/model_gateway/context_window.py",
+      "primary_module": "models",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/model_gateway/format_events.py",
       "primary_module": "models",
       "artifact_group": "platform_core"
     },
@@ -2435,19 +2450,10 @@
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
-      "source_file": "app/api/routers/admin.py",
-      "imports": [],
-      "calls": [
-        "connection.execute"
-      ],
-      "table_hints": [
-        "agent.model_catalog"
-      ],
-      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
-    },
-    {
       "source_file": "app/api/routers/shared_documents.py",
-      "imports": ["sqlite3"],
+      "imports": [
+        "sqlite3"
+      ],
       "calls": [],
       "table_hints": [],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
@@ -2637,9 +2643,18 @@
     },
     {
       "source_file": "app/knowledge/shared_documents.py",
-      "imports": ["sqlite3"],
-      "calls": ["conn.execute", "sqlite3.connect"],
-      "table_hints": ["document_areas", "document_placement", "documents"],
+      "imports": [
+        "sqlite3"
+      ],
+      "calls": [
+        "conn.execute",
+        "sqlite3.connect"
+      ],
+      "table_hints": [
+        "document_areas",
+        "document_placement",
+        "documents"
+      ],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
@@ -3074,14 +3089,6 @@
         "classification": "bootstrap-init",
         "stores": "application state or demo schema, bound by app.main",
         "init_effects": "Lifespan invokes the configured initializer and resumes persisted jobs. External providers use the application-state initializer; automatic demo seeding is owned by the launcher.",
-        "exit_task": "MOD-027"
-      },
-      {
-        "source_file": "app/api/routers/admin.py",
-        "owner": "application_bootstrap",
-        "classification": "modelcatalog-internal",
-        "stores": "agent.model_catalog",
-        "init_effects": "Injected/delegated connection lifecycle; concrete binding may retain global initialization/attach effects, not proven by AST.",
         "exit_task": "MOD-027"
       },
       {

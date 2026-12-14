@@ -278,26 +278,26 @@ FAB_MODEL_API_KEY__QWEN38_27B_Q4KM=another-local-key
 
 ### 思考档位
 
-每个模型的能力声明可以带三个思考字段：
+原有 Qwen 模型登记沿用以下三个字段：
 
 - `thinking_effort`：默认档位，取值 `off`、`low`、`medium`、`high`、`xhigh`；
 - `thinking_effort_options`：向用户展示的档位子集，例如 `["low", "medium", "xhigh"]`；
   管理端不勾选的档位不会出现在客户端下拉框；
 - `reasoning_dialect`：`qwen`、`deepseek` 或 `openai`。不填时按 provider 和模型名推断。
 
-管理端「模型目录 → 操作 → 编辑能力」可以设置默认档位、勾选可见档位并选择方言；客户端
-原本的 Thinking 按钮已改为「思考强度」下拉框，选择 `off` 即关闭思考。服务端会拒绝不在
+管理端「模型目录 → 操作 → 编辑能力」在 **API Format** 中沿用 OpenAI Chat Completions，在 **Reasoning Parameters** 中配置 Qwen 的 `chat_template_kwargs`。这里也可以设置默认和可见档位。客户端
+使用「思考强度」下拉框。该历史登记的 `off` 会省略思考参数，使用服务默认设置；显式关闭需要部署支持相应的开关参数。服务端会拒绝不在
 可见档位内的默认档位，也会拒绝用户提交未开放的档位。
 
 请求同时保留旧的 `thinking` 布尔字段以兼容旧客户端；新客户端会发送
-`thinking_effort`。Qwen 方言把档位放进
+`thinking_effort`。Qwen 的聊天模板把档位放进
 `chat_template_kwargs={"enable_thinking": true, "reasoning_effort": ...}`，其中 `high`
-会映射为 Qwen 模板接受的 `xhigh`；DeepSeek 方言使用顶层 `thinking` 对象和
+会映射为 Qwen 模板接受的 `xhigh`。DeepSeek 的接口使用顶层 `thinking` 对象和
 `reasoning_effort`。
 
 ### 本地模型文件
 
-B002 的常规发布登记为 `qwen38-27b-q4km`，启用 Streaming、Tool calls 和 Thinking，使用 Qwen 方言，默认 `xhigh`，可选 `low / medium / xhigh`。B002 聊天界面首次切换到该模型时显示「关闭」，工程师可手动选择已登记的档位。已核对的本机登记关闭原生多模态。下方 JSON 展示另行加载视觉投影并登记多模态的配置。现场以管理员实际保存的能力声明为准。
+B002 的常规发布登记为 `qwen38-27b-q4km`，启用 Streaming、Tool calls 和 Thinking，使用 Qwen 聊天模板参数，默认 `xhigh`，可选 `low / medium / xhigh`。B002 聊天界面首次切换到该模型时显示「关闭」，工程师可手动选择已登记的档位。已核对的本机登记关闭原生多模态。下方 JSON 展示另行加载视觉投影并登记多模态的配置。现场以管理员实际保存的能力声明为准。
 
 跨版本升级需同时沿用实例运行库与本地模型配置文件。运行库存放发布状态和用户选择，本地文件提供同编号模型的连接与能力字段。若新建隔离预览后目录只显示内置模型，先核对两处路径。在确认缺少指定模型时，用上方发布接口按原登记恢复该条目，再分别核对管理端「编辑能力」和工程师端可选清单。单纯恢复登记无需调用推理或兼容性探针。
 

@@ -5,6 +5,8 @@ from uuid import uuid4
 import httpx
 
 from app.bootstrap.shift_checklist import ChecklistError, read_check
+from app.model_gateway.api_formats import FormatError
+from app.model_gateway.context_window import ContextWindowExceeded, capture_context_usage
 
 from ...bootstrap.duty_chat_skill import (
     ChatSkillRequest,
@@ -82,6 +84,14 @@ def persist_answer(runtime, principal, session_id, result, user_message, request
 
 
 async def run_chat_agent(runtime, request, principal, question, history, progress, **options):
+    with capture_context_usage() as sample:
+        result = await _run_chat_agent(runtime, request, principal, question, history, progress, **options)
+        if sample:
+            result["context_usage"] = sample.copy()
+        return result
+
+
+async def _run_chat_agent(runtime, request, principal, question, history, progress, **options):
     guard = current_turn() if employee(principal) else None
     if guard:
         guard.check()
@@ -279,8 +289,13 @@ class ChatService:
                 selected_effort = (
                     configured
                     if configured != "off" and configured in options
-                    else (options[0] if options else "high")
+                    else next((value for value in options if value != "off"), "high")
                 )
+        if thinking.get("explicit_controls"):
+            if request.thinking_effort is None and "thinking" not in request.model_fields_set:
+                selected_effort = thinking["effort"]
+            if options and selected_effort not in options:
+                raise runtime["http_problem"](400, "MODEL_CAPABILITY_UNSUPPORTED", "该档位未向工程师开放", False)
         if selected_effort != "off" and selected_effort not in options:
             raise runtime["http_problem"](
                 400,
@@ -372,7 +387,7 @@ class ChatService:
             if employee(principal):
                 current_turn().check()
             return result
-        except DutySkillError as exc:
+        except (DutySkillError, ContextWindowExceeded, FormatError) as exc:
             recorder.fail(str(exc))
             runtime["finish_agent_run"](principal, "error", model=selected_model, error=str(exc))
             raise runtime["http_problem"](exc.status, exc.code, str(exc), False) from None

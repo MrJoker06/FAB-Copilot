@@ -134,8 +134,13 @@ class EmployeePermissionTests(unittest.TestCase):
         owner = self.sign_in("MOCK014")
         self.assertEqual(self.checked(owner.get("/api/auth/me"))["main_department"], "MFG")
         self.assertEqual(owner.get("/admin").status_code, 200)
-        self.assertIn("MOCK014 · 主部门 MFG", owner.get("/").text)
-        self.assertEqual(self.checked(owner.get("/api/auth/permissions"))["management"]["departments"], OPEN)
+        self.assertIn("小满（MOCK014）", owner.get("/").text)
+        owner_profile = self.checked(owner.get("/api/auth/permissions"))
+        self.assertEqual(
+            (owner_profile["display_name"], owner_profile["main_department"], owner_profile["management"]["role"]),
+            ("小满", "MFG", "super_admin"),
+        )
+        self.assertEqual(owner_profile["management"]["departments"], OPEN)
         catalog = self.checked(owner.get("/api/capabilities", params={"department": "home"}))
         self.assertEqual((catalog["home"], catalog["departments"]), (None, OPEN))
         self.assertTrue(all(item.get("owner") is None for item in catalog["items"]))
@@ -158,6 +163,35 @@ class EmployeePermissionTests(unittest.TestCase):
         self.checked(successor.put(PEOPLE + "MOCK018/role", json={"role":"engineer"}), 409)
         self.assertEqual([(a, after["role"]) for a, _, _, after in self.audit("MOCK014")],
                          [("MOCK001", "super_admin"), ("MOCK018", "engineer")])
+
+    def test_profile_uses_the_configured_local_personnel_database(self):
+        path = self.root / "personnel.db"
+        with closing(sqlite3.connect(path)) as database, database:
+            database.execute(
+                "CREATE TABLE employees (ID_NO TEXT, department TEXT, display_name TEXT)"
+            )
+            database.executemany(
+                "INSERT INTO employees VALUES (?, ?, ?)",
+                [("MOCK001", "EPI", "Existing owner"), ("MOCK014", "MFG", "小满")],
+            )
+        with patch.dict(os.environ, {"FAB_MOCK_PERSONNEL_DATABASE_PATH": str(path)}):
+            self.checked(self.chief.put(PEOPLE + "MOCK014/role", json={"role": "super_admin"}))
+            owner = self.sign_in("MOCK014")
+            url = "/api/auth/permissions"
+            profile = self.checked(owner.get(url))
+            self.assertEqual(
+                (profile["display_name"], profile["main_department"], profile["management"]["role"]),
+                ("小满", "MFG", "super_admin"),
+            )
+            self.assertIn("小满（MOCK014）", owner.get("/").text)
+            with closing(sqlite3.connect(path)) as database, database:
+                database.execute(
+                    "UPDATE employees SET display_name = ? WHERE ID_NO = ?",
+                    ("Updated in database", "MOCK014"),
+                )
+            self.assertEqual(self.checked(owner.get(url))["display_name"], "Updated in database")
+            self.assertIn("Updated in database（MOCK014）", owner.get("/").text)
+            self.assertEqual(self.checked(owner.get(url))["management"]["departments"], OPEN)
 
     def test_default_snapshot_shrink_empty_and_revoke_on_existing_cookie(self):
         self.assertEqual(self.appoint()["departments"], OPEN)

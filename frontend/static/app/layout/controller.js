@@ -81,7 +81,7 @@
       panel.classList.add('agent-panel-focus');
       if (focusInput) {
         panel.scrollIntoView({ behavior: 'smooth', block: window.innerWidth <= 980 ? 'start' : 'nearest' });
-        window.setTimeout(() => $('#chatInput').focus({ preventScroll: true }), 350);
+        $('#chatInput').focus({ preventScroll: true });
       }
     }
 

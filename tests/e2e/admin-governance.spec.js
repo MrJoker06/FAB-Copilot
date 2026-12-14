@@ -77,6 +77,8 @@ test('E2E-ADMIN-002 disposable admin catalog publishes, probes, invalidates, ret
   await page.locator('#publishProviderModel').fill('fixture-compatibility');
   await page.locator('#publishBaseUrl').fill(baseUrl);
   await page.locator('#publishThinking').check();
+  for (const level of ['Low','High']) await page.locator('#publishThinking'+level).check();
+  expect(await page.locator('#publishThinkingEffort option:not(:disabled)').evaluateAll(items => items.map(i => i.value))).toEqual(['low','high']);
   await expect(page.locator('#publishReasoningDialect')).toHaveValue('');
   const published = page.waitForRequest(request => request.url().endsWith('/api/admin/models') && request.method() === 'POST');
   await page.locator('#confirmPublishModel').click();
@@ -85,10 +87,10 @@ test('E2E-ADMIN-002 disposable admin catalog publishes, probes, invalidates, ret
   expect(publishResponse.status(), await publishResponse.text()).toBe(201);
   const payload = publishRequest.postDataJSON();
   createdModelIds.push(modelId);
-  expect(Object.keys(payload.capabilities).sort()).toEqual(['native_multimodal', 'streaming', 'thinking', 'thinking_effort', 'thinking_effort_options', 'tool_calls']);
+  expect(Object.keys(payload.capabilities).sort()).toEqual(['native_multimodal', 'streaming', 'thinking', 'thinking_controls', 'thinking_effort', 'thinking_effort_options', 'tool_calls']);
   expect(payload.capabilities.thinking).toBe(true);
-  expect(payload.capabilities.thinking_effort).toBe('off');
-  expect(payload.capabilities.thinking_effort_options).toEqual(['low', 'medium', 'high']);
+  expect(payload.capabilities.thinking_effort).toBe('low');
+  expect(payload.capabilities.thinking_effort_options).toEqual(['low', 'high']);
   expect(JSON.stringify(payload)).not.toMatch(/api_key|token|secret/i);
   const row = page.locator('#modelCatalogBody tr').filter({has: page.getByText(modelId, {exact: true})});
   await expect(row).toBeVisible();
@@ -119,6 +121,7 @@ test('E2E-ADMIN-002 disposable admin catalog publishes, probes, invalidates, ret
   await userPage.locator('#modelSelect').selectOption(modelId);
   await userPage.locator('#saveModelSettings').click();
   await expect(userPage.locator('#thinkingEffort')).toBeEnabled();
+  expect(await userPage.locator('#thinkingEffort option').evaluateAll(items => items.map(item => item.value))).toEqual(['low', 'high']);
   await userPage.close();
   userPage = undefined;
   await page.goto('/admin');

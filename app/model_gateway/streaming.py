@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-import json
 import random
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
+
+from .api_formats import CHAT, prepare_request, validate_reply
+from .format_events import stream_chunks
 
 ProgressCallback = Callable[[dict], Any]
 NotifyCallback = Callable[[ProgressCallback | None, dict], Awaitable[None]]
@@ -25,19 +27,13 @@ async def stream_completion(
     *,
     notify: NotifyCallback,
     disclosure_checker: DisclosureChecker,
+    api_format: str = CHAT,
+    continuations: dict | None = None,
 ) -> tuple[dict, dict, str | None]:
-    """Parse an OpenAI-compatible SSE stream without exposing reasoning content.
-
-    Endpoint-level request shaping (for example chat-template system-message
-    flattening) belongs to ``app.model_gateway.gateway``; this function only
-    speaks the streaming protocol.
-    """
+    """Stream a model reply, keeping provider continuation data within the model session."""
     stream_state = stream_state if stream_state is not None else {}
-    payload = {
-        **request_payload,
-        "stream": True,
-        "stream_options": {"include_usage": True},
-    }
+    payload = prepare_request(request_payload, api_format, continuations=continuations)
+    pending_continuations = {} if continuations is not None else None
     content_parts: list[str] = []
     reasoning_parts: list[str] = []
     pending_answer_parts: list[str] = []
@@ -80,15 +76,10 @@ async def stream_completion(
         "POST", endpoint, headers=headers, json=payload
     ) as response:
         response.raise_for_status()
-        async for raw_line in response.aiter_lines():
-            line = raw_line.strip()
-            if not line or not line.startswith("data:"):
-                continue
-            data = line[5:].strip()
-            if data == "[DONE]":
+        async for chunk in stream_chunks(response, api_format, continuations=pending_continuations):
+            if chunk is None:
                 done_received = True
                 break
-            chunk = json.loads(data)
             response_id = response_id or chunk.get("id")
             if chunk.get("usage"):
                 usage = chunk["usage"]
@@ -183,6 +174,10 @@ async def stream_completion(
         for part in pending_answer_parts:
             await notify(progress, {"event": "answer_delta", "delta": part})
     stream_state["finish_reason"] = finish_reason
+    if api_format != CHAT:
+        validate_reply(request_payload, assistant)
+        if pending_continuations:
+            continuations.update(pending_continuations)
     stream_state["stream_duration_ms"] = round(
         (time.perf_counter() - stream_started) * 1000, 1
     )

@@ -344,7 +344,7 @@
       try {
         const [health, modelConfig] = await Promise.all([api('/api/health'), loadModelConfig()]);
         state.enterpriseContext = health.enterprise || null;
-        updateSystemStatus(modelConfig.api_key_configured ? (modelConfig.display_name || modelConfig.model) : '离线模式');
+        updateSystemStatus((modelConfig.model_connection_configured ?? modelConfig.api_key_configured) ? (modelConfig.display_name || modelConfig.model) : '离线模式');
         handleBuildVersion(health.build);
       } catch {
         $('#systemStatus').textContent = '数据源不可用';

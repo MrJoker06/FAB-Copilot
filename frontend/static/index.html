@@ -40,7 +40,12 @@
       <div><strong>Fab Insight</strong><small>PE / EE 值班工作台</small></div>
     </div>
     <div class="topbar-actions">
-      <div class="employee-account" __EMPLOYEE_HIDDEN__><button type="button" id="myPermissions" aria-haspopup="dialog" aria-label="我的权限" disabled><span id="employeeIdentity">__EMPLOYEE_ACCOUNT__</span> · 我的权限</button><button type="button" id="employeeLogout">退出登录</button></div>
+      <div class="employee-account" __EMPLOYEE_HIDDEN__>
+        <button type="button" id="myPermissions" class="account-trigger" aria-haspopup="dialog" aria-controls="employeePermissions" title="查看部门与权限" disabled>
+          <span id="employeeIdentity">__EMPLOYEE_ACCOUNT__</span><svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        </button>
+        <button type="button" id="employeeLogout">退出登录</button>
+      </div>
       <div class="system-status"><span class="status-dot"></span><span id="systemStatus">正在连接数据源</span></div>
       <button id="mobileAgentToggle" class="mobile-agent-toggle" title="显示或隐藏值班智能助手" aria-label="显示或隐藏值班智能助手" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-assistant"/></svg></button>
       <button id="modelSettingsButton" class="model-settings-button" title="模型设置"><span aria-hidden="true"><svg class="icon"><use href="#i-model"/></svg></span><span id="activeModelLabel">模型设置</span></button>
@@ -49,10 +54,32 @@
 
   <div id="versionBanner" class="version-banner" role="status" hidden><span>Fab Insight 已更新</span><button id="reloadApp" type="button">刷新页面</button><button id="dismissVersionBanner" type="button" aria-label="稍后处理"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
 
-  <dialog id="employeePermissions" class="app-dialog" aria-labelledby="myPermissionsTitle">
-    <div class="dialog-heading"><h2 id="myPermissionsTitle">我的权限</h2><form method="dialog"><button class="plain-btn">关闭</button></form></div>
-    <div class="dialog-body"><div id="employeeRights" aria-live="polite"></div><a href="/admin" id="myAdminLink" hidden>进入管理后台</a></div>
+  <dialog id="employeePermissions" class="app-dialog permissions-card" aria-labelledby="myPermissionsTitle">
+    <div class="dialog-heading"><h2 id="myPermissionsTitle">部门与权限</h2><form method="dialog"><button class="icon-btn" aria-label="关闭" title="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></form></div>
+    <div class="dialog-body permissions-body">
+      <p id="employeeRightsStatus" role="status" hidden></p>
+      <div id="employeeRights"></div>
+    </div>
+    <a href="/admin" id="myAdminLink" class="permission-admin-link" hidden>进入管理后台<svg class="icon" aria-hidden="true"><use href="#i-chevron-right"/></svg></a>
   </dialog>
+  <template id="employeeProfile">
+    <section class="permission-overview" aria-labelledby="permissionName">
+      <div class="permission-person">
+        <div><h3 id="permissionName"></h3><p id="permissionId"></p></div>
+        <span id="permissionRole" class="permission-role"></span>
+      </div>
+      <dl class="permission-scope">
+        <div><dt>主部门</dt><dd id="permissionHome"></dd></div>
+        <div id="permissionManagement" hidden><dt>管辖部门</dt><dd id="permissionDepartments"></dd></div>
+      </dl>
+    </section>
+    <section class="permission-grants" aria-labelledby="supportTitle"><h3 id="supportTitle">当前及待生效支援</h3><ul id="permissionSupport"></ul></section>
+    <section class="permission-grants" aria-labelledby="recentSupportTitle"><h3 id="recentSupportTitle">近期失效支援</h3><ul id="permissionHistory"></ul></section>
+  </template>
+  <template id="permissionGrantRow"><li class="permission-record">
+    <div><strong data-grant-department></strong><span class="grant-status" data-grant-status></span></div>
+    <p data-grant-period></p><p data-grant-actors></p>
+  </li></template>
   <div class="app-shell">
     <aside class="sidebar" aria-label="主导航">
       <button class="nav-item __ACTIVE_reports__" data-view="reports" title="基础报表" __CURRENT_reports__><span aria-hidden="true"><svg class="icon"><use href="#i-reports"/></svg></span><span>基础报表</span></button>
@@ -300,7 +327,14 @@
         <div id="chatAttachment" class="chat-attachment" hidden></div>
         <textarea id="chatInput" rows="3" maxlength="4000" placeholder="描述当班问题、设备或批次异常…" required></textarea>
         <div id="chatScopeChoices" class="cap-choices" hidden></div>
-        <div class="chat-actions"><span id="chatHint">基于历史数据库与厂内知识</span><div class="chat-action-buttons"><button type="button" class="thinking-toggle" data-chat-skill aria-haspopup="dialog">选择技能</button><select id="thinkingEffort" class="thinking-toggle thinking-select" aria-label="思考强度" title="当前模型不支持 Thinking" disabled><option value="off">Thinking 关闭</option></select><button id="sendButton" type="submit" class="send-btn" aria-label="发送">发送</button></div></div>
+        <div class="chat-actions"><span id="chatHint">基于历史数据库与厂内知识</span><div class="chat-action-buttons"><button type="button" class="thinking-toggle" data-chat-skill aria-haspopup="dialog">选择技能</button><select id="thinkingEffort" class="thinking-toggle thinking-select" aria-label="思考强度" title="当前模型不支持 Thinking" disabled><option value="off">Thinking 关闭</option></select><span id="chatContextMeter" class="chat-context-meter">
+            <button type="button" id="contextTrigger" class="context-trigger" aria-label="上下文使用情况" aria-describedby="contextPopup" aria-expanded="false">
+              <span class="context-ring" aria-hidden="true"><span id="contextFill" hidden></span></span>
+            </button>
+            <span id="contextPopup" class="context-popup" role="tooltip" hidden>
+              <strong>上下文使用情况</strong><span id="contextReading">尚无用量</span><span id="contextDetail">等待读取模型配置。</span>
+            </span>
+          </span><button id="sendButton" type="submit" class="send-btn" aria-label="发送">发送</button></div></div>
       </form>
     </aside>
   </div>
@@ -399,6 +433,7 @@
       <div class="dialog-body">
         <label class="field-label" for="modelSelect">模型</label>
         <select id="modelSelect" required></select>
+        <p id="selectedWindow" class="model-window-note"></p>
         <div id="modelSettingsMessage" class="settings-message" hidden></div>
       </div>
       <div class="dialog-actions"><button id="cancelModelSettings" type="button" class="secondary-btn">取消</button><button id="saveModelSettings" type="submit" class="primary-btn">应用设置</button></div>

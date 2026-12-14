@@ -13,6 +13,8 @@ from typing import Any
 
 import httpx
 
+from .api_formats import CHAT, MESSAGES, OLLAMA, FormatError, allows_keyless_request, prepare_request, validate_reply
+from .format_events import stream_chunks
 from .gateway import ModelEndpoint
 
 
@@ -48,11 +50,23 @@ def provider_request_options(
     dialect: str = "",
 ) -> dict:
     """The only provider-specific request options used by runtime and probes."""
+    if dialect == "service_default":
+        return {}
+    if dialect.startswith("ollama_"):
+        if not thinking or effort == "off":
+            return {"think": None if dialect == "ollama_default" else False}
+        return {"think": True if dialect == "ollama_toggle" else effort}
+    if dialect.endswith("_toggle"):
+        active = thinking and effort != "off"
+        if dialect == "qwen_toggle":
+            return {"chat_template_kwargs": {"enable_thinking": active}}
+        if dialect == "deepseek_toggle":
+            return {"thinking": {"type": "enabled" if active else "disabled"}}
     if not thinking or effort == "off":
-        if provider == "deepseek":
+        if (dialect or provider) == "deepseek":
             return {"thinking": {"type": "disabled"}}
         return {}
-    selected = effort if effort in {"low", "medium", "high", "xhigh"} else "high"
+    selected = effort or "high"
     resolved = dialect or ("qwen" if "qwen" in str(model).lower() else provider)
     if resolved == "qwen":
         # Qwen's chat template supports ``enable_thinking`` and its own effort
@@ -64,12 +78,19 @@ def provider_request_options(
                 "reasoning_effort": qwen_effort,
             }
         }
-    if provider == "deepseek":
+    if resolved == "deepseek":
         return {
             "thinking": {"type": "enabled"},
             "reasoning_effort": selected,
         }
     return {"reasoning_effort": selected}
+
+
+def preview_reasoning_parameters(fmt, provider, model, dialect, enabled, level):
+    """Project the real runtime encoder onto just the request's thinking fields."""
+    params = provider_request_options(provider, enabled and level != "off", level, model, dialect)
+    payload = prepare_request({"model": model, "messages": [], **params}, fmt)
+    return {k: payload[k] for k in ("think", "thinking", "reasoning", "reasoning_effort", "output_config", "chat_template_kwargs") if k in payload}
 
 
 def compatibility_limits(timeout_seconds: float | None, context_chars: int | None) -> tuple[float, int]:
@@ -101,14 +122,13 @@ def _provider_error_detail(body: bytes) -> str:
     return message[:300] if isinstance(message, str) else ""
 
 
-async def _stream_probe(client: httpx.AsyncClient, endpoint: str, headers: dict, payload: dict) -> dict:
+async def _stream_probe(client: httpx.AsyncClient, endpoint: str, headers: dict, payload: dict, fmt=CHAT, continuations=None) -> dict:
     saw_done = False
     content: list[str] = []
     tool_calls: dict[int, dict] = {}
     reasoning: list[str] = []
-    event_count = byte_count = 0
     try:
-        async with client.stream("POST", endpoint, headers=headers, json={**payload, "stream": True}) as response:
+        async with client.stream("POST", endpoint, headers=headers, json=prepare_request(payload, fmt, include_usage=False, continuations=continuations)) as response:
             if response.status_code >= 400:
                 try:
                     body = await response.aread()
@@ -121,24 +141,15 @@ async def _stream_probe(client: httpx.AsyncClient, endpoint: str, headers: dict,
                     response.status_code,
                     _provider_error_detail(body),
                 )
-            if "text/event-stream" not in response.headers.get("content-type", "").lower():
-                raise ModelCompatibilityError("模型响应不是 SSE 事件流", False, "content_type")
-            async for raw in response.aiter_lines():
-                event_count += 1; byte_count += len(raw.encode("utf-8", "replace"))
-                if event_count > MAX_SSE_EVENTS or byte_count > MAX_SSE_BYTES:
-                    raise ModelCompatibilityError("模型 SSE 响应超过安全上限", False, "response_limit")
-                line = raw.strip()
-                if not line or not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
-                if data == "[DONE]":
+            expected = "application/x-ndjson" if fmt == OLLAMA else "text/event-stream"
+            if expected not in response.headers.get("content-type", "").lower():
+                raise ModelCompatibilityError("模型响应 Content-Type 与 API Format 不匹配", False, "content_type")
+            async for chunk in stream_chunks(response, fmt, max_lines=MAX_SSE_EVENTS, max_bytes=MAX_SSE_BYTES, continuations=continuations):
+                if chunk is None:
                     saw_done = True
                     break
-                try:
-                    chunk = json.loads(data)
-                except json.JSONDecodeError as exc:
-                    raise ModelCompatibilityError("模型返回了不合法的 SSE JSON", False, "malformed_sse") from exc
-                if not isinstance(chunk, dict): raise ModelCompatibilityError("模型 SSE JSON 根对象无效", False, "protocol")
+                if chunk.get("usage") and chunk.get("choices") == []:
+                    continue
                 choices = chunk.get("choices")
                 if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict): raise ModelCompatibilityError("模型 SSE choices 无效", False, "protocol")
                 delta = choices[0].get("delta")
@@ -168,6 +179,8 @@ async def _stream_probe(client: httpx.AsyncClient, endpoint: str, headers: dict,
                     if not isinstance(function, dict): raise ModelCompatibilityError("模型 SSE tool function 无效", False, "protocol")
                     target["function"]["name"] += str(function.get("name") or "")
                     target["function"]["arguments"] += str(function.get("arguments") or "")
+    except FormatError as exc:
+        raise ModelCompatibilityError(str(exc), False, exc.category) from exc
     except ModelCompatibilityError:
         raise
     except (httpx.TimeoutException, httpx.RequestError) as exc:
@@ -204,23 +217,43 @@ async def check_model_transport(
     context_chars: int | None = None,
     client: httpx.AsyncClient | None = None,
     application_probe: ApplicationProbe | None = None,
+    reasoning_settings: dict | None = None,
 ) -> dict:
     """Check transport capabilities and optionally run a trusted host probe."""
-    if not getattr(connection, "api_key", ""):
+    if not getattr(connection, "api_key", "") and not allows_keyless_request(getattr(connection, "api_format", CHAT)):
         raise ModelCompatibilityError("服务器未配置模型 API Key，不能发布模型", False, "missing_key")
     if capabilities.get("streaming") is not True or capabilities.get("tool_calls") is not True:
         raise ModelCompatibilityError("当前 Agent 要求 Streaming 和 Tool calls 能力均为 true", False, "required_capability")
     timeout_seconds, context_chars = compatibility_limits(timeout_seconds, context_chars)
     model_endpoint = ModelEndpoint.from_connection(connection)
-    endpoint = model_endpoint.chat_completions_url
+    endpoint = model_endpoint.request_url
     headers = model_endpoint.headers()
     started = time.perf_counter()
     owned_client = client is None
     client = client or httpx.AsyncClient(timeout=httpx.Timeout(timeout_seconds), follow_redirects=False)
     checks: list[dict] = []
-    standard_probe_options = provider_request_options(connection.provider, False)
+    continuations = {}
+
+    async def send(payload):
+        result = await _stream_probe(client, endpoint, headers, payload, model_endpoint.api_format, continuations)
+        if model_endpoint.api_format != CHAT:
+            try:
+                validate_reply(payload, result)
+            except FormatError as exc:
+                raise ModelCompatibilityError(str(exc), False, exc.category) from exc
+        return result
+
+    settings = reasoning_settings or {
+        "dialect": capabilities.get("reasoning_dialect", "") if model_endpoint.api_format == CHAT else "openai",
+        "options": capabilities.get("thinking_effort_options", []),
+    }
+    standard_probe_options = provider_request_options(connection.provider, False, dialect=settings["dialect"])
+    active_level = next((v for v in settings["options"] if v != "off"), "high")
+    active_thinking = provider_request_options(
+        connection.provider, True, active_level, connection.model, settings["dialect"],
+    )
     try:
-        basic = await _stream_probe(client, endpoint, headers, {
+        basic = await send({
             "model": connection.model, "messages": [{"role": "user", "content": "Reply exactly: ok"}], "max_tokens": 8, **standard_probe_options,
         })
         if not basic["content"].strip():
@@ -232,19 +265,19 @@ async def check_model_transport(
             "messages": [{"role": "user", "content": "Call compatibility_probe with valid JSON arguments: {\"ok\": true}."}],
             "max_tokens": TOOL_PROBE_MAX_TOKENS,
             "tools": [{"type": "function", "function": {"name": tool_name, "description": "Compatibility probe", "parameters": {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "additionalProperties": False}}}],
-            **provider_request_options(connection.provider, bool(capabilities.get("thinking"))),
+            **(active_thinking if capabilities.get("thinking") else standard_probe_options),
         }
         deepseek_thinking_tool_probe = capabilities.get("thinking") and connection.provider == "deepseek"
-        if deepseek_thinking_tool_probe:
-            tool_payload.update(provider_request_options(connection.provider, True))
+        if deepseek_thinking_tool_probe or (capabilities.get("thinking") and model_endpoint.api_format == MESSAGES):
+            tool_payload.update(active_thinking)
         else:
             tool_payload["tool_choice"] = {"type": "function", "function": {"name": tool_name}}
-        tool = await _stream_probe(client, endpoint, headers, tool_payload)
-        if capabilities.get("thinking") and connection.provider == "deepseek" and not tool["reasoning_content"].strip():
+        tool = await send(tool_payload)
+        if deepseek_thinking_tool_probe and not tool["reasoning_content"].strip():
             raise ModelCompatibilityError("Thinking 工具调用未返回 reasoning 内容", False, "thinking_tool")
         tool_call = _validated_probe_tool_call(tool, tool_name)
         checks.append({"name": "tool_calls", "status": "passed"})
-        context = await _stream_probe(client, endpoint, headers, {
+        context = await send({
             "model": connection.model, "messages": [{"role": "user", "content": ("x " * ((context_chars // 2) + 1))[:context_chars]}], "max_tokens": 4, **standard_probe_options,
         })
         if not context["content"].strip():
@@ -252,7 +285,7 @@ async def check_model_transport(
         checks.append({"name": "context_load", "status": "passed"})
         if application_probe is not None:
             async def send_application_probe(payload: dict) -> dict:
-                return await _stream_probe(client, endpoint, headers, {
+                return await send({
                     **payload, "model": connection.model, **standard_probe_options,
                 })
 
@@ -264,12 +297,12 @@ async def check_model_transport(
                 raise ModelCompatibilityError("模型兼容性请求超时", True, "timeout") from exc
             checks.append({"name": check_name, "status": "passed"})
         if capabilities.get("thinking"):
-            thinking = await _stream_probe(client, endpoint, headers, {"model": connection.model, "messages": [{"role": "user", "content": "Reply ok"}], "max_tokens": THINKING_PROBE_MAX_TOKENS, **provider_request_options(connection.provider, True)})
+            thinking = await send({"model": connection.model, "messages": [{"role": "user", "content": "Reply ok"}], "max_tokens": THINKING_PROBE_MAX_TOKENS, **active_thinking})
             if not thinking["content"].strip() or (connection.provider == "deepseek" and not thinking["reasoning_content"].strip()):
                 raise ModelCompatibilityError("Thinking 答案探针未返回有效响应", False, "thinking_answer")
             checks.append({"name": "thinking_answer", "status": "passed"})
             assistant_message = {"role": "assistant", "content": "", "tool_calls": [tool_call]}
-            if connection.provider == "deepseek":
+            if model_endpoint.api_format == OLLAMA or connection.provider == "deepseek":
                 assistant_message["reasoning_content"] = tool["reasoning_content"]
             roundtrip_payload = {
                 "model": connection.model,
@@ -279,17 +312,17 @@ async def check_model_transport(
                 ],
                 "tools": tool_payload["tools"],
                 "max_tokens": THINKING_PROBE_MAX_TOKENS,
-                **provider_request_options(connection.provider, True),
+                **active_thinking,
             }
             if connection.provider != "deepseek":
                 roundtrip_payload["tool_choice"] = "auto"
-            roundtrip = await _stream_probe(client, endpoint, headers, roundtrip_payload)
+            roundtrip = await send(roundtrip_payload)
             if not roundtrip["content"].strip() or roundtrip["tool_calls"]:
                 raise ModelCompatibilityError("Thinking 工具续接未返回最终正文", False, "thinking_tool_roundtrip")
             checks.append({"name": "thinking_tool_roundtrip", "status": "passed"})
         if capabilities.get("native_multimodal"):
             try:
-                image = await _stream_probe(client, endpoint, headers, {"model": connection.model, "messages": [{"role": "user", "content": [{"type": "text", "text": "Identify the 16x16 black image. Reply exactly BLACK."}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAEElEQVR42mNgGAWjYBTAAAADEAAB1y2EYwAAAABJRU5ErkJggg=="}}]}], "max_tokens": 8, **standard_probe_options})
+                image = await send({"model": connection.model, "messages": [{"role": "user", "content": [{"type": "text", "text": "Identify the 16x16 black image. Reply exactly BLACK."}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAEElEQVR42mNgGAWjYBTAAAADEAAB1y2EYwAAAABJRU5ErkJggg=="}}]}], "max_tokens": 8, **standard_probe_options})
             except ModelCompatibilityError as exc:
                 if exc.category == "http" and exc.http_status in {400, 404, 415, 422}:
                     raise ModelCompatibilityError("模型不具备原生多模态能力（图片输入被模型拒绝）", False, "multimodal", exc.http_status) from exc

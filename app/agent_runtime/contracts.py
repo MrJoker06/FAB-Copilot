@@ -14,6 +14,11 @@ ProgressCallback = Callable[[dict], Any]
 AgentRunResult: TypeAlias = dict[str, Any]
 
 
+def model_connection_configured(connection: Any) -> bool:
+    """The configured connection owns its credential policy."""
+    return bool(connection.api_key) or getattr(connection, "credential_optional", False)
+
+
 @dataclass(frozen=True, slots=True)
 class AgentRunRequest:
     """The legacy Agent implementation input without normalization or copies."""

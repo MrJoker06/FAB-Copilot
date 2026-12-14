@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from contextlib import closing, suppress
+from dataclasses import replace
 import json
 import os
 from pathlib import Path
@@ -347,15 +348,17 @@ def scan_browser_test_artifacts(root: Path) -> None:
             raise RuntimeError("browser-test fixture key leaked into isolated artifacts")
 
 
-def install_browser_test_compatibility_key() -> None:
+def install_browser_test_compatibility_key(fixture_base: str) -> None:
     """Inject the dummy key only into the disposable server's probe connection."""
     import app.main as main
-    from app.core.settings import ModelConnection
     original = main.check_model_compatibility
 
     async def probe(connection, capabilities, **kwargs):
-        fixture_connection = ModelConnection(connection.provider, BROWSER_TEST_FIXTURE_KEY, connection.base_url, connection.model)
-        return await original(fixture_connection, capabilities, **kwargs)
+        if urlparse(connection.base_url).hostname not in {"127.0.0.1", "localhost", "::1"}:
+            raise ValueError("Browser test model probes require a loopback fixture")
+        if connection.base_url == fixture_base or connection.base_url.startswith(fixture_base + "/"):
+            connection = replace(connection, api_key=BROWSER_TEST_FIXTURE_KEY)
+        return await original(connection, capabilities, **kwargs)
 
     main.check_model_compatibility = probe
 
@@ -430,7 +433,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=parse_port, default=DEFAULT_PORT)
     args = parser.parse_args(argv)
-    temporary = Path(tempfile.mkdtemp(prefix="fab-insight-browser-"))
+    owned_name = os.environ.get("FAB_PW_SNAPSHOT_NAME", "")
+    if owned_name:
+        import re
+        if not re.fullmatch(r"fab-insight-browser-[A-Za-z0-9]{6}", owned_name):
+            raise ValueError("invalid browser test snapshot name")
+        temporary = Path(tempfile.gettempdir()).resolve() / owned_name
+        if temporary.is_symlink() or not temporary.is_dir() or any(temporary.iterdir()):
+            raise ValueError("the test runner must supply its own empty temporary directory")
+    else:
+        temporary = Path(tempfile.mkdtemp(prefix="fab-insight-browser-"))
     try:
         print(stage_message("snapshot-preparation", status="start", root=temporary), flush=True)
         from local_openai_protocol_fixture import LocalOpenAIProtocolFixture
@@ -441,13 +453,16 @@ def main(argv: list[str] | None = None) -> int:
             os.environ.clear()
             os.environ.update(environment)
             os.chdir(PROJECT_DIR)
-            install_browser_test_compatibility_key()
+            install_browser_test_compatibility_key(fixture.base_url)
             print(stage_message("port-start", host="127.0.0.1", port=args.port), flush=True)
             run_server(args.port)
     finally:
-        if temporary.exists():
-            scan_browser_test_artifacts(temporary)
-        shutil.rmtree(temporary, ignore_errors=True)
+        try:
+            if temporary.exists():
+                scan_browser_test_artifacts(temporary)
+        finally:
+            if temporary.exists():
+                shutil.rmtree(temporary)
     return 0
 
 

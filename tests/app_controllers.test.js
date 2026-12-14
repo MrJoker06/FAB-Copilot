@@ -43,23 +43,25 @@ test('knowledge controller preserves personal listing query, stale mode guard an
 test('model controller sends the original settings POST payload and reconciles Thinking effort through injected facade', async () => {
   const nodes = {
     '#activeModelLabel': element(), '#agentMode': element(), '#modelSelect': element({ value: 'model-b' }),
-    '#thinkingEffort': element({ value: 'medium', disabled: true }),
+    '#thinkingEffort': element({ value: 'low', disabled: true }),
     '#saveModelSettings': element(), '#modelSettingsMessage': element(), '#modelDialog': element({ open: false }),
   };
   const requests = [];
   const controller = model.createModelController({
     state: { modelConfig: null }, $: selector => nodes[selector], escapeHtml: value => String(value), showToast() {}, updateSystemStatus() {},
     thinkingControl: {
+      defaultEffort: config => config.thinking.effort,
       options: () => [{value: 'off', label: '关闭'}, {value: 'low', label: '低'}, {value: 'medium', label: '中'}],
       reconcile: (config, effort) => ({ enabled: config.model === 'model-b' && effort !== 'off', supported: config.model === 'model-b', effort: config.model === 'model-b' ? effort : 'off' }),
     },
-    api: async (url, options) => { requests.push([url, options]); return { model: 'model-b', display_name: 'Model B', allowed_models: ['model-b'] }; },
+    api: async (url, options) => { requests.push([url, options]); return { model: 'model-b', display_name: 'Model B', allowed_models: ['model-b'], thinking: { effort: 'medium' } }; },
     windowImpl: { setTimeout() { return 1; } }, alertImpl() {},
   });
   await controller.saveModelSettings({ preventDefault() {} });
   assert.equal(requests[0][0], '/api/settings/model');
   assert.equal(requests[0][1].method, 'POST');
   assert.equal(requests[0][1].body, JSON.stringify({ model: 'model-b' }));
+  assert.equal(nodes['#modelSettingsMessage'].textContent, '已切换到 Model B');
   assert.equal(nodes['#thinkingEffort'].disabled, false);
   assert.equal(nodes['#thinkingEffort'].value, 'medium');
   assert.equal(controller.thinkingEffort(), 'medium');

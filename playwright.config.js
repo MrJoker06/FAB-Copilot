@@ -1,6 +1,18 @@
 const { defineConfig, devices } = require('@playwright/test');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const port = Number(process.env.PLAYWRIGHT_PORT || 8899);
+// The test runner outlives its web server, including on Windows where Playwright
+// can terminate the server before Python gets to run its finally block.
+if (!process.env.FAB_PW_SNAPSHOT_NAME) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fab-insight-browser-'));
+  process.env.FAB_PW_SNAPSHOT_NAME = path.basename(root);
+  process.once('exit', () => {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 4, retryDelay: 150 });
+  });
+}
 
 module.exports = defineConfig({
   testDir: './tests/e2e',
@@ -33,6 +45,7 @@ module.exports = defineConfig({
   }],
   webServer: {
     command: `python scripts/run_browser_test_server.py --port ${port}`,
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 10000 },
     url: `http://127.0.0.1:${port}/api/health`,
     reuseExistingServer: false,
     timeout: 300_000,

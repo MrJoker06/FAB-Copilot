@@ -12,7 +12,7 @@ _PAGE_VIEWS = ("dashboard", "reports", "commonality", "procedures", "autosystem"
 
 
 def create_router(deps: NamespaceProvider) -> RouterBundle:
-    def render_versioned_page(page: Literal["index", "admin"], view: str | None = None, employee=None) -> HTMLResponse:
+    def render_versioned_page(page: Literal["index", "admin"], view: str | None = None, employee=None, display_name: str | None = None) -> HTMLResponse:
         runtime = deps()
         template = runtime["_VERSIONED_PAGE_TEMPLATES"].get(page)
         if template is None:
@@ -22,10 +22,6 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
         )
         html = html.replace("__EMPLOYEE_MODE__", "on" if employee else "off")
         if page == "index":
-            account = ""
-            if employee:
-                account = f"{escape(employee.user_id)} · 主部门 {escape(employee.main_department)}"
-            html = html.replace("__EMPLOYEE_ACCOUNT__", account)
             html = html.replace("__EMPLOYEE_HIDDEN__", "" if employee else "hidden")
             selected = "procedures" if view == "cases" else view
             selected = selected if selected in _PAGE_VIEWS else "dashboard"
@@ -33,13 +29,18 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
             for name in _PAGE_VIEWS:
                 html = html.replace(f"__ACTIVE_{name}__", "active" if name == selected else "")
                 html = html.replace(f"__CURRENT_{name}__", 'aria-current="page"' if name == selected else "")
+            account = ""
+            if employee:
+                account = f"{display_name}（{employee.user_id}）" if display_name else employee.user_id
+            html = html.replace("__EMPLOYEE_ACCOUNT__", escape(account))
         return HTMLResponse(
             html, headers={"Cache-Control": "no-cache, no-store, must-revalidate"}
         )
 
-    async def index(request: Request, view: str | None = None):
+    def index(request: Request, view: str | None = None):
         employee = deps()["current_principal"]() if getattr(request.state, "employee_id", None) else None
-        return render_versioned_page("index", view, employee)
+        name = request.state.employee_sources.display_name(employee.user_id) if employee else None
+        return render_versioned_page("index", view, employee, display_name=name)
 
     async def admin_index(request: Request):
         employee = deps()["current_principal"]() if getattr(request.state, "employee_id", None) else None

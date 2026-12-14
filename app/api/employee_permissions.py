@@ -54,8 +54,10 @@ def create_router(current_admin):
     @router.get("/api/auth/permissions")
     def mine(request: Request):
         user = current_principal()
+        profile = request.state.employee_access.profile(user.user_id, user.main_department)
+        profile["display_name"] = request.state.employee_sources.display_name(user.user_id)
         return JSONResponse(
-            request.state.employee_access.profile(user.user_id, user.main_department),
+            profile,
             headers={"Cache-Control": "no-store"},
         )
 

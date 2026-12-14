@@ -154,6 +154,22 @@ class EmployeeLoginTests(unittest.TestCase):
             self.client.get("/api/reports/directory"), 401, "EMPLOYEE_LOGIN_REQUIRED"
         )
 
+    def test_display_name_is_optional_and_escaped_for_the_signed_in_employee(self):
+        self.assertEqual(self.login("000042").status_code, 200)
+        for name, label, expected_name in [
+            ("  A & <B>  ", "A &amp; &lt;B&gt;（000042）", "A & <B>"),
+            ("   ", "000042", None),
+            (None, "000042", None),
+        ]:
+            with self.subTest(name=name), patch(
+                "app.demo_data.employee_directory._DISPLAY_NAMES", {"000042": name}
+            ):
+                page = self.client.get("/")
+                self.assertEqual(page.status_code, 200)
+                self.assertIn(f'<span id="employeeIdentity">{label}</span>', page.text)
+                profile = self.client.get("/api/auth/permissions").json()
+                self.assertEqual((profile["display_name"], profile["main_department"]), (expected_name, "PH"))
+
     def test_unavailable_sources_do_not_issue_identity_from_a_password_or_personnel_row_alone(
         self,
     ):

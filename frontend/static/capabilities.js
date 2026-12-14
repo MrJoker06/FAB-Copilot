@@ -47,10 +47,17 @@ function bindAbilities() {
     f.scope.value = x.registered ? (x.access ? 'module' : 'common') : '';
     f.owner.value = x.access?.owner || ''; f.readers.value = (x.access?.readers || []).join('，');
     f.groups.value = x.groups.join('，'); f.enabled.checked = x.registered ? x.enabled : true; syncScope();
-    const users = abilityItems.filter(a => a.requires && Object.hasOwn(a.requires, x.name)).map(a => a.title || a.name);
-    const detail = x.kind === 'tool' ? {输入:x.inputSchema,输出:x.outputSchema || '未声明',依赖此工具的技能:users} :
-      {包状态:x.availability_issue || '可注册',所需工具:x.requires,缺少的依赖:x.missing,说明:x.instructions};
-    $('[data-ability-details]').textContent = x.description + '\n\n' + JSON.stringify(detail, null, 2);
+    const info = $('[data-ability-details]'), viewer = $('[data-ability-interface]');
+    viewer.hidden = x.kind !== 'tool';
+    if (x.kind === 'tool') {
+      const users = abilityItems.filter(a => a.requires && Object.hasOwn(a.requires, x.name)).map(a => a.title || a.name);
+      info.textContent = x.description + '\n\n依赖此工具的技能：' + (users.join('、') || '无');
+      viewer.replaceChildren(window.FabCapabilityCards.toolInterfaceButton(x));
+    } else {
+      const detail = {包状态:x.availability_issue || '可注册',所需工具:x.requires,缺少的依赖:x.missing,说明:x.instructions};
+      info.textContent = x.description + '\n\n' + JSON.stringify(detail, null, 2);
+      viewer.replaceChildren();
+    }
     $('[data-ability-error]').textContent = '';
   };
   function open(name) {

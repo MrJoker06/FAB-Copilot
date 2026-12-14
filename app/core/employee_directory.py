@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -80,6 +81,20 @@ class EmployeeSources:
     # Password verifier returns its authenticated ID_NO, or None on mismatch.
     verify: Callable[[str, str], str | None]
     department: Callable[[str], str]
+    lookup_name: Callable[[str], str | None] | None = None
+
+    def display_name(self, employee_id: str) -> str | None:
+        """Optional presentation data, resolved only for the signed-in employee."""
+        if self.lookup_name is None:
+            return None
+        try:
+            name = self.lookup_name(employee_id)
+        except Exception:
+            logging.getLogger(__name__).warning("Employee display name lookup unavailable")
+            return None
+        if isinstance(name, str) and name.strip():
+            return name.strip()
+        return None
 
     def authenticate(self, submitted_id: str, password: str) -> str:
         mismatch = LoginProblem(401, "EMPLOYEE_CREDENTIALS_INVALID", "工号或密码不正确")

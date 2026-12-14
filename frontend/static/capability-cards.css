@@ -1,15 +1,37 @@
-.cap-catalog {width:min(940px,94vw);max-width:94vw;max-height:88vh;overflow:auto}
+.cap-catalog {width:min(60rem,94vw);max-width:94vw;max-height:88vh}
+.cap-catalog[open] {display:flex;flex-direction:column}
+.cap-catalog .dialog-heading,.cap-catalog .cap-toolbar,.cap-catalog .cap-status {flex:none}
+.cap-catalog .dialog-body {display:flex;flex-direction:column;min-height:0}
 .cap-toolbar,.cap-top,.cap-meta,.cap-actions,.cap-heading-actions,.cap-choices {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
 .cap-toolbar {padding:.3rem 0 .8rem}
 .cap-toolbar label {display:flex;align-items:center;gap:.5rem;font-size:.85rem;white-space:nowrap}
 .cap-toolbar select,.cap-toolbar input {max-width:100%;min-height:2.15rem;border:1px solid #b6c8cb;border-radius:5px;background:white;color:#1d3940;padding:.3rem .65rem}
-.cap-toolbar input {flex:1 1 10rem}
+.cap-toolbar input {flex:1 1 10rem;min-width:0}
+.cap-toolbar select {
+  width:auto;
+  padding-inline-end:2rem;
+  background:white var(--select-arrow) no-repeat right .6rem center / .875rem;
+}
+.cap-catalog .cap-toolbar input {
+  padding-inline-start:2.1rem;
+  background:white var(--search-icon) no-repeat .6rem center / 1rem;
+}
 .cap-grid {
   display:grid;
   grid-template-columns:repeat(auto-fill,min(100%,18rem));
   grid-auto-rows:16rem;
   align-content:start;
   gap:12px;
+}
+.cap-catalog .cap-grid {
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr));
+  scrollbar-gutter:stable;
+}
+@media (min-width:64rem) {
+  .cap-catalog .cap-grid {
+    grid-template-columns:repeat(3,minmax(0,18rem));
+    justify-content:space-between;
+  }
 }
 .cap-card {
   box-sizing:border-box;
@@ -39,8 +61,43 @@
 .cap-detail {min-width:0;max-width:100%;font-size:.82rem}
 .cap-card pre,.cap-preview pre {font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
 .cap-preview pre {max-height:17rem;overflow:auto}
+.cap-interface-dialog {
+  box-sizing:border-box;
+  position:fixed;
+  inset:0;
+  width:min(52rem,calc(100vw - 2rem));
+  max-height:min(80dvh,46rem);
+  margin:auto;
+  padding:0;
+  border:1px solid #b9cacc;
+  border-radius:10px;
+  background:#fff;
+  color:#172f36;
+  box-shadow:0 16px 48px rgb(20 44 51 / 20%);
+  overflow:hidden;
+}
+.cap-interface-dialog[open] {display:flex;flex-direction:column}
+.cap-interface-dialog::backdrop {background:rgb(21 40 46 / 32%)}
+.cap-interface-heading {display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 1.2rem;border-bottom:1px solid #d5e0e1}
+.cap-interface-heading h2 {min-width:0;margin:0;font-size:1rem;line-height:1.4;overflow-wrap:anywhere}
+.cap-interface-heading button {flex:none}
+.cap-interface-dialog .cap-interface-json {
+  min-height:0;
+  margin:0;
+  padding:1rem 1.2rem;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-gutter:stable;
+  background:#f6f9f9;
+  color:#183a40;
+  font: .875rem/1.6 ui-monospace,Consolas,monospace;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+.cap-interface-json:focus-visible {outline:2px solid #087b89;outline-offset:-2px}
 .cap-card code {display:block;margin:.6rem 0;color:#365661}
 .cap-action,.cap-choices button,.cap-toolbar button {font:inherit;font-size:.83rem;border:1px solid #a3c1c3;border-radius:5px;padding:.36rem .7rem;background:white;color:#09585a;cursor:pointer}
+.cap-toolbar :is(button,select,input) {height:2.25rem;margin:0;font-size:.875rem}
 .cap-toolbar button[aria-pressed=true] {background:#075e63;color:white;border-color:#075e63}
 .cap-action:hover,.cap-choices button:hover {background:#eaf4f2}
 .cap-action:focus-visible,.cap-choices button:focus-visible {outline:2px solid #087b89;outline-offset:2px}
@@ -49,4 +106,8 @@
 .cap-preview {display:grid;gap:.6rem;font-size:.88rem}
 .cap-status {font-size:.84rem;color:#38565e}
 .cap-status:empty {display:none}
-@media(max-width:600px){.cap-toolbar label{flex-wrap:wrap}.cap-heading-actions{justify-content:flex-start}.cap-catalog{padding:.5rem}}
+@media(max-width:600px){
+  .cap-heading-actions{justify-content:flex-start}
+  .cap-catalog .dialog-body{padding:12px}
+  .cap-catalog .cap-toolbar input{flex-basis:100%}
+}

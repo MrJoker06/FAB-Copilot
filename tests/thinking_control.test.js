@@ -45,3 +45,9 @@ test('request payload always sends an explicit effort, including off', () => {
     message: '分析 CVD-02', session_id: 'session-1', thinking: false, thinking_effort: 'off',
   });
 });
+test('native Ollama exposes its boolean think setting while a Qwen chat registration keeps its levels', () => {
+  const control = require('../frontend/static/thinking_control.js');
+  const base = {capabilities:{thinking:true, thinking_effort:'medium', thinking_effort_options:['low','medium','high']}};
+  assert.deepEqual(control.options({...base, api_format:'ollama_chat'}), [{value:'off',label:'关闭'},{value:'medium',label:'开启'}]);
+  assert.deepEqual(control.availableEfforts({...base, api_format:'openai_chat'}), ['off','low','medium','high']);
+});

@@ -56,6 +56,16 @@ async function p4Login(context, server, employee) {
   expect(response.status()).toBe(200);
 }
 
+async function expectAlignedRow(controls, count) {
+  const bounds = await controls.evaluateAll(items => items.map(item => {
+    const {top, bottom} = item.getBoundingClientRect();
+    return [top, bottom];
+  }));
+  expect(bounds).toHaveLength(count);
+  expect(bounds[0][1]).toBeGreaterThan(bounds[0][0]);
+  for (const item of bounds.slice(1)) expect(item).toEqual(bounds[0]);
+}
+
 test('catalog cards keep their size while browsing long descriptions and references', async ({page, employeeServer}) => {
   const {url} = employeeServer;
   await p4Login(page.context(), employeeServer, 'MOCK001');
@@ -77,6 +87,39 @@ test('catalog cards keep their size while browsing long descriptions and referen
     await expect(cards.first()).toBeVisible();
     for (const card of await cards.all()) expect(await card.evaluate(dimensions)).toEqual(size);
   }
+  const nativeTools = JSON.parse(execFileSync('python', ['-c', [
+    'import json',
+    'from app.agent_runtime.tools.projection import mcp_tool_view',
+    'from app.tools.equipment_health.binding import EQUIPMENT_HEALTH_DEFINITION',
+    'from app.tools.lot_commonality.binding import LOT_COMMONALITY_DEFINITIONS',
+    'tools = [EQUIPMENT_HEALTH_DEFINITION, LOT_COMMONALITY_DEFINITIONS["read_lot_commonality_members"]]',
+    'print(json.dumps({t.name: mcp_tool_view(t) for t in tools}))',
+  ].join('\n')], {encoding:'utf8', windowsHide:true}));
+  async function inspectTool(grid, name) {
+    const card = grid.locator(`[data-capability="${name}"]`);
+    const trigger = card.getByRole('button', {name:'查看接口'});
+    const originalSize = await card.evaluate(dimensions);
+    await trigger.click();
+    const viewer = page.getByRole('dialog', {name, exact:true});
+    await expect(viewer).toBeVisible();
+    const code = viewer.locator('pre');
+    expect(JSON.parse(await code.textContent())).toEqual(nativeTools[name]);
+    const rect = await viewer.boundingBox(), viewport = page.viewportSize();
+    expect(rect.x).toBeGreaterThan(0);
+    expect(rect.y).toBeGreaterThan(0);
+    expect(rect.x + rect.width).toBeLessThan(viewport.width);
+    expect(rect.y + rect.height).toBeLessThan(viewport.height);
+    if (viewport.width > 600) expect(rect.width).toBeGreaterThan(originalSize[0]);
+    if (name === 'get_equipment_health') {
+      await expect(code).toBeFocused();
+      await code.press('End');
+      await expect.poll(() => code.evaluate(el => el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 2)).toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    expect(await card.evaluate(dimensions)).toEqual(originalSize);
+  }
   await page.goto(url + '/admin');
   await page.locator('[data-admin-view=abilities]').click();
   const admin = page.locator('[data-ability-rows]');
@@ -84,9 +127,10 @@ test('catalog cards keep their size while browsing long descriptions and referen
   await expect(tool).toBeVisible();
   const size = await tool.evaluate(dimensions);
   await checkGrid(admin, size);
-  await tool.getByRole('button', {name:'查看接口'}).click();
-  await expect(tool.locator('.cap-detail')).toContainText('输入');
-  expect(await tool.evaluate(dimensions)).toEqual(size);
+  await inspectTool(admin, 'get_equipment_health');
+  await page.locator('[data-open-preview]').click();
+  await inspectTool(page.locator('[data-preview-items]'), 'read_lot_commonality_members');
+  await page.locator('[data-close-preview]').click();
   await page.locator('[data-ability-kind=skill]').click();
   const card = admin.locator('[data-capability=' + id + ']');
   await page.locator('[data-ability-search]').fill(id);
@@ -128,6 +172,114 @@ test('catalog cards keep their size while browsing long descriptions and referen
   expect(narrow[0]).toBeLessThanOrEqual(await employee.evaluate(el => el.clientWidth));
   await checkGrid(employee, narrow);
   expect(await employee.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await inspectTool(employee, 'get_equipment_health');
+  await expect(page.locator('[data-my-catalog]')).toBeVisible();
+});
+
+test('employee catalog aligns the filters and fills rows when the window narrows', async ({page, employeeServer}) => {
+  await p4Login(page.context(), employeeServer, 'MOCK006');
+  await page.goto(employeeServer.url);
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+  await page.locator('#allFunctions summary').click();
+  await page.locator('[data-my-capabilities]').click();
+  const dialog = page.locator('[data-my-catalog]');
+  await dialog.getByRole('button', {name:'工具', exact:true}).click();
+  const grid = dialog.locator('[data-my-catalog-body]');
+  const health = grid.locator('[data-capability="get_equipment_health"]');
+  await expect(health).toBeVisible();
+
+  await expectAlignedRow(dialog.locator('.cap-toolbar :is(button,select,input)'), 4);
+
+  for (const [width, columns] of [[1440, 3], [960, 3], [800, 2], [390, 1]]) {
+    await page.setViewportSize({width, height:900});
+    const row = await grid.evaluate(element => {
+      const cards = Array.from(element.children, card => card.getBoundingClientRect());
+      const firstRow = cards.filter(card => card.top === cards[0].top);
+      return {
+        count: firstRow.length,
+        unused: element.getBoundingClientRect().left + element.clientWidth - firstRow.at(-1).right,
+        overflow: element.scrollWidth - element.clientWidth,
+      };
+    });
+    expect(row.count).toBe(columns);
+    expect(Math.abs(row.unused)).toBeLessThanOrEqual(1);
+    expect(row.overflow).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({width:960, height:900});
+  const fullCatalogWidth = (await health.boundingBox()).width;
+  await dialog.getByRole('searchbox').fill('get_equipment_health');
+  await expect(grid.locator('.cap-card')).toHaveCount(1);
+  expect((await health.boundingBox()).width).toBeCloseTo(fullCatalogWidth, 1);
+});
+
+test('admin personnel search and directory controls align and fit narrow panels', async ({page, employeeServer}) => {
+  await p4Login(page.context(), employeeServer, 'MOCK001');
+  await page.goto(employeeServer.url + '/admin');
+  await page.locator('[data-admin-view=people]').click();
+  const search = page.locator('#employeeSearch');
+  const lookup = search.getByLabel('员工工号');
+  await expectAlignedRow(search.locator('input,button'), 2);
+  const label = await search.locator('label').boundingBox();
+  const field = await lookup.boundingBox();
+  expect(Math.abs(label.y + label.height / 2 - field.y - field.height / 2)).toBeLessThanOrEqual(1);
+  await lookup.fill('MOCK006');
+  await lookup.press('Enter');
+  await expect(page.locator('#personIdentity')).toContainText('主部门 ET');
+  await expectAlignedRow(page.locator('#grantSupport :is(select,input,button)'), 4);
+  await page.setViewportSize({width:320, height:800});
+  for (const form of [search, page.locator('#grantSupport')]) {
+    expect(await form.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+
+  await page.setViewportSize({width:1440, height:900});
+  await page.locator('[data-admin-view=abilities]').click();
+  await expectAlignedRow(page.locator('#abilitiesView > .cap-toolbar :is(button,select,input)'), 4);
+  const importer = page.locator('[data-import-skill]');
+  await expect(importer).toBeHidden();
+  await page.locator('[data-ability-kind=skill]').click();
+  await importer.click();
+  await page.setViewportSize({width:320, height:800});
+  const file = page.locator('[data-import-dialog] input[type=file]');
+  await expect(file).toBeVisible();
+  expect((await file.boundingBox()).width).toBeLessThanOrEqual((await file.locator('..').boundingBox()).width);
+  await page.locator('[data-cancel-import]').click();
+
+  await page.setViewportSize({width:1440, height:900});
+  await page.locator('[data-admin-view=reports]').click();
+  await expectAlignedRow(page.locator('.report-preview-controls :is(input,button)'), 2);
+  await page.locator('#addReportFolder').click();
+  await expect(page.locator('#reportFolderDialog')).toBeVisible();
+  await expect(page.locator('#removeReportFolder')).toBeHidden();
+});
+
+test('engineer lot controls align and mobile history filters stay readable', async ({page, employeeServer}) => {
+  await p4Login(page.context(), employeeServer, 'MOCK006');
+  await page.goto(employeeServer.url + '/?view=commonality');
+  await expect(page.locator('html')).toHaveAttribute('data-commonality-ready', 'true');
+  await page.locator('#addCommonalityGroup').click();
+  await expectAlignedRow(page.locator('.lc-add-group :is(select,button)'), 2);
+  await expectAlignedRow(page.locator('.lc-group-head').last().locator('input,select,button'), 3);
+  await page.locator('#loadCommonalitySample').click();
+  await page.locator('[data-candidate-row] [data-group-id=main][data-status=hit]').first().click();
+  const members = page.locator('.lc-member-controls');
+  await expect(members).toBeVisible();
+  await expectAlignedRow(members.locator(':scope > .lc-check, :scope > .lc-field > select'), 3);
+
+  await page.goto(employeeServer.url + '/?view=sessions');
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+  const filter = page.locator('#sessionLibraryFilter');
+  await expect(filter).toBeVisible();
+  for (const width of [390, 320]) {
+    await page.setViewportSize({width, height:800});
+    const group = await filter.boundingBox();
+    expect(group.y + group.height).toBeLessThanOrEqual((await page.locator('#sessionBatchManage').boundingBox()).y);
+    const lines = await filter.locator('button').evaluateAll(buttons => buttons.map(button => {
+      const range = document.createRange();
+      range.selectNodeContents(button);
+      return range.getClientRects().length;
+    }));
+    expect(lines).toEqual([1, 1, 1]);
+  }
 });
 
 test('local Qwen registration retains the baseline capabilities and engineer choices across restart', async ({page, employeeServer}) => {
@@ -155,7 +307,7 @@ test('local Qwen registration retains the baseline capabilities and engineer cho
     await expect(page.locator('#edit' + key)).toBeChecked();
   }
   await expect(page.locator('#editNativeMultimodal')).not.toBeChecked();
-  await expect(page.locator('#editThinkingHigh')).not.toBeChecked();
+  await expect(page.locator('#editThinkingHigh')).toHaveCount(0);
   await expect(page.locator('#editThinkingEffort')).toHaveValue('xhigh');
   await expect(page.locator('#editReasoningDialect')).toHaveValue('qwen');
   await p4Login(page.context(), employeeServer, 'MOCK010');
@@ -167,7 +319,7 @@ test('local Qwen registration retains the baseline capabilities and engineer cho
   await expect(page.locator('#modelDialog')).toBeHidden();
   const effort = page.locator('#thinkingEffort');
   await expect(effort).toBeEnabled();
-  await expect(effort).toHaveValue('off');
+  await expect(effort).toHaveValue('xhigh');
   expect(await effort.locator('option').evaluateAll(items => items.map(i => i.value))).toEqual(['off','low','medium','xhigh']);
   for (const value of ['low','medium','xhigh','off']) {
     await effort.selectOption(value);
@@ -226,7 +378,15 @@ test('P4 administrator reviews MD and ZIP, registers a tool and previews the act
   const tool = page.locator('[data-ability-form]');
   await tool.locator('[name=candidate]').selectOption('get_capability_trend');
   await expect(tool.locator('[data-ability-details]')).toContainText('Lithography Cpk diagnostic');
-  await expect(tool.locator('[data-ability-details]')).toContainText('输出');
+  const interfaceButton = tool.getByRole('button', {name:'查看接口'});
+  await interfaceButton.click();
+  const viewer = page.getByRole('dialog', {name:'get_capability_trend', exact:true});
+  const definition = JSON.parse(await viewer.locator('pre').textContent());
+  expect(definition).toMatchObject({name:'get_capability_trend', inputSchema:{type:'object'}, outputSchema:{type:'object'}});
+  expect(definition).not.toHaveProperty('依赖此工具的技能');
+  await viewer.getByRole('button', {name:'关闭'}).click();
+  await expect(interfaceButton).toBeFocused();
+  await expect(tool.locator('[name=candidate]')).toHaveValue('get_capability_trend');
   await tool.locator('[name=scope]').selectOption('module');
   await tool.locator('[name=owner]').fill('PH');
   await tool.getByRole('button',{name:'保存'}).click();
@@ -470,13 +630,13 @@ test('personal administrator narrows a live session, grants and revokes WET for 
       try {
         await submit(page, employee, password);
         await expect(page.locator('#employeeIdentity')).toContainText(employee);
-        await expect(page.getByRole('button', {name:'我的权限'})).toBeDisabled();
+        await expect(page.getByTitle('查看部门与权限')).toBeDisabled();
       } finally { releaseScript(); }
     }
     return page;
   }
   async function enterAdmin(page) {
-    await page.getByRole('button', {name:'我的权限'}).click();
+    await page.getByTitle('查看部门与权限').click();
     await page.getByRole('link', {name:'进入管理后台'}).click();
     await expect(page.getByRole('heading', {name:'人员与权限'})).toBeVisible();
     await expect(page.locator('#adminAuthDialog')).not.toBeVisible();
@@ -514,16 +674,22 @@ test('personal administrator narrows a live session, grants and revokes WET for 
     await manager.getByRole('button', {name:'授予支援'}).click();
     await expect(manager.getByRole('button', {name:'撤销 WET 支援'})).toBeVisible();
     const staff = await workbench('MOCK006', '/');
-    await staff.getByRole('button', {name:'我的权限'}).click();
-    await expect(staff.locator('#employeeRights')).toContainText('MOCK006 · 主部门 ET');
-    await expect(staff.locator('#employeeRights')).toContainText('WET · 生效中');
+    await staff.getByRole('button', {name:'周宁（MOCK006）'}).click();
+    await expect(staff.locator('#permissionName')).toHaveText('周宁');
+    await expect(staff.locator('#permissionId')).toHaveText('工号 MOCK006');
+    await expect(staff.locator('#permissionHome')).toHaveText('ET');
+    await expect(staff.locator('#permissionRole')).toHaveText('工程师');
+    await expect(staff.locator('#permissionManagement')).toBeHidden();
+    const wet = staff.locator('#permissionSupport li').filter({hasText:'WET'});
+    await expect(wet.locator('[data-grant-status]')).toHaveText('生效中');
     await expect(staff.locator('#employeeRights')).toContainText('无截止日期');
     await expect(staff.locator('#myAdminLink')).not.toBeVisible();
     await manager.getByRole('button', {name:'撤销 WET 支援'}).click();
     await expect(manager.locator('#personGrants')).toContainText('WET · 已撤销');
     await staff.getByRole('button', {name:'关闭', exact:true}).click();
-    await staff.getByRole('button', {name:'我的权限'}).click();
-    await expect(staff.locator('#employeeRights')).toContainText('WET · 已撤销');
+    await staff.getByRole('button', {name:'周宁（MOCK006）'}).click();
+    await expect(wet).toHaveCount(0);
+    await expect(staff.locator('#permissionHistory li').filter({hasText:'WET'}).locator('[data-grant-status]').first()).toHaveText('已撤销');
     await chief.getByLabel('WET', {exact:true}).uncheck();
     await saveRole();
     await manager.getByRole('button', {name:'授予支援'}).click();
@@ -534,6 +700,44 @@ test('personal administrator narrows a live session, grants and revokes WET for 
   } finally {
     await Promise.allSettled(contexts.map(context => context.close()));
   }
+});
+
+test('account badge opens a responsive permission card and clears stale rights on a refresh error', async ({page, employeeServer}) => {
+  await p4Login(page.context(), employeeServer, 'MOCK001');
+  await page.goto(employeeServer.url);
+  const account = page.getByRole('button', {name:'林知远（MOCK001）', exact:true});
+  const card = page.getByRole('dialog', {name:'部门与权限'});
+  await expect(account).toBeEnabled();
+  for (const size of [{width:1440, height:900}, {width:320, height:420}]) {
+    await page.setViewportSize(size);
+    await account.focus();
+    await account.press('Enter');
+    await expect(card.locator('#permissionRole')).toHaveText('超级管理员');
+    await expect(card.locator('#permissionHome')).toHaveText('EPI');
+    await expect(card.locator('#permissionDepartments span')).toHaveText(['CP', 'DF', 'EPI', 'ET', 'PH', 'TF', 'WET']);
+    await expect(card.getByRole('link', {name:'进入管理后台'})).toBeVisible();
+    const box = await card.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+    const body = card.locator('.permissions-body');
+    expect(await body.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (size.width === 320) {
+      const heading = await card.locator('.dialog-heading').boundingBox();
+      expect(await body.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop; })).toBeGreaterThan(0);
+      expect(await card.locator('.dialog-heading').boundingBox()).toEqual(heading);
+    }
+    await card.press('Escape');
+    await expect(card).toBeHidden();
+    await expect(account).toBeFocused();
+  }
+  await account.click();
+  await expect(card.locator('#permissionRole')).toBeVisible();
+  await page.route('**/api/auth/permissions', route => route.fulfill({status:503, json:{detail:'权限查询暂不可用'}}));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(card.getByRole('status')).toHaveText('权限查询暂不可用');
+  await expect(card.locator('#employeeRights')).toBeEmpty();
+  await expect(card.locator('#myAdminLink')).toBeHidden();
 });
 
 test('company-wide platform administrator nomination and removal work from the people page', async ({page, browser, employeeServer}) => {
@@ -562,7 +766,7 @@ test('company-wide platform administrator nomination and removal work from the p
     const owner = await context.newPage();
     await owner.goto(url + '/login');
     await submit(owner, 'MOCK014', password);
-    await expect(owner.locator('#employeeIdentity')).toHaveText('MOCK014 · 主部门 MFG');
+    await expect(owner.locator('#employeeIdentity')).toHaveText('小满（MOCK014）');
     await owner.goto(url + '/admin');
     await expect(owner.locator('#operatorScope')).toContainText('超级管理员');
     await expect(owner.getByRole('button', {name:'模型目录'})).toBeVisible();
@@ -603,7 +807,7 @@ for (const [department, pe, ee] of [
     for (const employee of [pe, ee]) {
       await expect(page).toHaveURL(url + '/login');
       await submit(page, employee, password);
-      await expect(page.locator('#employeeIdentity')).toHaveText(employee + ' · 主部门 ' + department);
+      await expect(page.locator('#employeeIdentity')).toHaveText(new RegExp('^.+（' + employee + '）$'));
       await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
       expect(await (await page.request.get(url + '/api/auth/me')).json()).toEqual({id_no: employee, main_department: department});
       await page.reload();
@@ -632,7 +836,7 @@ test('sign-in errors stay on the form; mobile preserves the leading zero and cle
   await expect(page).toHaveURL(url + '/login');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await submit(page, '000042', password);
-  await expect(page.locator('#employeeIdentity')).toHaveText('000042 · 主部门 PH');
+  await expect(page.locator('#employeeIdentity')).toHaveText('黎安（000042）');
   await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
   await expect(page.locator('#chatInput')).toHaveValue('');
   await page.getByRole('button', {name:'退出登录'}).click();

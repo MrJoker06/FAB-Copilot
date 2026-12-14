@@ -28,10 +28,16 @@
     return normalizeCapabilities(modelCapabilities(modelConfig)).thinking;
   }
   function availableEfforts(modelConfig = {}) {
+    if (modelConfig.thinking?.explicit_controls) return modelConfig.thinking.options.slice();
     const settings = normalizeCapabilities(modelCapabilities(modelConfig));
+    if (settings.thinking && modelConfig.api_format === 'ollama_chat') {
+      const on = settings.options.includes(settings.effort) ? settings.effort : settings.options[0];
+      return ['off', on];
+    }
     return settings.thinking ? ['off', ...settings.options] : ['off'];
   }
   function defaultEffort(modelConfig = {}) {
+    if (modelConfig.thinking?.explicit_controls) return modelConfig.thinking.effort;
     const settings = normalizeCapabilities(modelCapabilities(modelConfig));
     const available = availableEfforts(modelConfig);
     return available.includes(settings.effort) ? settings.effort : (available[1] || 'off');
@@ -50,7 +56,12 @@
     return next;
   }
   function options(modelConfig = {}) {
-    return availableEfforts(modelConfig).map(value => ({value, label: LABELS[value] || value}));
+    return availableEfforts(modelConfig).map(value => ({
+      value, label: modelConfig.thinking?.explicit_controls
+        ? (value === 'on' ? '开启' : LABELS[value] || value)
+        : modelConfig.api_format === 'ollama_chat' && value !== 'off' ? '开启'
+        : value === 'off' && modelConfig.thinking?.dialect && modelConfig.thinking.dialect !== 'deepseek' && modelConfig.api_format !== 'ollama_chat' ? '使用服务默认' : LABELS[value] || value,
+    }));
   }
   return {normalizeCapabilities, supportsThinking, availableEfforts, defaultEffort, reconcile, requestPayload, options, LABELS};
 });

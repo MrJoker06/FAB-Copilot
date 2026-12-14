@@ -1,11 +1,11 @@
 const employeeRoleNames = {engineer: '工程师', admin: '普通管理员', super_admin: '超级管理员'};
 
-function employeeGrantText(grant) {
+function employeeGrantDetails(grant) {
   const localTime = time => new Date(time * 1000).toLocaleString('zh-CN', {hour12: false});
   const status = {active: '生效中', scheduled: '待生效', expired: '已到期', revoked: '已撤销'}[grant.status];
   const period = localTime(grant.starts_at) + ' 起 · ' + (grant.ends_at === null ? '无截止日期' : localTime(grant.ends_at) + ' 截止');
   const revoked = grant.revoked_at === null ? '' : ' · ' + localTime(grant.revoked_at) + ' 由 ' + grant.revoked_by + ' 撤销';
-  return grant.department + ' · ' + status + ' · ' + period + ' · 授权人 ' + grant.granted_by + revoked;
+  return {status, period, actors: '授权人 ' + grant.granted_by + revoked};
 }
 
 function showGrantLists(container, profile, revoke) {
@@ -16,7 +16,8 @@ function showGrantLists(container, profile, revoke) {
     const list = document.createElement('ul');
     for (const grant of records) {
       const row = document.createElement('li');
-      row.textContent = employeeGrantText(grant);
+      const {status, period, actors} = employeeGrantDetails(grant);
+      row.textContent = [grant.department, status, period, actors].join(' · ');
       if (revoke && ['active', 'scheduled'].includes(grant.status)) {
         const button = document.createElement('button');
         button.type = 'button'; button.className = 'quiet-button'; button.textContent = '撤销 ' + grant.department + ' 支援';
@@ -34,14 +35,65 @@ function managementLabel(management) {
   return employeeRoleNames[management.role] + ' · 管辖部门 ' + (management.departments.join('、') || '无');
 }
 
+function personalGrantRows(records, emptyText) {
+  if (!records.length) {
+    const empty = document.createElement('li');
+    empty.className = 'permission-empty';
+    empty.textContent = emptyText;
+    return [empty];
+  }
+  const template = document.getElementById('permissionGrantRow');
+  return records.map(grant => {
+    const row = template.content.cloneNode(true);
+    const {status, period, actors} = employeeGrantDetails(grant);
+    row.querySelector('[data-grant-department]').textContent = grant.department;
+    const badge = row.querySelector('[data-grant-status]');
+    badge.dataset.grantStatus = grant.status;
+    badge.textContent = status;
+    row.querySelector('[data-grant-period]').textContent = period;
+    row.querySelector('[data-grant-actors]').textContent = actors;
+    return row;
+  });
+}
+
+function renderEmployeeProfile(profile) {
+  const card = document.getElementById('employeeProfile').content.cloneNode(true);
+  card.getElementById('permissionName').textContent = profile.display_name || profile.id_no;
+  const id = card.getElementById('permissionId');
+  id.hidden = !profile.display_name;
+  id.textContent = '工号 ' + profile.id_no;
+  card.getElementById('permissionRole').textContent = employeeRoleNames[profile.management.role];
+  card.getElementById('permissionHome').textContent = profile.main_department;
+  if (profile.management.role !== 'engineer') {
+    card.getElementById('permissionManagement').hidden = false;
+    const departments = card.getElementById('permissionDepartments');
+    for (const department of profile.management.departments) {
+      const tag = document.createElement('span');
+      tag.textContent = department;
+      departments.append(tag);
+    }
+    if (!departments.childElementCount) departments.textContent = '暂无管辖部门';
+  }
+  card.getElementById('permissionSupport').append(...personalGrantRows(profile.support, '暂无生效或待生效的支援'));
+  card.getElementById('permissionHistory').append(...personalGrantRows(profile.recent, '暂无到期或撤销的支援'));
+  return card;
+}
+
 function bindMyPermissions() {
   const open = document.getElementById('myPermissions');
   if (!open || document.body.dataset.employeeLogin !== 'on') return;
   const dialog = document.getElementById('employeePermissions');
   const content = document.getElementById('employeeRights');
+  const status = document.getElementById('employeeRightsStatus');
   const admin = document.getElementById('myAdminLink');
   let timer;
   let sequence = 0;
+  function showStatus(message) {
+    content.replaceChildren();
+    admin.hidden = true;
+    status.hidden = false;
+    status.textContent = message;
+  }
   async function refresh() {
     const current = ++sequence;
     clearTimeout(timer);
@@ -50,28 +102,23 @@ function bindMyPermissions() {
       const profile = await response.json();
       if (!response.ok) throw new Error(profile.detail || '权限查询失败');
       if (current !== sequence || !dialog.open) return;
-      const identity = document.createElement('p');
-      identity.textContent = profile.id_no + ' · 主部门 ' + profile.main_department;
-      const grants = document.createElement('div');
-      showGrantLists(grants, profile);
-      content.replaceChildren(identity, grants);
+      content.replaceChildren(renderEmployeeProfile(profile));
+      status.hidden = true;
+      document.getElementById('employeeIdentity').textContent = profile.display_name
+        ? profile.display_name + '（' + profile.id_no + '）' : profile.id_no;
       admin.hidden = profile.management.role === 'engineer';
-      if (!admin.hidden) {
-        const info = document.createElement('p');
-        info.textContent = managementLabel(profile.management); content.append(info);
-      }
       const deadlines = profile.support.map(g => g.status === 'scheduled' ? g.starts_at : g.ends_at).filter(t => t !== null);
       if (deadlines.length) {
         const remaining = (Math.min(...deadlines) - profile.as_of) * 1000;
         timer = setTimeout(refresh, Math.min(2147483647, Math.max(250, remaining + 50)));
       }
     } catch (error) {
-      if (current === sequence) { content.textContent = error.message; admin.hidden = true; }
+      if (current === sequence && dialog.open) showStatus(error.message);
     }
   }
-  open.onclick = () => { content.textContent = '正在读取权限…'; admin.hidden = true; dialog.showModal(); refresh(); };
+  open.onclick = () => { showStatus('正在读取权限…'); dialog.showModal(); refresh(); };
   open.disabled = false;
-  dialog.addEventListener('close', () => { ++sequence; clearTimeout(timer); });
+  dialog.addEventListener('close', () => { if (!dialog.open) { ++sequence; clearTimeout(timer); } });
   window.addEventListener('focus', () => { if (dialog.open) refresh(); });
 }
 

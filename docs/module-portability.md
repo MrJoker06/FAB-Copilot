@@ -22,15 +22,15 @@ MOD-025 的报表、知识、应用状态、模型接入入口和迁移成员在
 
 | Profile | 安装范围 | 外部依赖 |
 | --- | --- | --- |
-| `tool_sources` | MOD-009 的 109 个真实 Python 文件，包含 21 项原生工具的 Fake Ready/Loop 演示 | 标准库 |
-| `skill_release` | 116 个 Python 文件及 4 个原路径 Skill 文本资源，覆盖光刻 Cpk 与进程内发布机制 | 标准库 |
-| `model_transport` | 6 个 app 文件，覆盖 SSE、聊天模板整形、HTTP Adapter 和独立协议探针 | httpx 与锁定的传递依赖 |
+| `tool_sources` | 110 个 Python 文件及 1 个资源，包含原生工具的 Fake Ready/Loop 演示 | 标准库 |
+| `skill_release` | 117 个 Python 文件及 5 个资源，覆盖光刻 Cpk 与进程内发布机制 | 标准库 |
+| `model_transport` | 9 个 app 文件，覆盖四种 API Format、SSE / NDJSON、工具续接、部署窗口裁剪和独立协议探针 | httpx 与锁定的传递依赖 |
 | `application_storage` | 13 个 app 文件，涵盖知识与 Agent 状态的初始化、读写及离线迁移入口 | 标准库 |
 | `memory_context` | 10 个 app 文件，复用 `memory_core` 的工作记忆源码闭包，按历史预算筛选上下文 | 标准库 |
 
 仅选 tool_sources 时不启用 Skill；如 AgentDefinition 声明非空 skill_refs，必须同时选择 skill_release。TYPE_CHECKING 中的类型声明依赖不计为运行 Profile，完整源码类型检查另行进行。
 
-当前发布组包含 314 个受管 app 文件及 4 个 Skill 文本资源，共 318 个源码/资源成员。MOD-024 原报告保留当时 286 + 4 的历史基线。安装器仅安装所选 Profile 的声明文件；其余源码标为尚未纳入运行 Profile。源码入包不代表全部 API、Checkpoint 或公司真实集成已通过。
+2026-12-09 重建的发布组包含 330 个 Python 文件、9 个资源，共 339 个成员。安装器仅安装所选 Profile 声明的成员。MOD-024 原报告保留当时 286 + 4 的历史基线。本次两平台仓库外验收见[模型 API 与圆环验收记录](reports/model-api-format-and-context-ring.md)。
 
 值班页面的根目录 `display_mock_data/` 是完整应用附带的合成展示资料，由 `run.py` 源码快照/导出复制；不归入以上独立模块 Profile。移除它不影响工具/Skill 切片，完整应用中的新资料页面将明确提示不可用。真实公司报表和文档需要单独确定接入与权限，不能直接放进此公开目录。
 
@@ -89,7 +89,7 @@ python scripts/build_module_release.py --output runtime/module-release --build-i
 | --- | --- | --- |
 | `memory_core` | 上下文记忆契约、规则、协议与 use case | 在临时目录解压后运行历史窗口单元测试；所有 `app.*` 导入必须来自 ZIP。 |
 | `decision_core` | 确定性 Router、Planner、Playbook、制造工序词表与证据语义 | 在临时目录解压后执行随包的 12 条 Playbook Golden Set；所有 `app.*` 导入必须来自 ZIP。 |
-| `model_transport` | OpenAI 兼容 SSE 解析、工具调用拼装、推理审计脱敏与重试分类，以及 `ModelGatewayPort` 的 HTTP Adapter（客户端生命周期、URL/凭据头、聊天模板整形） | 在临时目录解压后，使用 `httpx.MockTransport` 完成无网络流式验收；所有 `app.*` 导入必须来自 ZIP。 |
+| `model_transport` | Chat Completions、Responses、Messages 和 Ollama Chat 的流解析、工具调用拼装、推理审计脱敏与重试分类，以及 `ModelGatewayPort` 的 HTTP Adapter（客户端生命周期、URL/凭据头、聊天模板整形） | 在临时目录解压后，使用 `httpx.MockTransport` 完成无网络流式验收；所有 `app.*` 导入必须来自 ZIP。 |
 | `enterprise_data_contract` | 制造数据 Provider 与仅含 `tenant_id` 的数据主体契约 | 在临时目录解压后使用假 Provider 与假主体完成无数据库、无网络的离线契约测试；真实 Adapter 不包含在 ZIP 中。 |
 | `retrieval_policy` | 检索候选重排、来源选择与证据不足时的确定性降级判定 | 在临时目录解压后对固定候选集验证元数据筛选、排序和 grounding/fallback 语义；不连接数据库或网络。 |
 | `factory_search_contract` | 工厂知识/历史案例的检索与目录查询主体、请求、候选/目录响应契约和查询分词 | 在临时目录解压后以假 Provider 验证 tenant、user、roles、检索与目录请求/响应完整性；无数据库、无网络。 |
@@ -142,7 +142,7 @@ python scripts/build_portable_unit.py --verify
 
 P4 清单为 326 个受管应用文件加 8 份 Skill 资源，共 334 个唯一成员。ET/WET 模拟技能的四个文件随应用交付。实例中导入的 Skill 随能力库和同目录的 `skill-packages/` 一起备份与迁移。[P4 交付与验收](reports/duty-capability-cards-p4.md)
 
-独立切片 tool_sources 有 109 个源码，skill_release 有 116 个源码和 4 个资源，model_transport 有 6 个源码，application_storage 有 13 个源码，memory_context 有 10 个源码。五个 Profile 的源码并集为 177，加资源共 181。Lot 相关性分析（B1～B4）的归属：`app/tools/lot_commonality/`（`sqlite_source.py` 除外）归 manufacturing_capability，`sqlite_source.py` 归 enterprise_adapters，模型精简视图 `app/core/lot_commonality_view.py` 归 platform_core，页面路由、聊天附带服务 `app/api/services/analysis_attachment.py` 与前端归 application_bundle。旧目录已退出，来源与 Tool 同组，Fake/模拟数据单独归 simulation_fixtures；共享策略和 Tool 语义描述各有唯一文件所有者。当前结果存储及接入验收见 [MOD-029 报告](reports/mod-029-tool-result-access.md)；此前规则拆分见 [MOD-031 报告](reports/mod-031-validator.md)。历史 MOD-024/MOD-030 报告保留原值，冻结 v4 参考保留旧成员身份，不能与当前 Profile 清单混用。
+上述五个 Profile 的具体成员以构建产物 `module-release.json` 为准。2026-12-09 的去重并集为 181 个 Python 文件、5 个资源。Lot 相关性分析（B1～B4）的归属：`app/tools/lot_commonality/`（`sqlite_source.py` 除外）归 manufacturing_capability，`sqlite_source.py` 归 enterprise_adapters，模型精简视图 `app/core/lot_commonality_view.py` 归 platform_core，页面路由、聊天附带服务 `app/api/services/analysis_attachment.py` 与前端归 application_bundle。旧目录已退出，来源与 Tool 同组，Fake/模拟数据单独归 simulation_fixtures；共享策略和 Tool 语义描述各有唯一文件所有者。当前结果存储及接入验收见 [MOD-029 报告](reports/mod-029-tool-result-access.md)；此前规则拆分见 [MOD-031 报告](reports/mod-031-validator.md)。历史 MOD-024/MOD-030 报告保留原值，冻结 v4 参考保留旧成员身份，不能与当前 Profile 清单混用。
 
 光刻默认交付组合为 Skill 2.0.1 / Workflow 3.0.0 / capability-evidence 2.0.0；旧发布可通过固定 Workflow 2.1.0 使用原 1.3.0 策略。发布对象仍在进程内，必须随制品提供匹配的源码、资源和可信版本配置；回退不能只修改清单版本或删除必需策略。默认诊断使用 2.0.0，旧 1.2.0 保留为有消费者的明确版本配置。
 

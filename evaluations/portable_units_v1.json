@@ -65,15 +65,18 @@
       ]
     },
     "model_transport": {
-      "version": "1.1.0",
-      "description": "Offline-testable OpenAI-compatible SSE parsing, retry policy and the ModelGatewayPort HTTP adapter, without provider configuration or credentials.",
+      "version": "1.4.0",
+      "description": "Offline-testable OpenAI, Anthropic and Ollama wire formats, retry policy and the ModelGatewayPort HTTP adapter, without provider configuration or credentials.",
       "external_dependencies": [
         "httpx>=0.28,<1"
       ],
       "files": [
         "app/__init__.py",
         "app/model_gateway/__init__.py",
+        "app/model_gateway/api_formats.py",
         "app/model_gateway/compatibility.py",
+        "app/model_gateway/context_window.py",
+        "app/model_gateway/format_events.py",
         "app/model_gateway/gateway.py",
         "app/model_gateway/message_compat.py",
         "app/model_gateway/streaming.py",

@@ -344,7 +344,11 @@ HTTP 生命周期或会话存储迁入新装配。MOD-018 通过显式 Skill 配
 | `app/planning_runtime/named_playbooks.py` | 纯/版本化业务 | 七类 v2 Playbook 和选择器；保留证据要求，仅把固定 SQL 能力替换为八项具名工具。 |
 | `app/api/report_service.py` | 应用组合 | 看板组合调用已注册的固定报表 Tool 操作，无 SQL 或模型调用。 |
 | `app/core/report_dates.py` | 纯 | 既有报表日期默认值、范围和时间戳边界。 |
-| `app/demo_data/seed.py` | 存储 | 显式合成 FAB、参考资料与模拟种子数据。 |
+| `app/demo_data/seed.py` | 存储 | 空的合成实例初始化、旧 DATA-016 历史基准及参考资料。已有实例启动不会自动换库。 |
+| `app/demo_data/gan_recipes.py` | 演示 | 两个虚构 GaN 产品的过站顺序、工艺版本、设备资格及量测规格。 |
+| `app/demo_data/gan_history.py` | 演示/存储 | 从上述流程生成制造过站、逐片分腔、复测、设备工单、Hold 和 CP 点位。 |
+| `app/demo_data/gan_shift.py` | 演示/报表 | 显式选择 GaN 合成来源时，按岗位、部门、班次及观察时间从配套业务库读取开班、交接和历史引用。 |
+| `app/demo_data/gan_publish.py` | 演示/存储 | 停服时校验和替换三份合成业务库，保留本地缺陷分类，排除知识、身份和运行状态。 |
 | `app/demo_data/database.py` | 演示/存储 | 历史/运行/个人与三业务库的演示组合、样例缺陷目录、旧模拟库迁移及预测窗口校验；默认应用显式选择。 |
 | `app/demo_data/schemas.py` | 纯/演示 | 制造、设备、质量及模拟元数据 Schema，保留旧演示单库布局。 |
 | `app/tools/enterprise_data/provider_contracts.py` | 纯 | EnterpriseDataProvider 和主体 Protocol。 |

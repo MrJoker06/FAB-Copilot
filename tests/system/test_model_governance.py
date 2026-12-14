@@ -285,6 +285,35 @@ class ModelGovernanceSystemTests(unittest.TestCase):
             deleted = client.delete(f"/api/admin/models/{model_id}", headers=headers)
             self.assertEqual(deleted.status_code, 200, deleted.text)
 
+    def test_registering_a_different_api_format_preserves_existing_qwen_and_selection(self):
+        qwen, other = "review-qwen-legacy", "review-other-messages"
+        caps = {"streaming": True, "tool_calls": True, "thinking": True, "native_multimodal": False,
+                "reasoning_dialect": "qwen", "thinking_effort": "xhigh", "thinking_effort_options": ["low", "medium", "xhigh"]}
+        definition = {"model_id": qwen, "display_name": "Local Qwen3.8-27B", "provider": "openai-compatible",
+                      "provider_model": "Qwen3.8-27B-Q4_K_M", "base_url": "http://127.0.0.1:8080/v1", "capabilities": caps}
+        headers = {"Authorization": "Bearer isolated-registration-admin"}
+        with patch.dict(os.environ, {"FAB_ADMIN_API_TOKEN": "isolated-registration-admin"}), TestClient(app) as client:
+            models = "/api/admin/models"
+            created = client.post(models, headers=headers, json=definition)
+            self.assertEqual(created.status_code, 201)
+            try:
+                self.assertEqual(client.put(f"{models}/{qwen}/credential", headers=headers, json={"api_key":"local-test-only"}).status_code, 200)
+                selected = client.post("/api/settings/model", json={"model":qwen}).json()
+                self.assertEqual(selected["model"], qwen)
+                before = [path().read_bytes() for path in (local_models_path, model_credentials_path)]
+                native = {**definition, "model_id": other, "provider_model": "custom/weights", "base_url": "http://models.example.test",
+                          "api_format": "anthropic_messages", "capabilities": {"streaming":True, "tool_calls":True}}
+                self.assertEqual(client.post(models, headers=headers, json=native).status_code, 201)
+                config = client.get("/api/settings/model").json()
+                for key in ("model", "base_url", "provider_model", "api_format", "capabilities", "thinking", "api_key_configured"):
+                    self.assertEqual(config[key], selected[key])
+                original = next(item for item in client.get(models, headers=headers).json() if item["model_id"] == qwen)
+                self.assertEqual((original["status"], original["credential_source"], original["api_format"]), ("published","local_file","openai_chat"))
+                self.assertTrue(all(path().read_bytes() == data for path, data in zip((local_models_path,model_credentials_path), before)))
+            finally:
+                for model in (other,qwen):
+                    client.delete(f"{models}/{model}", headers=headers)
+
     def test_local_model_file_edits_are_visible_to_admin_without_restart(self):
         admin_token = "local-file-admin-token"
         model_id = "local-file-test"
@@ -303,6 +332,11 @@ class ModelGovernanceSystemTests(unittest.TestCase):
             self.assertIn(model_id, document["models"])
             document["models"][model_id]["display_name"] = "Edited In Local File"
             document["models"][model_id]["capabilities"]["thinking_effort"] = "low"
+            document["models"][model_id]["capabilities"].update({
+                "reasoning_dialect": "qwen", "thinking_effort_options": ["low", "xhigh"],
+                "model_context_tokens": 131072, "deployment_context_tokens": 65536,
+                "local_extension": "keep",
+            })
             path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
 
             models = client.get("/api/admin/models", headers=headers).json()
@@ -310,6 +344,28 @@ class ModelGovernanceSystemTests(unittest.TestCase):
             self.assertEqual(edited["display_name"], "Edited In Local File")
             self.assertEqual(edited["config_source"], "local_file")
             self.assertEqual(edited["capabilities"]["thinking_effort"], "low")
+
+            old_client = {key: edited["capabilities"][key] for key in (
+                "streaming", "tool_calls", "thinking", "native_multimodal",
+                "thinking_effort", "thinking_effort_options", "reasoning_dialect",
+            )}
+            url = f"/api/admin/models/{model_id}/capabilities"
+            kept = client.patch(url, headers=headers, json=old_client)
+            self.assertEqual(kept.status_code, 200, kept.text)
+            self.assertEqual(kept.json()["context_profile"]["effective_tokens"], 65536)
+            invalid = client.patch(url, headers=headers, json={**old_client, "deployment_context_tokens": 150000})
+            self.assertEqual(invalid.status_code, 400)
+            for bad in (True, 0, "8192"):
+                self.assertEqual(client.patch(url, headers=headers, json={**old_client, "deployment_context_tokens": bad}).status_code, 422)
+            cleared = client.patch(url, headers=headers, json={**old_client, "deployment_context_tokens": None})
+            self.assertEqual(cleared.status_code, 200, cleared.text)
+            cleared_profile = cleared.json()["context_profile"]
+            self.assertIsNone(cleared_profile["effective_tokens"])
+            self.assertEqual(cleared_profile["model_tokens"], 131072)
+            saved = json.loads(path.read_text(encoding="utf-8"))["models"][model_id]["capabilities"]
+            self.assertEqual(saved["local_extension"], "keep")
+            self.assertEqual(saved["reasoning_dialect"], "qwen")
+            self.assertEqual(saved["thinking_effort_options"], ["low", "xhigh"])
 
             deleted = client.delete(f"/api/admin/models/{model_id}", headers=headers)
             self.assertEqual(deleted.status_code, 200, deleted.text)

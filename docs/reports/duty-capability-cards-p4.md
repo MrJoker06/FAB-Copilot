@@ -66,3 +66,13 @@ git diff --check
 | 仓库检查及两个模块边界检查 | 通过，326 个受管文件，0 个边界错误 | 通过，326 个受管文件，0 个边界错误 |
 
 第一次运行的 6 个浏览器用例在两个平台均通过 5 个。新用例误把登记的默认档位当作聊天框首次显示值。在 Chromium 中重新加载 B002 的页面、思考控件与模型控制器后，确认后台默认值为 `xhigh`、聊天框初始值为 `off`，并验证四个选项均可选。按该基线补齐独立断言后，加入现有模型切换用例，两端均通过。真实本机预览也通过了工程师登录、卡片尺寸与管理员编辑能力窗口的只读核验。本轮覆盖模型登记与选择，未运行公司模型推理或完整质量门。
+
+## 2026-12-07 · Tool 原生接口预览
+
+工程师目录、管理目录、部门预览和登记表单共用「查看接口」。窗口按内容增高，到达上限后只滚动 JSON，按 Esc 或「关闭」回到原按钮。此交互参考 GitHub Primer 的 Dialog。原生 `description` 保留声明的语言，登记范围和依赖信息显示在接口外。[Primer Dialog](https://primer.style/product/components/dialog/)
+
+在 Windows 和 WSL 的 Chromium 各运行 3 项定向用例，最终均为 3/3。用例将显示的 JSON 与后端 `mcp_tool_view` 的实际结果比较，覆盖有输出契约的 `get_equipment_health` 和省略该字段的 `read_lot_commonality_members`。同时核对 320 像素宽屏幕的边距、键盘滚动、恢复焦点、登记后保存、原 Skill 指引和 Qwen 模型选择。首次 WSL 验收遇到本机端口占用，在执行用例前停止；换用空闲端口后完成。两端均使用隔离的本机模拟实例。
+
+```text
+node node_modules/@playwright/test/cli.js test tests/e2e/employee-login.spec.js -g "catalog cards keep|P4 administrator reviews|local Qwen registration"
+```

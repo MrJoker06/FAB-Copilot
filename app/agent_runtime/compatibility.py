@@ -645,6 +645,7 @@ async def _stream_completion(
     request_payload: dict,
     progress: ProgressCallback | None,
     stream_state: dict[str, Any] | None = None,
+    *, api_format: str = "openai_chat", continuations: dict | None = None,
 ) -> tuple[dict, dict, str | None]:
     return await stream_completion(
         client,
@@ -655,6 +656,8 @@ async def _stream_completion(
         stream_state,
         notify=_notify,
         disclosure_checker=_has_knowledge_fallback_disclosure,
+        api_format=api_format,
+        continuations=continuations,
     )
 
 

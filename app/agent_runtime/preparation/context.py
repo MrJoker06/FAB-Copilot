@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 import httpx
 
-from ..contracts import ContextStageResult
+from ..contracts import ContextStageResult, model_connection_configured
 from ...memory_system.context.protocol import (
     ContextPayloadValidationError,
     ContextProtocolError,
@@ -79,7 +79,7 @@ async def _resolve_with_memory_service(
     connection = settings.model_connection
     eligible = not (
         deterministic.applied
-        or not connection.api_key
+        or not model_connection_configured(connection)
         or (direct_route is not None and direct_route.intent == "conversation")
         or (
             not history
@@ -296,7 +296,7 @@ async def prepare_context_stage(
     )
     direct_route = deps.route_question(question)
     needs_upstream = (
-        bool(settings.model_connection.api_key)
+        model_connection_configured(settings.model_connection)
         and bool(history or direct_route.intent == "unknown")
         and not deps.resolver.resolve_question_context(question, history).applied
     )

@@ -6,6 +6,8 @@ import os
 import secrets
 import sqlite3
 from contextlib import closing, contextmanager
+from functools import partial
+from pathlib import Path
 
 from ..core.employee_directory import EmployeeSources
 from ..persistence.personnel_directory import PersonnelQuery
@@ -21,6 +23,18 @@ EMPLOYEES = (
     ("WET", "MOCK011", "MOCK012"),
     ("CP", "MOCK015", "MOCK016"),
 )
+# Seed display names for the isolated local personnel database.
+_DISPLAY_NAMES = {
+    "MOCK001": "林知远", "MOCK002": "陈舒",
+    "MOCK003": "郑嘉宁", "MOCK004": "何川",
+    "MOCK005": "许言", "MOCK006": "周宁",
+    "MOCK007": "方可", "MOCK008": "程立",
+    "MOCK009": "陆文", "MOCK010": "姚晴",
+    "MOCK011": "沈一航", "MOCK012": "杜衡",
+    "MOCK014": "小满", "MOCK015": "梁安",
+    "MOCK016": "宋乔", "MOCK017": "温凯",
+    "MOCK018": "俞青", "000042": "黎安",
+}
 _CREDENTIAL_IDS = frozenset(f"MOCK{number:03}" for number in range(1, 19)) | {
     "000042",
     "MOCK-CONFLICT",
@@ -39,7 +53,7 @@ def verify_mock_credentials(employee_id: str, password: str) -> str | None:
 @contextmanager
 def mock_personnel_table():
     with closing(sqlite3.connect(":memory:")) as connection:
-        connection.execute("CREATE TABLE employees (ID_NO TEXT, department TEXT)")
+        connection.execute("CREATE TABLE employees (ID_NO TEXT, department TEXT, display_name TEXT)")
         rows = [(employee, dept) for dept, pe, ee in EMPLOYEES for employee in (pe, ee)]
         # MOCK013 authenticates but has no personnel row. This is not a termination record.
         rows.extend(
@@ -53,13 +67,31 @@ def mock_personnel_table():
                 ("MOCK-CONFLICT", "WET"),
             ]
         )
-        connection.executemany("INSERT INTO employees VALUES (?, ?)", rows)
+        connection.executemany(
+            "INSERT INTO employees (ID_NO, department, display_name) VALUES (?, ?, ?)",
+            [(employee, dept, _DISPLAY_NAMES.get(employee)) for employee, dept in rows],
+        )
         connection.execute("PRAGMA query_only=ON")
         yield connection
 
 
+@contextmanager
+def configured_mock_personnel_database(path: str):
+    database = Path(path)
+    if not database.is_absolute():
+        raise ValueError("The local personnel database path must be absolute")
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as connection:
+        yield connection
+
+
 def mock_employee_sources() -> EmployeeSources:
+    database = os.environ.get("FAB_MOCK_PERSONNEL_DATABASE_PATH", "").strip()
+    connection_factory = mock_personnel_table
+    if database:
+        connection_factory = partial(configured_mock_personnel_database, database)
+    personnel = PersonnelQuery(
+        connection_factory, "employees", "department", name_column="display_name"
+    )
     return EmployeeSources(
-        verify_mock_credentials,
-        PersonnelQuery(mock_personnel_table, "employees", "department"),
+        verify_mock_credentials, personnel, lookup_name=personnel.display_name
     )
