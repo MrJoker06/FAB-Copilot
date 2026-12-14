@@ -31,6 +31,7 @@
     "app/core/tool_result_projection.py",
     "app/demo_data/tool_sources/equipment_health.py",
     "app/tools/equipment_health/data_source.py",
+    "app/tools/equipment_health/state_intervals.py",
     "scripts/demo_equipment_health.py",
     "app/demo_data/__init__.py",
     "app/demo_data/tool_sources/__init__.py",

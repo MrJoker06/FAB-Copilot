@@ -46,7 +46,7 @@ class LoopDispatcherPortableTests(unittest.TestCase):
         files = (
             tuple(baseline) + RUNTIME_FILES + MODERN_FILES + READY_FILES + LOOP_FILES
         )
-        self.assertEqual((len(files), len(set(files))), (64, 64))
+        self.assertEqual((len(files), len(set(files))), (65, 65))
         with tempfile.TemporaryDirectory() as raw:
             unit = Path(raw) / "unit"
             for relative in files:

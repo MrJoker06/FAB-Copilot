@@ -5,6 +5,7 @@ from collections import Counter
 from datetime import date
 import re
 
+from ...core.cpk_readings import cpk_reading
 from ...core.manufacturing_directory import manufacturing_directory
 from ...evidence.answer_synthesizer import AnswerSynthesisReport, SynthesizedAnswer
 
@@ -172,11 +173,19 @@ def synthesize_duty_lookup(validation, contract, observations, *, profile=None) 
         selected = [row for row in rows if row.get("equipment_id") == equipment]
         for row in selected[:8]:
             value = row.get("cpk")
-            if (equipment, value) in verified and type(value) in {int, float}:
-                metric = row.get("metric_name", "量测指标")
-                samples = row.get("samples")
-                detail = f"（样本 {samples}）" if type(samples) is int else ""
-                lines.append(f"- {metric} 的 Cpk 为 {value}{detail}。")
+            if type(value) in {int, float} and cpk_reading(row) in verified:
+                metric = row.get("metric_name") or "量测指标"
+                identity = [str(row[key]) for key in ("recipe", "product", "layer_name") if row.get(key)]
+                label = " · ".join([metric, *identity])
+                notes = []
+                if type(row.get("samples")) is int:
+                    grain = {"wafer": "片级", "run": "过站"}.get(row.get("sample_grain"), "")
+                    notes.append(f"{grain}样本 {row['samples']}")
+                for key, name in (("spec_lsl", "LSL"), ("spec_usl", "USL")):
+                    if row.get(key) is not None:
+                        notes.append(f"{name} {row[key]} {row.get('metric_unit') or ''}".strip())
+                detail = "（" + "，".join(notes) + "）" if notes else ""
+                lines.append(f"- {label} 的 Cpk 为 {value}{detail}。")
         if len(lines) == 1:
             lines.append("该范围内未取得可核对的 Cpk 数值。")
         elif len(selected) > 8:

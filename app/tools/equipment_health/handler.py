@@ -18,6 +18,7 @@ from app.tools.equipment_health.contracts import (
     EquipmentHealthInput,
     EquipmentHealthPort,
     EquipmentHealthQuery,
+    health_rows,
     validate_equipment_health_output,
 )
 
@@ -26,17 +27,6 @@ from app.tools.equipment_health.contracts import (
 class EquipmentHealthDependencies:
     port: EquipmentHealthPort
     today: Callable[[], date]
-
-
-def _health(row) -> str:
-    if row.excursions >= 8 or row.downtime_minutes >= 500:
-        return "Critical"
-    if row.excursions >= 3 or row.downtime_minutes >= 200:
-        return "Watch"
-    return "Healthy"
-
-
-_HEALTH_RANK = {"Critical": 0, "Watch": 1, "Healthy": 2}
 
 
 def equipment_health_handler(
@@ -62,27 +52,7 @@ def equipment_health_handler(
         raise EquipmentHealthDataError(
             "source returned equipment outside requested scope"
         )
-    rows = []
-    for aggregate in snapshot.rows:
-        rows.append(
-            {
-                "equipment_id": aggregate.equipment_id,
-                "runs": aggregate.runs,
-                "excursions": aggregate.excursions,
-                "avg_defect_density": aggregate.avg_defect_density,
-                "pass_pct": aggregate.pass_pct,
-                "events": aggregate.events,
-                "downtime_minutes": aggregate.downtime_minutes,
-                "health": _health(aggregate),
-            }
-        )
-    rows.sort(
-        key=lambda row: (
-            _HEALTH_RANK[row["health"]],
-            -int(row["excursions"]),
-            -float(row["downtime_minutes"]),
-        )
-    )
+    rows = health_rows(snapshot.rows)
     validate_equipment_health_output(rows)
     return ToolResult(
         context.call_id,

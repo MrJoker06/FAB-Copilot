@@ -280,6 +280,30 @@ def _optional_text(value: object, name: str) -> None:
         raise DiagnosticsDataError(f"invalid {name} from source")
 
 
+CAPABILITY_DIMENSIONS = {
+    "recipe": {"type": ["string", "null"], "minLength": 1},
+    "product": {"type": ["string", "null"], "minLength": 1},
+    "layer_name": {"type": ["string", "null"], "minLength": 1},
+    "sample_grain": {"enum": ["wafer", "run"]},
+}
+
+
+def capability_group(row: Mapping[str, object]) -> tuple[object, ...]:
+    """A legacy provider can omit all source dimensions, never invent one."""
+    return tuple(row.get(name) for name in (
+        "process_step", "equipment_id", "metric_name", "metric_unit",
+        "spec_lsl", "spec_usl", *CAPABILITY_DIMENSIONS,
+    ))
+
+
+def valid_capability_dimensions(row: Mapping[str, object]) -> bool:
+    return all(
+        (row[name] in ("wafer", "run") if name == "sample_grain" else
+         row[name] is None or isinstance(row[name], str) and bool(row[name].strip()))
+        for name in CAPABILITY_DIMENSIONS if name in row
+    )
+
+
 _CAPABILITY_FIELDS = {
     "process_step",
     "equipment_id",
@@ -310,6 +334,7 @@ PROCESS_CAPABILITY_OUTPUT_SCHEMA: dict[str, object] = {
             "cpk": _NULLABLE_NUMBER,
             "metric_name": {"type": ["string", "null"], "minLength": 1},
             "metric_unit": {"type": ["string", "null"], "minLength": 1},
+            **CAPABILITY_DIMENSIONS,
             "spec_lsl": _NULLABLE_NUMBER,
             "spec_usl": _NULLABLE_NUMBER,
         },
@@ -363,8 +388,10 @@ def _required_step_and_equipment(row: dict[str, object]) -> None:
 def validate_process_capability_output(value: object) -> object:
     if not isinstance(value, list):
         raise DiagnosticsDataError("process-capability output must be a list")
+    seen = set()
     for row in value:
-        if not isinstance(row, dict) or set(row) != _CAPABILITY_FIELDS:
+        if (not isinstance(row, dict) or set(row) - CAPABILITY_DIMENSIONS.keys() != _CAPABILITY_FIELDS
+                or not valid_capability_dimensions(row)):
             raise DiagnosticsDataError("process-capability output has invalid fields")
         _required_step_and_equipment(row)
         samples = row["samples"]
@@ -379,6 +406,10 @@ def validate_process_capability_output(value: object) -> object:
             raise DiagnosticsDataError("invalid sigma from source")
         _optional_text(row["metric_name"], "metric_name")
         _optional_text(row["metric_unit"], "metric_unit")
+        key = capability_group(row)
+        if key in seen:
+            raise DiagnosticsDataError("duplicate capability group from source")
+        seen.add(key)
     return value
 
 

@@ -1,5 +1,7 @@
 # FAB-Agent 架构解耦与分块迁移总方案
 
+**2026-12-12 · 已确认的业务架构补充**　[值班数据与工程分析改造方案](fab-duty-data-architecture-plan.md)围绕 PE 追查单片超规、EE 核对停机及下一班复核，提出共享指标口径、来源覆盖、实际过站与证据关联的分阶段改造。[FAB-P0-1 指标与展示](reports/fab-p0-1-metrics.md)已通过本地定向验收，接下来核对来源覆盖。首条独立换源验收拟用 Lot 履历和两种离线来源。[阶段台账](todos/enterprise-data.md#值班数据与工程分析)单列，不改变下文各 MOD 的验收状态。
+
 持续产品优先级（2026-11-18）：后续优化首先服务 PE / EE 值班助手，按值班查询、故障定位、SOP/case 使用的实际链路确定改造范围。本轮 GitHub #1 将错误码与失败处理贯通至模型反馈、工具轨迹及会话恢复，见[参考](error-code-reference.md)和[报告](reports/issue-1-error-standardization.md)。不因此激活 LDAP、真实公司接入或调整证据规则。
 
 产品方向补充（2026-11-17）：最高优先级转为 PE / EE 值班工程师助手。本轮值班导航、报表与 SOP/case 展示在 `feat/pe-ee-duty-workspace` 实施，详见[工作区报告](reports/pe-ee-duty-workspace.md)。现有能力保留；根目录合成展示资料与业务 Tool、RAG、存储隔离，不代表真实公司接入或改变下文模块验收状态。

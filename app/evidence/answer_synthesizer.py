@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ..core.cpk_readings import check_cpk_reading
+from ..core.cpk_readings import CpkReading, check_cpk_reading
 
 import json
 import os
@@ -247,7 +247,7 @@ class AnswerContract:
     submission_tool: str = "submit_analysis"
     reference_evidence: dict[str, dict[str, Any]] | None = None
     evidence_policy_ref: dict[str, str] | None = None
-    capability_values: dict[str, tuple[tuple[str, float], ...]] | None = None
+    capability_values: dict[str, tuple[CpkReading, ...]] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         payload = json_dataclass_payload(self)

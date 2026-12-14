@@ -46,7 +46,8 @@ SQLITE_DATES = {"start": "2026-01-01", "end": "2026-01-31"}
 SQLITE_EXPECTATIONS = {
     "get_equipment_health": (
         "equipment",
-        {"runs": 1, "excursions": 1, "downtime_minutes": 5.0},
+        {"runs": 1, "excursions": 1, "event_minutes": 5.0, "downtime_minutes": None,
+         "time_basis": "equipment", "state_coverage": "partial", "health": "Unknown"},
     ),
     "get_process_capability": (
         "equipment_distribution",
@@ -70,7 +71,8 @@ SQLITE_EXPECTATIONS = {
     ),
     "get_equipment_productivity": (
         "equipment_productivity",
-        {"productive_minutes": 60.0, "productive_pct": 100.0},
+        {"productive_minutes": 60.0, "recorded_minutes": 60.0, "productive_pct": None,
+         "time_basis": "equipment", "state_coverage": "partial"},
     ),
     "get_defect_pareto": (
         "defect_type",
@@ -438,6 +440,7 @@ class ToolSourceRuntimeTests(unittest.TestCase):
                                 "critical": 1,
                                 "watch": 1,
                                 "healthy": 1,
+                                "unknown": 0,
                             },
                         )
         for mode in ("ready", "loop"):

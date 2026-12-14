@@ -155,6 +155,48 @@ class SQLiteCapabilityTrendTests(unittest.TestCase):
         self.assertEqual(result.sources[0].scope.grain, "equipment_week")
         jsonschema.validate(result.data, OUTPUT_SCHEMA)
 
+    def test_wafer_time_recipe_unit_spec_and_week_are_independent(self):
+        with sqlite3.connect(self.path) as con:
+            con.execute("DELETE FROM process_runs")
+            con.execute("ALTER TABLE process_runs ADD COLUMN recipe TEXT")
+            con.execute("ALTER TABLE process_runs ADD COLUMN run_id INTEGER")
+            con.execute("CREATE TABLE gan_measurements(run_id INTEGER, measured_at TEXT, value REAL)")
+            for idx, (recipe, unit, low, high) in enumerate([
+                ("R1", "nm", 7, 13), ("R2", "nm", 7, 13), ("R1", "um", 7, 13),
+                ("R1", "nm", 7, None), ("R1", "nm", None, 16),
+            ]):
+                con.execute(
+                    "INSERT INTO process_runs VALUES ('2026-10-04', 'LITHO', 'LITHO-01',"
+                    " 'CD', 999, ?, ?, ?, ?, ?)", (unit, low, high, recipe, idx),
+                )
+                con.executemany(
+                    "INSERT INTO gan_measurements VALUES (?, '2026-10-05 00:01:00', ?)",
+                    [(idx, x) for x in (9, 11, 9, 11)],
+                )
+            con.execute("INSERT INTO gan_measurements VALUES (0, '2026-10-04 23:59:59', 8)")
+            con.commit()
+        con.close()
+        rows = _call(self.source, {"start": "2026-10-04", "end": "2026-10-05"}).data
+        self.assertEqual(len(rows), 6)
+        jsonschema.validate(rows, OUTPUT_SCHEMA)
+        self.assertEqual(rows[0]["week_start"], "2026-09-28")
+        self.assertEqual((rows[0]["samples"], rows[0]["mean_value"], rows[0]["cpk"]), (1, 8, None))
+        for row in rows[1:]:
+            self.assertEqual(row["week_start"], "2026-10-05")
+            self.assertEqual(row["sample_grain"], "wafer")
+            self.assertEqual((row["samples"], row["mean_value"], row["sigma"]), (4, 10, 1))
+            self.assertEqual(row["cpk"], 2 if row["spec_usl"] == 16 else 1)
+        self.assertEqual(_call(self.source, {"start": "2026-10-06", "end": "2026-10-06"}).data, [])
+        with self.assertRaises(CapabilityTrendDataError):
+            validate_capability_trend_output(rows + [dict(rows[-1])])
+        with self.assertRaises(CapabilityTrendDataError):
+            validate_capability_trend_output([{**rows[0], "recipe": []}])
+        with sqlite3.connect(self.path) as con:
+            con.execute("UPDATE process_runs SET recipe = NULL WHERE run_id=1")
+        con.close()
+        with self.assertRaises(CapabilityTrendDataError):
+            _call(self.source, {"start": "2026-10-05", "end": "2026-10-05"})
+
     def test_equipment_filter_and_source_is_read_only(self) -> None:
         result = _call(
             self.source,

@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, Protocol
 
-from ..core.cpk_readings import verified_cpk_readings
+from ..core.cpk_readings import CpkReading, verified_cpk_readings
 from .contracts import EvidencePolicy
 from .semantics import EvidenceScope, descriptor_for_tool
 from .serialization import json_dataclass_payload
@@ -165,7 +165,7 @@ class EvidenceValidation:
     assessment_reason: str | None = None
     policy_ref: dict[str, str] | None = None
     evidence_sufficient: bool | None = None
-    capability_values: dict[str, tuple[tuple[str, float], ...]] = field(default_factory=dict, repr=False)
+    capability_values: dict[str, tuple[CpkReading, ...]] = field(default_factory=dict, repr=False)
 
     @property
     def enforced(self) -> bool:

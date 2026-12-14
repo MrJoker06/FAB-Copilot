@@ -54,7 +54,7 @@ def prepare_process_capability(
     query = input_value.resolve(context.dependencies.today())
     return ToolPreparation(
         ProcessCapabilityInput(
-            query.start.isoformat(), query.end.isoformat(), query.process_step
+            query.start.isoformat(), query.end.isoformat(), query.process_step, query.equipment_id
         ),
         diagnostics_scope(query, context.principal),
     )

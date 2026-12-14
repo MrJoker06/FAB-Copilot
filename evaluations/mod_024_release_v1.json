@@ -79,6 +79,7 @@
         "app/demo_data/tool_sources/production_reports.py",
         "app/tools/enterprise_data/data_source.py",
         "app/tools/equipment_health/data_source.py",
+        "app/tools/equipment_health/state_intervals.py",
         "app/tools/named_queries/data_source.py",
         "app/tools/operational_reports/data_source.py",
         "app/tools/process_diagnostics/data_source.py",

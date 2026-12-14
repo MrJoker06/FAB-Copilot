@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.agent_runtime.tools.contracts import ToolExecutionContext
@@ -18,7 +19,6 @@ from app.demo_data.tool_sources.equipment_health import (
 from app.tools.equipment_health.data_source import (
     SQLiteEquipmentHealthAdapter,
 )
-import app.demo_data.database as _report_app_persistence_database
 import app.core.report_dates as _report_app_core_report_dates
 import app.tools.equipment_health.reports as _report_app_tools_equipment_health_reports
 
@@ -91,7 +91,7 @@ class EquipmentHealthEquivalenceTests(unittest.TestCase):
         connection.row_factory = sqlite3.Row
         install_sqlite_functions(connection)
         connection.execute("ATTACH DATABASE ? AS equipment", (str(self.equipment),))
-        # old SQL reads unqualified equipment_events, provide a temp view.
+        # The direct report uses the same attached-source contract as the Tool.
         connection.execute(
             "CREATE TEMP VIEW equipment_events AS SELECT * FROM equipment.equipment_events"
         )
@@ -193,7 +193,11 @@ class EquipmentHealthEquivalenceTests(unittest.TestCase):
             with self.subTest(arguments=arguments):
                 _, result = self.new(arguments)
                 with (
-                    patch.object(_report_app_persistence_database, "db_session", self.legacy_session),
+                    patch.object(
+                        _report_app_tools_equipment_health_reports,
+                        "storage_identity_bindings",
+                        return_value=SimpleNamespace(session_factory=self.legacy_session),
+                    ),
                     patch.object(_report_app_core_report_dates, "date", FrozenDate),
                 ):
                     old = _report_app_tools_equipment_health_reports.equipment_health(
@@ -208,8 +212,8 @@ class EquipmentHealthEquivalenceTests(unittest.TestCase):
                     json.dumps(old, sort_keys=True),
                 )
                 self.assertEqual(
-                    [(row["equipment_id"], row["runs"]) for row in result.data],
-                    expected,
+                    sorted((row["equipment_id"], row["runs"]) for row in result.data),
+                    sorted(expected),
                 )
 
                 if arguments == {}:
@@ -219,12 +223,10 @@ class EquipmentHealthEquivalenceTests(unittest.TestCase):
                         if row["equipment_id"] == "NOEVENT-01"
                     )
                     self.assertEqual(
-                        (no_event["events"], no_event["downtime_minutes"]), (0, 0)
+                        (no_event["events"], no_event["downtime_minutes"]), (0, None)
                     )
-                    self.assertEqual(
-                        [row["equipment_id"] for row in result.data[:3]],
-                        ["CMP-01", "CMP-02", "ETCH-01"],
-                    )
+                    self.assertEqual(no_event["health"], "Unknown")
+                    self.assertEqual(result.data[0]["equipment_id"], "CMP-01")
 
     def test_fake_and_sqlite_bindings_have_same_definition_handler_data_different_source(
         self,

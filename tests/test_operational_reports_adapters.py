@@ -306,7 +306,7 @@ class OperationalReportsAdapterTests(unittest.TestCase):
                     tuple(self._legacy(source, legacy)),
                 )
 
-    def test_productivity_preserves_prefix_scope_rounding_and_equipment_priority(
+    def test_productivity_marks_incomplete_or_conflicting_legacy_windows(
         self,
     ) -> None:
         process = OperationalReportQuery(
@@ -314,7 +314,7 @@ class OperationalReportsAdapterTests(unittest.TestCase):
         )
         rows = self.adapter.fetch(process, self.principal).rows
         self.assertEqual(
-            [row["equipment_id"] for row in rows], ["CMP-02", "CMP-01", "CMP-04"]
+            [row["equipment_id"] for row in rows], ["CMP-01", "CMP-02", "CMP-04"]
         )
         tiny = next(row for row in rows if row["equipment_id"] == "CMP-01")
         self.assertEqual(
@@ -322,8 +322,19 @@ class OperationalReportsAdapterTests(unittest.TestCase):
                 tiny["recorded_minutes"],
                 tiny["productive_minutes"],
                 tiny["productive_pct"],
+                tiny["state_coverage"],
             ),
-            (0.1, 0.0, 80.0),
+            (0.1, 0.0, None, "partial"),
+        )
+        conflict = next(row for row in rows if row["equipment_id"] == "CMP-02")
+        self.assertEqual(
+            (
+                conflict["recorded_minutes"],
+                conflict["productive_minutes"],
+                conflict["productive_pct"],
+                conflict["state_coverage"],
+            ),
+            (5.0, 5.0, None, "conflict"),
         )
         rounded = next(row for row in rows if row["equipment_id"] == "CMP-04")
         self.assertEqual(
@@ -331,8 +342,9 @@ class OperationalReportsAdapterTests(unittest.TestCase):
                 rounded["recorded_minutes"],
                 rounded["productive_minutes"],
                 rounded["productive_pct"],
+                rounded["state_coverage"],
             ),
-            (0.0, 0.0, 100.0),
+            (0.0, 0.0, None, "partial"),
         )
         exact = OperationalReportQuery(
             "productivity", date(2026, 1, 1), date(2026, 1, 3), equipment_id="CMP-01"

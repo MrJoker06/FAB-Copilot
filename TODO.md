@@ -6,6 +6,8 @@
 
 ## 当前安排
 
+**2026-12-12 · 值班数据与工程分析**　[方案](docs/fab-duty-data-architecture-plan.md)已确认。[FAB-P0-1 指标与展示](docs/reports/fab-p0-1-metrics.md)本地离线通过，完成 1/9 个阶段、3/20 个子任务。下一项为 **FAB-P0-2a 来源覆盖**。详见[分阶段待办与验收](docs/todos/enterprise-data.md#值班数据与工程分析)和[执行顺序](docs/todos/execution-plan.md#值班数据与工程分析执行顺序)。专项单列，不计入现有产品、OPTIONAL 或 MOD 统计。
+
 2026-12-06 值班助手已在原生 Windows 和 WSL 验收 P1 模拟工号登录与主部门识别、P2 个人管理员与部门支援、P3 对话持续授权及 P4 部门卡片、Tool 注册和 Skill 草稿发布。下一阶段 P5 需在公司环境联调账密与 Oracle。[P4 验收](docs/reports/duty-capability-cards-p4.md) · [P3 验收](docs/reports/duty-conversation-access-p3.md) · [完整开发方案](docs/duty-access-control-plan.md) · [阶段待办](docs/todos/identity-security.md#值班助手分阶段待办)
 
 GitHub #2 第 3 项已在 PE / EE 分支集成 Tool / Skill 注册、部门范围和 Lot 分析会话授权。Skill 目录核对依赖和说明可见性。光刻 Cpk Skill 已支持值班聊天手动指定和按意图选择，并通过本地验收。企业身份授权继续由 GitHub #3 跟踪。见[目录验收记录](docs/reports/tool-skill-directory.md)与[聊天 Skill 验收记录](docs/reports/duty-chat-skill-execution.md)。

@@ -90,7 +90,7 @@ class ToolSourceCompositionTests(unittest.TestCase):
             ToolExecutionContext(_Principal(), "r", "c", binding.dependencies),
         )
         self.assertEqual(
-            result.data, {"equipment_count": 3, "critical": 1, "watch": 1, "healthy": 1}
+            result.data, {"equipment_count": 3, "critical": 1, "watch": 1, "healthy": 1, "unknown": 0}
         )
         self.assertEqual(result.sources[0].source_ref, "fake:equipment-health")
         self.assertEqual(result.sources[0].scope.grain, "equipment")

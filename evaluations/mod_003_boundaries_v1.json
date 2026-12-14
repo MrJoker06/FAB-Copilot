@@ -573,11 +573,6 @@
       "artifact_group": "application_bundle"
     },
     {
-      "path": "app/bootstrap/shift_checklist.py",
-      "primary_module": "application_bootstrap",
-      "artifact_group": "application_bundle"
-    },
-    {
       "path": "app/bootstrap/knowledge_search_demo.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
@@ -648,7 +643,17 @@
       "artifact_group": "application_bundle"
     },
     {
+      "path": "app/bootstrap/shift_checklist.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
       "path": "app/bootstrap/skill_assembly.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
+      "path": "app/bootstrap/skill_imports.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
     },
@@ -664,11 +669,6 @@
     },
     {
       "path": "app/bootstrap/tool_catalog.py",
-      "primary_module": "application_bootstrap",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/bootstrap/skill_imports.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
     },
@@ -719,11 +719,6 @@
     },
     {
       "path": "app/core/call_scope.py",
-      "primary_module": "core_contracts_configuration",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/core/shift_schedule.py",
       "primary_module": "core_contracts_configuration",
       "artifact_group": "platform_core"
     },
@@ -800,6 +795,11 @@
       "exit_task": "MOD-027"
     },
     {
+      "path": "app/core/shift_schedule.py",
+      "primary_module": "core_contracts_configuration",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/core/sqlite_support.py",
       "primary_module": "core_contracts_configuration",
       "artifact_group": "platform_core"
@@ -836,6 +836,26 @@
     },
     {
       "path": "app/demo_data/employee_directory.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/gan_history.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/gan_publish.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/gan_recipes.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/gan_shift.py",
       "primary_module": "simulation",
       "artifact_group": "simulation_fixtures"
     },
@@ -1345,12 +1365,12 @@
       "artifact_group": "platform_core"
     },
     {
-      "path": "app/skills/loader.py",
+      "path": "app/skills/import_package.py",
       "primary_module": "skills",
       "artifact_group": "platform_core"
     },
     {
-      "path": "app/skills/import_package.py",
+      "path": "app/skills/loader.py",
       "primary_module": "skills",
       "artifact_group": "platform_core"
     },
@@ -1375,12 +1395,12 @@
       "artifact_group": "manufacturing_capability"
     },
     {
-      "path": "app/skills/policies/manufacturing.py",
+      "path": "app/skills/policies/duty_reports.py",
       "primary_module": "manufacturing_domain",
       "artifact_group": "manufacturing_capability"
     },
     {
-      "path": "app/skills/policies/duty_reports.py",
+      "path": "app/skills/policies/manufacturing.py",
       "primary_module": "manufacturing_domain",
       "artifact_group": "manufacturing_capability"
     },
@@ -1511,6 +1531,11 @@
     },
     {
       "path": "app/tools/equipment_health/reports.py",
+      "primary_module": "integrations",
+      "artifact_group": "enterprise_adapters"
+    },
+    {
+      "path": "app/tools/equipment_health/state_intervals.py",
       "primary_module": "integrations",
       "artifact_group": "enterprise_adapters"
     },
@@ -2601,6 +2626,7 @@
         "personal_knowledge_chunks",
         "quality.defect_records",
         "quality.defect_types",
+        "quality.sqlite_schema",
         "quality.wafer_maps",
         "schema_migrations",
         "sensor_readings",
@@ -2626,6 +2652,72 @@
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
+      "source_file": "app/demo_data/gan_history.py",
+      "imports": [
+        "sqlite3"
+      ],
+      "calls": [
+        "db.execute",
+        "db.executemany",
+        "db.executescript",
+        "sqlite3.connect"
+      ],
+      "table_hints": [
+        "eq.equipment_events",
+        "eq.equipment_state_intervals",
+        "eq.gan_workorder_events",
+        "eq.sensor_readings",
+        "gan_cp_sites",
+        "gan_dataset",
+        "gan_holds",
+        "gan_measurements",
+        "gan_pass_details",
+        "gan_rechecks",
+        "gan_recipes",
+        "gan_wafer_passes",
+        "gan_workorder_events",
+        "lots",
+        "process_runs",
+        "qy.defect_records",
+        "qy.gan_cp_sites",
+        "qy.wafer_maps",
+        "schema_migrations",
+        "simulation_metadata",
+        "simulation_scenarios"
+      ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
+      "source_file": "app/demo_data/gan_publish.py",
+      "imports": [
+        "sqlite3"
+      ],
+      "calls": [
+        "con.execute",
+        "sqlite3.connect"
+      ],
+      "table_hints": [
+        "simulation_metadata",
+        "sqlite_schema"
+      ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
+      "source_file": "app/demo_data/gan_shift.py",
+      "imports": [
+        "sqlite3"
+      ],
+      "calls": [
+        "db.execute",
+        "sqlite3.connect"
+      ],
+      "table_hints": [
+        "eq.gan_dataset",
+        "simulation_metadata"
+      ],
+      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
+    },
+    {
       "source_file": "app/demo_data/seed.py",
       "imports": [
         "app.demo_data.database.db_session"
@@ -2634,10 +2726,13 @@
         "connection.execute",
         "connection.executemany",
         "db_session",
-        "initialize"
+        "existing.execute",
+        "initialize",
+        "seed_reference_data"
       ],
       "table_hints": [
-        "process_runs"
+        "process_runs",
+        "simulation_metadata"
       ],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
@@ -2945,8 +3040,10 @@
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
-      "source_file": "app/tools/equipment_health/reports.py",
-      "imports": [],
+      "source_file": "app/tools/equipment_health/state_intervals.py",
+      "imports": [
+        "sqlite3"
+      ],
       "calls": [
         "connection.execute"
       ],
@@ -2976,7 +3073,9 @@
         "connection.execute",
         "sqlite3.connect"
       ],
-      "table_hints": [],
+      "table_hints": [
+        "sqlite_schema"
+      ],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
@@ -3116,6 +3215,22 @@
         "exit_task": "MOD-027"
       },
       {
+        "source_file": "app/bootstrap/capability_catalog.py",
+        "owner": "application_bootstrap",
+        "classification": "internal-store",
+        "stores": "Instance-local capability registrations and personal administrator resource audit",
+        "exit_task": "Retained application-owned registration store",
+        "init_effects": "Created on first administrator write. Discovery does not initialize the database."
+      },
+      {
+        "source_file": "app/bootstrap/skill_imports.py",
+        "owner": "application_bootstrap",
+        "classification": "internal-store",
+        "stores": "Instance-local Skill drafts, published versions and declarative package files",
+        "exit_task": "Retained application-owned Skill publication store",
+        "init_effects": "An administrator import creates draft and version tables in capability_directory.db. Publishing writes immutable package files and promotes the registration in one database transaction."
+      },
+      {
         "source_file": "app/bootstrap/storage_identity_assembly.py",
         "owner": "application_bootstrap",
         "classification": "storage-binding",
@@ -3162,6 +3277,30 @@
         "stores": "in-memory synthetic employee directory",
         "init_effects": "Each explicit mock lookup builds an isolated fixture table and switches the connection to query-only.",
         "exit_task": "P5"
+      },
+      {
+        "source_file": "app/demo_data/gan_history.py",
+        "owner": "simulation",
+        "classification": "demo-init",
+        "stores": "synthetic manufacturing, equipment and quality",
+        "init_effects": "Builds only new synthetic fabrication, equipment and CP records in an unused directory.",
+        "exit_task": "MOD-027"
+      },
+      {
+        "source_file": "app/demo_data/gan_publish.py",
+        "owner": "simulation",
+        "classification": "demo-init",
+        "stores": "synthetic manufacturing, equipment and quality",
+        "init_effects": "Offline staging, integrity checks and replacement of only the three recognized synthetic business stores.",
+        "exit_task": "MOD-027"
+      },
+      {
+        "source_file": "app/demo_data/gan_shift.py",
+        "owner": "simulation",
+        "classification": "business-read",
+        "stores": "local synthetic GaN manufacturing and equipment",
+        "init_effects": "Read-only scoped, time-bounded checklist and work-order observations from a matched synthetic snapshot; never generates or opens a missing store for writing.",
+        "exit_task": "MOD-027"
       },
       {
         "source_file": "app/demo_data/seed.py",
@@ -3319,25 +3458,25 @@
         "source_file": "app/tools/capability_trend/sqlite_source.py",
         "owner": "integrations",
         "classification": "business-read",
-        "stores": "process_runs",
-        "init_effects": "Explicit SQLite URI mode=ro source for the weekly capability trend; opens only the supplied manufacturing store, sets query_only, runs one fixed parameterized aggregation, and never initializes, migrates, seeds, attaches, or falls back.",
+        "stores": "process_runs, gan_measurements, lots (when available)",
+        "init_effects": "Explicit SQLite URI mode=ro source for the weekly capability trend; opens only the supplied manufacturing store, sets query_only, uses the same scoped samples and grouping as the direct capability report, and never initializes, migrates, seeds, attaches, or falls back.",
         "exit_task": "MOD-030b (retain source)"
       },
       {
         "source_file": "app/tools/equipment_health/data_source.py",
         "owner": "integrations",
         "classification": "business-read",
-        "stores": "main.process_runs, equipment.equipment_events",
+        "stores": "main.process_runs, equipment.equipment_events, equipment_state_intervals",
         "init_effects": "Explicit two-path SQLite URI mode=ro adapter; attaches one equipment store, sets query_only, and never initializes, migrates, seeds, or falls back.",
         "exit_task": "MOD-009 conformance (retain adapter)"
       },
       {
-        "source_file": "app/tools/equipment_health/reports.py",
+        "source_file": "app/tools/equipment_health/state_intervals.py",
         "owner": "integrations",
         "classification": "business-read",
-        "stores": "process_runs, equipment_events",
-        "init_effects": "Fixed legacy Tool read operations, relocated without changing SQL or data semantics; db_session retains existing lifecycle and configuration behavior.",
-        "exit_task": "MOD-027"
+        "stores": "equipment_state_intervals",
+        "init_effects": "Reads scoped equipment states on the supplied connection to clip and merge intervals. No writes, initialization, attachment or source fallback.",
+        "exit_task": "MOD-009 conformance (retain adapter)"
       },
       {
         "source_file": "app/tools/knowledge_search/runtime_search.py",
@@ -3375,15 +3514,15 @@
         "source_file": "app/tools/operational_reports/reports.py",
         "owner": "integrations",
         "classification": "business-read",
-        "stores": "equipment_events, defect_records, process_runs",
-        "init_effects": "Fixed legacy Tool read operations, relocated without changing SQL or data semantics; db_session retains existing lifecycle and configuration behavior.",
+        "stores": "equipment_state_intervals, defect_records, process_runs",
+        "init_effects": "Fixed report reads, sharing interval coverage and minute units with the isolated source. Retains db_session lifecycle.",
         "exit_task": "MOD-027"
       },
       {
         "source_file": "app/tools/process_diagnostics/data_source.py",
         "owner": "integrations",
         "classification": "business-read",
-        "stores": "process_runs, sensor_readings",
+        "stores": "process_runs, sensor_readings, gan_measurements, lots (when available)",
         "init_effects": "Explicit per-kind SQLite URI mode=ro adapter; opens only the selected supplied store, sets query_only, and never initializes, migrates, seeds, attaches, or falls back.",
         "exit_task": "MOD-009 conformance (retain adapter)"
       },
@@ -3391,8 +3530,8 @@
         "source_file": "app/tools/process_diagnostics/reports.py",
         "owner": "integrations",
         "classification": "business-read",
-        "stores": "process_runs, sensor_readings",
-        "init_effects": "Fixed legacy Tool read operations, relocated without changing SQL or data semantics; db_session retains existing lifecycle and configuration behavior.",
+        "stores": "process_runs, sensor_readings, gan_measurements, lots (when available)",
+        "init_effects": "Fixed Tool reads with capability groups shared across the report and weekly trend; db_session retains existing lifecycle and configuration behavior.",
         "exit_task": "MOD-027"
       },
       {
@@ -3410,22 +3549,6 @@
         "stores": "lots, process_runs",
         "init_effects": "Fixed legacy Tool read operations, relocated without changing SQL or data semantics; db_session retains existing lifecycle and configuration behavior.",
         "exit_task": "MOD-027"
-      },
-      {
-        "source_file": "app/bootstrap/capability_catalog.py",
-        "owner": "application_bootstrap",
-        "classification": "internal-store",
-        "stores": "Instance-local capability registrations and personal administrator resource audit",
-        "exit_task": "Retained application-owned registration store",
-        "init_effects": "Created on first administrator write. Discovery does not initialize the database."
-      },
-      {
-        "source_file": "app/bootstrap/skill_imports.py",
-        "owner": "application_bootstrap",
-        "classification": "internal-store",
-        "stores": "Instance-local Skill drafts, published versions and declarative package files",
-        "exit_task": "Retained application-owned Skill publication store",
-        "init_effects": "An administrator import creates draft and version tables in capability_directory.db. Publishing writes immutable package files and promotes the registration in one database transaction."
       }
     ]
   },

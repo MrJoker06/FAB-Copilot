@@ -1,6 +1,24 @@
 # 企业数据 TODO
 
-本文件仅维护未完成任务和未激活的可选候选。已完成 8 项，定义与验收见[归档](archive/enterprise-data.md)；[完成索引](completed.md)。
+下表单列值班数据专项。产品任务仅维护未完成项和未激活的可选候选。产品任务已完成 8 项，定义与验收见[归档](archive/enterprise-data.md)；[完成索引](completed.md)。
+
+## 值班数据与工程分析
+
+2026-12-12 维护者已确认[架构方案 v1.0](../fab-duty-data-architecture-plan.md)。本地离线通过 1/9 个阶段、3/20 个子任务，剩余 17 个子任务。阶段号加字母对应子任务。[专项用例](../fab-duty-data-architecture-plan.md#4-分阶段任务与验收)和[通用验收](../fab-duty-data-architecture-plan.md#5-分批验收与交接)均适用，按[执行顺序](execution-plan.md#值班数据与工程分析执行顺序)交接。
+
+| 阶段与详细验收 | 待办 | 阶段签收要点 | 状态 |
+| --- | --- | --- | --- |
+| [FAB-P0-1](../fab-duty-data-architecture-plan.md#fab-p0-1-指标与展示) | a 统一 Cpk 和趋势，b 核对页面与证据，c 修正设备区间 | LITHO-02 同条件 10 组逐组对账。ETCH-07 当天 2,880 腔分钟、加工占比 5.21%，报警不直接计停机 | [本地通过](../reports/fab-p0-1-metrics.md) |
+| [FAB-P0-2](../fab-duty-data-architecture-plan.md#fab-p0-2-时间与数据覆盖) | a 来源覆盖，b 结果与失败表达，c 时点和班次 | 区分有记录、覆盖内零条、未覆盖、部分结果、错误和拒绝。迟到复测不提前可见 | 下一项，从 a 开始 |
+| [FAB-P0-3](../fab-duty-data-architecture-plan.md#fab-p0-3-过站与逐片履历) | a 过站和分配映射，b 统一履历与共性分析 | 多入口一致显示 8 片、3 片和 1 片未知。返工保留，旧单腔与冻结样例通过 | 待实施 |
+| [FAB-P1-1](../fab-duty-data-architecture-plan.md#fab-p1-1-异常明细与原始证据) | a 关联超规样本，b 按权展开明细 | 能追到 W09 超上限 17.1391 nm。缺失、撤权和过期均有反例 | 待实施 |
+| [FAB-P1-2](../fab-duty-data-architecture-plan.md#fab-p1-2-可对照的模拟场景) | a 隔离生成，b 正反场景回放 | 轮换腔室，分辨编号影响、配方变化和混杂因素。保留原样本，核对清理 | 待实施 |
+| [FAB-P1-3](../fab-duty-data-architecture-plan.md#fab-p1-3-独立替换数据来源) | a 来源对照表，b Lot 履历单独切换与回退 | 两种合成来源事实等价，切换后原来源零调用。其它能力缺源时不混用模拟数据 | 待实施 |
+| [FAB-P1-4](../fab-duty-data-architecture-plan.md#fab-p1-4-连续工程调查) | a 选中单条记录追查，b 跨轮范围复核 | 多对象先澄清，切换 Lot 不串范围，同步和流式均能复核权限 | 待实施 |
+| [FAB-P2-1](../fab-duty-data-architecture-plan.md#fab-p2-1-工程对照分析) | a 人工选组与可比性，b 分母、成员和差异 | 未选对照组只看共性。两组均保留未知和反例，不将关联写成根因 | 待实施 |
+| [FAB-P2-2](../fab-duty-data-architecture-plan.md#fab-p2-2-值班交接与持续跟进) | a 当时与当前分列，b 交接权限及重复回看 | 新证据不覆盖旧观察。相同事项不重计，不自动共享私聊、创建 Case 或放行 | 待实施 |
+
+专项不改变下方 11 项企业级暂缓任务及产品统计。离线通过、源码交付和公司现场验收分开记录。
 
 ## 企业级暂缓
 

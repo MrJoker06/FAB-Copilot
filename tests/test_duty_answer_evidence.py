@@ -36,6 +36,35 @@ class DutyAnswerEvidenceTests(TestCase):
         self.assertNotIn("allowed_conclusion_strength", validation.to_dict())
         self.assertNotIn("capability_values", contract.to_dict())
 
+    def test_same_equipment_cpk_values_cannot_be_swapped_between_recipes(self):
+        plan, playbook = plan_for("分析 2026-08-07 CMP-02 Cpk 下降与温漂的关系")
+        step = next(step for step in plan.steps if step.tool == "get_process_capability")
+        rows = [
+            {"equipment_id": "CMP-02", "metric_name": "Thickness", "metric_unit": "nm",
+             "process_step": "CMP", "recipe": recipe, "sample_grain": "wafer", "samples": 40, "cpk": value,
+             "spec_lsl": 95, "spec_usl": 105, "mean_value": 100, "sigma": 1.82}
+            for recipe, value in (("R1", 0.92), ("R10", 1.25))
+        ]
+        reading = EvidenceObservation(step.tool, step.parameters, "success", rows,
+                                      source_ref=f"TOOL:{step.step_id}")
+        contract = create_answer_contract(validate_evidence(plan, playbook, [reading]))
+        answer = synthesize_submission({
+            "analysis_protocol_version": "2.0",
+            "facts": [{"statement": text, "evidence_refs": [reading.source_ref]} for text in (
+                "CMP-02 R1 Cpk 为 0.92", "CMP-02 R10 Cpk 为 1.25",
+                "CMP-02 R1 Cpk 为 1.25", "CMP-02 R10 Cpk 为 0.92", "CMP-02 Cpk 为 0.92",
+                "CMP-02 配方 R1 过站级 Cpk 为 0.92", "CMP-02 Recipe R10 LSL 92 Cpk 为 1.25",
+                "CMP-02 R1 的Cpk 为 0.92 um",
+            )],
+        }, contract)
+        self.assertIn("R1 Cpk 为 0.92", answer.answer)
+        self.assertIn("R10 Cpk 为 1.25", answer.answer)
+        self.assertNotIn("R1 Cpk 为 1.25", answer.answer)
+        self.assertNotIn("R10 Cpk 为 0.92", answer.answer)
+        self.assertNotIn("CMP-02 Cpk 为 0.92", answer.answer)
+        for detail in ("过站级", "LSL 92", "0.92 um"):
+            self.assertNotIn(detail, answer.answer)
+
     def test_alarm_zero_requires_complete_success(self):
         question = "查询 2026-08-07 CMP-02 有没有报警"
         plan = create_duty_plan(question, route_question(question, date(2026, 8, 8)))

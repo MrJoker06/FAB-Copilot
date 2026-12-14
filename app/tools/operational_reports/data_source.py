@@ -15,6 +15,7 @@ from app.tools.operational_reports.contracts import (
     OperationalReportTimeoutError,
     operational_report_scope,
 )
+from app.tools.equipment_health.state_intervals import StateIntervalDataError, state_rows
 
 
 class SQLiteOperationalReportsAdapter:
@@ -52,40 +53,6 @@ class SQLiteOperationalReportsAdapter:
     @staticmethod
     def _uri(path: Path) -> str:
         return f"{path.resolve().as_uri()}?mode=ro"
-
-    @staticmethod
-    def _productivity_sql(
-        query: OperationalReportQuery,
-    ) -> tuple[str, tuple[object, ...]]:
-        scope = (
-            "AND equipment_id = ?"
-            if query.equipment_id
-            else "AND equipment_id LIKE ?"
-            if query.process_step
-            else ""
-        )
-        params: list[object] = [
-            query.start.isoformat(),
-            query.end_exclusive.isoformat(),
-        ]
-        if query.equipment_id:
-            params.append(query.equipment_id)
-        elif query.process_step:
-            params.append(f"{query.process_step}-%")
-        return (
-            f"""SELECT equipment_id,
-                      ROUND(SUM(duration_minutes), 1) AS recorded_minutes,
-                      ROUND(SUM(CASE WHEN semi_e10_state = 'Productive' THEN duration_minutes ELSE 0 END), 1) AS productive_minutes,
-                      ROUND(100.0 * SUM(CASE WHEN semi_e10_state = 'Productive' THEN duration_minutes ELSE 0 END)
-                            / NULLIF(SUM(duration_minutes), 0), 2) AS productive_pct,
-                      ROUND(SUM(CASE WHEN semi_e10_state = 'Unscheduled Downtime' THEN duration_minutes ELSE 0 END), 1) AS unscheduled_down_minutes,
-                      ROUND(SUM(CASE WHEN semi_e10_state = 'Scheduled Downtime' THEN duration_minutes ELSE 0 END), 1) AS scheduled_down_minutes
-               FROM equipment_state_intervals
-               WHERE start_time >= ? AND start_time < ? {scope}
-               GROUP BY equipment_id
-               ORDER BY productive_pct, unscheduled_down_minutes DESC""",
-            tuple(params),
-        )
 
     @staticmethod
     def _defects_sql(
@@ -146,8 +113,6 @@ class SQLiteOperationalReportsAdapter:
 
     @classmethod
     def _sql(cls, query: OperationalReportQuery) -> tuple[str, tuple[object, ...]]:
-        if query.kind == "productivity":
-            return cls._productivity_sql(query)
         if query.kind == "defects":
             return cls._defects_sql(query)
         if query.kind == "excursions":
@@ -182,10 +147,16 @@ class SQLiteOperationalReportsAdapter:
                 return int(timed_out)
 
             connection.set_progress_handler(progress, 1000)
-            sql, params = self._sql(query)
-            rows = tuple(
-                dict(row) for row in connection.execute(sql, params).fetchall()
-            )
+            if query.kind == "productivity":
+                rows = state_rows(
+                    connection, query.start.isoformat(), query.end_exclusive.isoformat(),
+                    query.process_step, query.equipment_id,
+                )
+            else:
+                sql, params = self._sql(query)
+                rows = tuple(
+                    dict(row) for row in connection.execute(sql, params).fetchall()
+                )
         except OperationalReportDataError:
             error = OperationalReportDataError(
                 "operational-report source is unavailable"
@@ -198,9 +169,13 @@ class SQLiteOperationalReportsAdapter:
                     "operational-report source is unavailable"
                 )
             )
-        except (OSError, ValueError):
-            error = OperationalReportDataError(
-                "operational-report source is unavailable"
+        except (OSError, ValueError, StateIntervalDataError):
+            error = (
+                OperationalReportTimeoutError("operational-report source timed out")
+                if timed_out
+                else OperationalReportDataError(
+                    "operational-report source is unavailable"
+                )
             )
         finally:
             if connection is not None:

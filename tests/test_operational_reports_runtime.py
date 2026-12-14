@@ -156,11 +156,13 @@ class OperationalRuntimeTests(unittest.TestCase):
                     [
                         {
                             "equipment_id": "CMP-01",
-                            "recorded_minutes": 10.0,
-                            "productive_minutes": 8.0,
-                            "productive_pct": 80.0,
+                            "recorded_minutes": 6.0,
+                            "productive_minutes": 6.0,
+                            "productive_pct": None,
                             "unscheduled_down_minutes": 0.0,
-                            "scheduled_down_minutes": 2.0,
+                            "scheduled_down_minutes": 0.0,
+                            "time_basis": "equipment",
+                            "state_coverage": "conflict",
                         }
                     ],
                 ),

@@ -62,7 +62,7 @@ class ProcessDiagnosticsPortableTests(unittest.TestCase):
             + LOOP_FILES
             + DIAGNOSTICS_FILES
         )
-        self.assertEqual((len(files), len(set(files))), (71, 71))
+        self.assertEqual((len(files), len(set(files))), (72, 72))
         with tempfile.TemporaryDirectory() as raw:
             unit = Path(raw) / "unit"
             for relative in files:

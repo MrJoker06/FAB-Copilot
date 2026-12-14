@@ -263,6 +263,7 @@ tbody tr:hover { background: var(--surface-muted); }
 .status-pill { height: 22px; display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 500; }
 .status-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .status-healthy { color: var(--success-ink); background: var(--success-soft); }
+.status-unknown { color: var(--muted); background: var(--surface-hover); }
 .status-watch { color: var(--warning-ink); background: var(--warning-soft); }
 .status-critical { color: var(--danger-ink); background: var(--danger-soft); }
 .metric-alert { color: var(--danger); font-weight: 600; }
@@ -272,7 +273,29 @@ tbody tr:hover { background: var(--surface-muted); }
 .segmented button { min-width: 48px; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); color: var(--muted); background: transparent; font-size: 13px; font-weight: 500; }
 .segmented button:hover { color: var(--ink); }
 .segmented button.active { color: var(--primary-ink); background: var(--surface); box-shadow: var(--shadow-sm); }
-.capability-table { min-height: 300px; }
+.capability-table { min-height: 300px; min-width: 0; container-type: inline-size; }
+.capability-table :is(th, td) { padding: 9px 12px; line-height: 1.5; }
+.capability-table small { display: block; font-size: 12px; color: var(--muted); }
+.capability-table .capability-recipe { white-space: normal; overflow-wrap: anywhere; min-width: 145px; }
+.capability-table td:last-child { font-size: 14px; }
+@container (min-width: 700px) and (max-width: 920px) {
+  .capability-table :is(th, td) { padding: 9px 7px; font-size: 12px; }
+  .capability-table td:first-child { white-space: normal; overflow-wrap: anywhere; }
+}
+@container (width < 700px) {
+  .capability-table :is(table, tbody) { display: block; }
+  .capability-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .capability-table tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 12px 16px; gap: 12px; border-top: 1px solid var(--line); }
+  .capability-table td { display: block; height: auto; border: 0; padding: 0; white-space: normal; overflow-wrap: anywhere; }
+  .capability-table td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 11px; }
+  .capability-table td:first-child { grid-column: span 2; }
+  .capability-table td.capability-recipe, .capability-table td.empty { grid-column: 1 / -1; }
+  .capability-table td[data-label="Cpk"] { grid-area: 1 / 3; text-align: right; }
+  .capability-table td[data-label="Cpk"] strong { font-size: 18px; }
+  .capability-table td[data-label="最小 / 最大"] { grid-column: 1 / -1; }
+  .capability-table td[data-label="最小 / 最大"] small { display: inline; }
+  .capability-table td[data-label="最小 / 最大"] small::before { content: " / "; }
+}
 .capability-table table { transition: opacity 120ms ease; }
 .capability-table table.table-loading { opacity: .55; }
 

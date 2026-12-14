@@ -272,6 +272,17 @@ class EvidencePolicyV2Tests(unittest.TestCase):
         )
         self.assertIn("fact_conflict", {issue.code for issue in conflict.conflicts})
         self.assertIs(conflict.evidence_sufficient, False)
+        # Different source-declared populations may have different limits.
+        # A missing identity on either side cannot erase a conflict.
+        for field, a, b in (("recipe", "R1", "R2"), ("product", "A", "B"),
+                            ("sample_grain", "wafer", "run"), ("layer_name", "X", "Y")):
+            for other, expect_conflict in ((a, True), (b, False), (None, True)):
+                with self.subTest(dimension=field, other=other):
+                    evidence = [{**first, field: a}, {**uncertain, field: other}]
+                    result = validate_diagnosis(
+                        plan, playbook, [EvidenceObservation("read_fixture", {}, "success", evidence)]
+                    )
+                    self.assertEqual(bool(result.conflicts), expect_conflict)
         # Equal numeric limits do not make differing units/versions comparable.
         for metadata in ({"metric_unit": "um"}, {"spec_version": "2"}):
             with self.subTest(metadata=metadata):

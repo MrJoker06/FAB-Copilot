@@ -7,6 +7,7 @@ from typing import Any
 from app.core.storage_identity_ports import storage_identity_bindings
 from app.persistence.connection import rows_to_dicts
 from app.core.report_dates import timestamp_bounds
+from app.tools.equipment_health.state_intervals import state_rows
 
 
 def equipment_productivity(
@@ -16,28 +17,8 @@ def equipment_productivity(
     equipment_id: str | None = None,
 ) -> list[dict]:
     start, end = timestamp_bounds(start, end)
-    process_scope = "AND equipment_id = ?" if equipment_id else "AND equipment_id LIKE ?" if process_step else ""
-    params: list[Any] = [start, end]
-    if equipment_id:
-        params.append(equipment_id.upper())
-    elif process_step:
-        params.append(f"{process_step.upper()}-%")
     with storage_identity_bindings().session_factory() as connection:
-        rows = connection.execute(
-            f"""SELECT equipment_id,
-                      ROUND(SUM(duration_minutes), 1) AS recorded_minutes,
-                      ROUND(SUM(CASE WHEN semi_e10_state = 'Productive' THEN duration_minutes ELSE 0 END), 1) AS productive_minutes,
-                      ROUND(100.0 * SUM(CASE WHEN semi_e10_state = 'Productive' THEN duration_minutes ELSE 0 END)
-                            / NULLIF(SUM(duration_minutes), 0), 2) AS productive_pct,
-                      ROUND(SUM(CASE WHEN semi_e10_state = 'Unscheduled Downtime' THEN duration_minutes ELSE 0 END), 1) AS unscheduled_down_minutes,
-                      ROUND(SUM(CASE WHEN semi_e10_state = 'Scheduled Downtime' THEN duration_minutes ELSE 0 END), 1) AS scheduled_down_minutes
-               FROM equipment_state_intervals
-               WHERE start_time >= ? AND start_time < ? {process_scope}
-               GROUP BY equipment_id
-               ORDER BY productive_pct, unscheduled_down_minutes DESC""",
-            params,
-        ).fetchall()
-    return rows_to_dicts(rows)
+        return list(state_rows(connection, start, end, process_step, equipment_id))
 
 
 def defect_pareto(

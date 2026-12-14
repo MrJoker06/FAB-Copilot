@@ -252,6 +252,69 @@ class EmployeeConversationTests(unittest.TestCase):
         self.grant()
         self.assertFalse(self.read(sid)["access"]["read_only"])
 
+    def test_duty_cpk_respects_support_expiry_in_both_chat_modes(self):
+        from datetime import date
+
+        import httpx
+
+        from app.demo_data.gan_history import FILES
+        from app.demo_data.gan_publish import publish
+        from app.tools.process_diagnostics.data_source import SQLiteProcessDiagnosticsAdapter
+
+        data = self.root / "sample"
+        publish(data, 30, date(2026, 12, 11))
+        question = "查询 2026-11-30 至 2026-12-06 LITHO-02 的 Cpk 是多少"
+        calls = []
+        real_fetch = SQLiteProcessDiagnosticsAdapter.fetch
+
+        def observe(adapter, query, principal):
+            calls.append((query.equipment_id, str(query.start), str(query.end)))
+            return real_fetch(adapter, query, principal)
+
+        now = 1900000000
+        with (
+            patch.dict(os.environ, {
+                "FAB_MANUFACTURING_DIRECTORY": "demo",
+                "FAB_MANUFACTURING_DATABASE_PATH": str(data / FILES["main"]),
+                "FAB_EQUIPMENT_DATABASE_PATH": str(data / FILES["equipment"]),
+            }),
+            patch("app.persistence.employee_access.time") as clock,
+            patch.object(SQLiteProcessDiagnosticsAdapter, "fetch", observe),
+            patch.object(httpx.AsyncClient, "send", side_effect=AssertionError("external HTTP")) as outbound,
+        ):
+            clock.time.return_value = now
+            for path in ("/api/chat", "/api/chat/stream"):
+                self.checked(self.staff.post(path, json={"message": question}), 403)
+            self.assertFalse(calls)
+            self.grant("PH", ends_at=datetime.fromtimestamp(now + 10, timezone.utc).isoformat())
+            for path in ("/api/chat", "/api/chat/stream"):
+                response = self.staff.post(path, json={"message": question})
+                self.assertEqual(response.status_code, 200, response.text)
+                if path.endswith("/stream"):
+                    events = [json.loads(line) for line in response.text.splitlines() if line]
+                    self.assertFalse([e for e in events if e["type"] == "error"])
+                    result = next(e["result"] for e in events if e["type"] == "result")
+                else:
+                    result = response.json()
+                self.assertEqual(result["department_query"]["departments"], ["PH"])
+                self.assertEqual([(step["tool"], step["tool_status"], step["row_count"])
+                                  for step in result["tool_trace"]], [("get_process_capability", "succeeded", 10)])
+                self.assertIn("GAN-HEMT-H.MESA.LITHO.v1", result["answer"])
+                self.assertIn("LSL 1047.5 nm", result["answer"])
+                self.assertIn("0.43", result["answer"])
+                sid = result["session_id"]
+                self.assertEqual(self.read(sid)["messages"][-1]["content"], result["answer"])
+            self.assertEqual(calls, [("LITHO-02", "2026-11-30", "2026-12-06")] * 2)
+            calls.clear()
+            clock.time.return_value = now + 10
+            self.assertTrue(self.read(sid)["access"]["read_only"])
+            for path in ("/api/chat", "/api/chat/stream"):
+                denied = self.staff.post(path, json={"message": question, "session_id": sid})
+                self.assertEqual(denied.status_code, 403)
+                self.assertNotIn("GAN-HEMT", denied.text)
+            self.assertFalse(calls)
+            outbound.assert_not_called()
+
     def test_deadline_scope_and_real_model_request(self):
         import httpx
 

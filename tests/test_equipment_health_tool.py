@@ -6,11 +6,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from contextlib import closing, contextmanager, redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from datetime import date, timedelta
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from jsonschema import Draft202012Validator
@@ -39,6 +40,7 @@ from app.tools.equipment_health.contracts import (
     EquipmentHealthInput,
     EquipmentHealthInputError,
     EquipmentHealthQuery,
+    health_label,
 )
 from tests.support import sqlite_session
 
@@ -190,6 +192,33 @@ class EquipmentHealthToolTests(unittest.TestCase):
         )
         self.assertEqual([row["equipment_id"] for row in result.data[:2]], ["D", "C"])
 
+    def test_event_minutes_are_not_downtime_and_state_evidence_is_explicit(self):
+        unavailable = EquipmentHealthAggregate(
+            "EVENT-ONLY", 1, 0, 0.1, 100.0, 1, None, 500.0,
+            "unavailable", "unavailable",
+        )
+        chamber_complete = EquipmentHealthAggregate(
+            "MULTI-CHAMBER", 1, 0, 0.1, 100.0, 0, 500.0, 0.0,
+            "chamber", "complete",
+        )
+        machine_complete = EquipmentHealthAggregate(
+            "MACHINE", 1, 0, 0.1, 100.0, 0, 500.0, 0.0,
+            "equipment", "complete",
+        )
+        machine_critical_with_watch_excursions = EquipmentHealthAggregate(
+            "MACHINE-CRITICAL", 3, 3, 0.1, 100.0, 0, 600.0, 0.0,
+            "equipment", "complete",
+        )
+        excursion = EquipmentHealthAggregate(
+            "EXCURSION", 3, 3, 0.1, 100.0, 0, None, 0.0,
+            "unavailable", "unavailable",
+        )
+        self.assertEqual(health_label(unavailable), "Unknown")
+        self.assertEqual(health_label(chamber_complete), "Unknown")
+        self.assertEqual(health_label(machine_complete), "Critical")
+        self.assertEqual(health_label(machine_critical_with_watch_excursions), "Critical")
+        self.assertEqual(health_label(excursion), "Watch")
+
     def test_scope_inconsistent_and_bad_data_fail_without_fabrication(self):
         class BadPort:
             def fetch(self, requested, principal):
@@ -326,14 +355,77 @@ class EquipmentHealthToolTests(unittest.TestCase):
                 self.binding(port),
                 {"start": "2026-10-01", "end": "2026-10-24", "equipment_id": "cmp-01"},
             )
-            self.assertEqual(result.data[0]["health"], "Critical")
+            self.assertEqual(result.data[0]["health"], "Unknown")
             self.assertEqual(result.data[0]["avg_defect_density"], 0.125)
-            self.assertEqual(result.data[0]["downtime_minutes"], 500.0)
+            self.assertEqual(result.data[0]["event_minutes"], 500.0)
+            self.assertIsNone(result.data[0]["downtime_minutes"])
+            self.assertEqual(result.data[0]["time_basis"], "unavailable")
             self.assertEqual(result.sources[0].source_kind, ToolSourceKind.SQLITE)
             with self.assertRaises(sqlite3.OperationalError):
                 sqlite3.connect(f"file:{m}?mode=ro", uri=True).execute(
                     "INSERT INTO process_runs VALUES (1,1,1,1,1,1)"
                 )
+
+    def test_invalid_state_source_is_not_silently_replaced_by_event_minutes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            m, e = self._databases(Path(temp))
+            with closing(sqlite3.connect(e)) as connection:
+                connection.execute("CREATE TABLE equipment_state_intervals (equipment_id, start_time)")
+            port = SQLiteEquipmentHealthAdapter(m, e, demo_tenant_id="demo")
+            with self.assertRaises(EquipmentHealthDataError):
+                self.call(self.binding(port), {"start": "2026-10-01", "end": "2026-10-24"})
+
+    def test_complete_equipment_state_establishes_downtime_but_chambers_do_not(self):
+        with tempfile.TemporaryDirectory() as temp:
+            m, e = self._databases(Path(temp))
+            with closing(sqlite3.connect(e)) as connection:
+                connection.execute(
+                    "CREATE TABLE equipment_state_intervals "
+                    "(equipment_id, start_time, duration_minutes, semi_e10_state)"
+                )
+                connection.executemany(
+                    "INSERT INTO equipment_state_intervals VALUES (?, ?, ?, ?)",
+                    [
+                        ("CMP-01", "2026-10-01T00:00:00", 500, "Scheduled Downtime"),
+                        ("CMP-01", "2026-10-01T08:20:00", 34060, "Productive"),
+                    ],
+                )
+                connection.commit()
+            result = self.call(
+                self.binding(SQLiteEquipmentHealthAdapter(m, e, demo_tenant_id="demo")),
+                {"start": "2026-10-01", "end": "2026-10-24", "equipment_id": "CMP-01"},
+            ).data[0]
+            self.assertEqual(result["time_basis"], "equipment")
+            self.assertEqual(result["state_coverage"], "complete")
+            self.assertEqual(result["downtime_minutes"], 500.0)
+            self.assertEqual(result["event_minutes"], 500.0)
+            self.assertEqual(result["health"], "Critical")
+
+    def test_partial_or_chamber_state_never_infers_machine_health(self):
+        with tempfile.TemporaryDirectory() as temp:
+            m, e = self._databases(Path(temp))
+            with closing(sqlite3.connect(e)) as connection:
+                connection.execute(
+                    "CREATE TABLE equipment_state_intervals "
+                    "(equipment_id, chamber, start_time, duration_minutes, semi_e10_state)"
+                )
+                connection.executemany(
+                    "INSERT INTO equipment_state_intervals VALUES (?, ?, ?, ?, ?)",
+                    [
+                        ("CMP-01", "A", "2026-10-01T00:00:00", 500, "Scheduled Downtime"),
+                        ("CMP-01", "A", "2026-10-01T08:20:00", 34060, "Productive"),
+                        ("CMP-01", "B", "2026-10-01T00:00:00", 34560, "Productive"),
+                    ],
+                )
+                connection.commit()
+            result = self.call(
+                self.binding(SQLiteEquipmentHealthAdapter(m, e, demo_tenant_id="demo")),
+                {"start": "2026-10-01", "end": "2026-10-24", "equipment_id": "CMP-01"},
+            ).data[0]
+            self.assertEqual(result["time_basis"], "chamber")
+            self.assertEqual(result["state_coverage"], "complete")
+            self.assertEqual(result["downtime_minutes"], 500.0)
+            self.assertEqual(result["health"], "Unknown")
 
     def test_sqlite_wrong_tenant_does_not_connect_or_create_missing_files(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -386,7 +478,6 @@ class EquipmentHealthToolTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
 
     def test_new_sqlite_matches_legacy_reports_for_equipment_scope(self):
-        import app.demo_data.database as _report_app_persistence_database
         import app.tools.equipment_health.reports as _report_app_tools_equipment_health_reports
 
 
@@ -431,7 +522,11 @@ class EquipmentHealthToolTests(unittest.TestCase):
                 self.binding(port),
                 {"start": "2026-10-01", "end": "2026-10-24", "equipment_id": "CMP-01"},
             ).data
-            with patch.object(_report_app_persistence_database, "db_session", session):
+            with patch.object(
+                _report_app_tools_equipment_health_reports,
+                "storage_identity_bindings",
+                return_value=SimpleNamespace(session_factory=session),
+            ):
                 old = _report_app_tools_equipment_health_reports.equipment_health(
                     "2026-10-01", "2026-10-24", equipment_id="CMP-01"
                 )

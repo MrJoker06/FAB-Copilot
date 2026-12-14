@@ -211,8 +211,8 @@
           </section>
 
           <section class="panel equipment-panel">
-            <div class="panel-heading"><div><h2>设备健康</h2><p>按异常与停机风险排序</p></div><span id="equipmentCount" class="count-label"></span></div>
-            <div class="table-wrap"><table><thead><tr><th>设备</th><th>状态</th><th>运行</th><th>异常</th><th>通过率</th><th>停机分钟</th></tr></thead><tbody id="equipmentBody"></tbody></table></div>
+            <div class="panel-heading"><div><h2>设备健康</h2><p>腔分钟按腔室累加，不能据此判定整机停机</p></div><span id="equipmentCount" class="count-label"></span></div>
+            <div class="table-wrap"><table><thead><tr><th>设备</th><th>状态</th><th>运行</th><th>异常</th><th>通过率</th><th>事件 / 时长</th><th>停机时长</th></tr></thead><tbody id="equipmentBody"></tbody></table></div>
           </section>
 
           <section class="panel excursion-panel">
@@ -224,14 +224,14 @@
 
       <section id="capabilityView" class="view __ACTIVE_capability__">
         <div class="page-heading">
-          <div><h1>制程能力分析</h1><p>按设备比较均值、变异与 Cpk</p></div>
+          <div><h1>制程能力分析</h1><p>按设备、量测项目与配方查看 Cpk</p></div>
           <div class="segmented" id="stepSelector" aria-label="选择制程站点">
             <button data-step="EPI">外延</button><button data-step="LITHO">光刻</button><button data-step="ETCH">刻蚀</button><button data-step="CVD" class="active">CVD</button><button data-step="PVD">PVD</button><button data-step="DIFFUSION">扩散 / 热处理</button><button data-step="IMPLANT">注入</button><button data-step="CMP">CMP</button><button data-step="CLEAN">清洗</button><button data-step="METROLOGY">量测</button><button data-step="CP">晶圆电测</button>
           </div>
         </div>
         <section class="panel capability-table">
           <div class="panel-heading"><div><h2 id="capabilityTitle">CVD 制程能力</h2><p id="capabilityMetric">正在读取关键量测规格</p></div></div>
-          <div class="table-wrap"><table><thead><tr><th>设备</th><th>样本</th><th>均值</th><th>Sigma</th><th>最小</th><th>最大</th><th>Cpk</th><th>评价</th></tr></thead><tbody id="capabilityBody"></tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>设备 / 指标</th><th>Recipe</th><th>规格</th><th>样本</th><th>均值 / σ</th><th>最小 / 最大</th><th>Cpk</th></tr></thead><tbody id="capabilityBody"></tbody></table></div>
         </section>
       </section>
 

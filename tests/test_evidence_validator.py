@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import tempfile
 import unittest
 from datetime import date, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -13,7 +16,8 @@ from app.evidence.validator import EvidenceObservation, validator_system_message
 from app.bootstrap.evidence_assembly import validate_evidence
 from app.intent_runtime.routing import route_question
 from app.planning_runtime.service import create_execution_plan
-from app.core.manufacturing_terms import MANUFACTURING_STEPS
+from app.demo_data.database import initialize
+from app.demo_data.gan_publish import publish
 
 
 def _context(question: str):
@@ -34,21 +38,40 @@ def _observation(plan, tool: str, result, *, occurrence: int = 0, arguments: dic
 
 class EvidenceValidatorTests(unittest.TestCase):
     def test_fab_diagnostic_real_reports_cover_all_required_evidence(self):
-        question = "关于目前的制造数据你有什么改进建议"
-        route = route_question(question, current_date=date(2026, 7, 18))
-        selection = select_playbook(route)
-        plan = create_execution_plan(question, route, selection)
-        observations = [
-            EvidenceObservation(
-                step.tool,
-                step.parameters,
-                "success",
-                agent_module.TOOL_HANDLERS[step.tool](**step.parameters),
-            )
-            for step in plan.steps
-        ]
+        selection, plan = _context("关于最近14天的制造数据你有什么改进建议")
+        wide_selection, wide_plan = _context("关于目前的制造数据你有什么改进建议")
+        # The question is frozen in July. Supply matching history rather than
+        # relying on whichever month a developer's local database now contains.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            publish(root, 14, date(2026, 7, 18))
+            env = {f"FAB_{key}_DATABASE_PATH": str(root / filename) for key, filename in (
+                ("MANUFACTURING", "manufacturing_operations.db"), ("EQUIPMENT", "equipment_engineering.db"),
+                ("QUALITY", "yield_quality.db"), ("KNOWLEDGE", "process_knowledge.db"),
+                ("AGENT", "ai_operations.db"), ("PERSONAL", "personal_knowledge.db"),
+            )}
+            with patch.dict(os.environ, {**env, "FAB_DATABASE_DIR": str(root), "FAB_RUNTIME_DATABASE_DIR": str(root),
+                                         "FAB_DATABASE_PATH": str(root / "unused.db")}):
+                initialize()
+                def read_reports(request):
+                    return [
+                        EvidenceObservation(step.tool, step.parameters, "success",
+                                            agent_module.TOOL_HANDLERS[step.tool](**step.parameters))
+                        for step in request.steps
+                    ]
+
+                observations = read_reports(plan)
+                wide_observations = read_reports(wide_plan)
 
         validation = validate_evidence(plan, selection.selected_playbook, observations)
+        # The same 14-day history cannot prove a 90-day downtime or utilization.
+        partial = validate_evidence(wide_plan, wide_selection.selected_playbook, wide_observations)
+        self.assertEqual(partial.coverage["required_covered"], 3)
+        for tool, field in (("get_equipment_health", "downtime_minutes"),
+                            ("get_equipment_productivity", "productive_pct")):
+            rows = next(item.result for item in wide_observations if item.tool == tool)
+            self.assertTrue(rows)
+            self.assertTrue(all(row[field] is None and row["state_coverage"] == "partial" for row in rows))
         capability_rows = next(
             item.result for item in observations if item.tool == "get_process_capability"
         )
@@ -56,7 +79,8 @@ class EvidenceValidatorTests(unittest.TestCase):
         self.assertEqual(validation.coverage["required_total"], 4)
         self.assertEqual(validation.coverage["required_covered"], 4)
         self.assertEqual(validation.coverage["required_coverage_pct"], 100.0)
-        self.assertEqual({item["process_step"] for item in capability_rows}, set(MANUFACTURING_STEPS))
+        self.assertEqual({item["process_step"] for item in capability_rows},
+                         {"EPI","LITHO","ETCH","CLEAN","PVD","DIFFUSION","CVD","METROLOGY","CP"})
         self.assertEqual(validation.primary_scope_type, "fab")
         self.assertEqual(validation.source_scope_roles["TOOL:get_fab_overview"], "primary")
 
