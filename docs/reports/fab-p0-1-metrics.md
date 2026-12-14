@@ -2,7 +2,7 @@
 
 **2026-12-12 · 本地离线通过**　[任务与验收条件](../fab-duty-data-architecture-plan.md#fab-p0-1-指标与展示) · [阶段台账](../todos/enterprise-data.md#值班数据与工程分析) · [更新与回退](../manual-update-guide.md#2026-12-12--fab-p0-1-指标与展示)
 
-完成 a、b、c。E1 同周同设备的普通能力和可选趋势均为 10 组。E2 由设备状态区间算出加工占比 5.21%，报警事件及其时长单列。附加检查存在两项在上一候选也能复现的失败，详见第 4 节。尚未进行现场验收。
+完成 a、b、c。E1 同周同设备的普通能力和可选趋势均为 10 组。E2 由设备状态区间算出加工占比 5.21%，报警事件及其时长单列。12 月 12 日附加检查的两项失败见第 4 节，12 月 14 日已修正并复验，见第 5 节。尚未进行现场验收。
 
 ## 1. 对照范围
 
@@ -58,7 +58,7 @@
 | Playwright 3 个用例 | 工作树和独立候选前端各 3/3 | 未重复执行浏览器 |
 | 仓库、模块、模块化边界 | 未重复执行 | 均通过，339 个受管文件，0 个边界错误 |
 
-**附加检查仍有两项失败。** 使用当前测试与上一候选 `91a3eec` 导出的应用及前端在 WSL 独立复现，保留原测试和失败记录。
+**2026-12-12 附加检查的两项失败。** 使用当前测试与上一候选 `91a3eec` 导出的应用及前端在 WSL 独立复现，保留原测试和失败记录。
 
 1. `tests.system.test_lot_commonality_chat` 两端各 3/4。`test_attached_reference_is_reauthorized_and_read_by_reference` 返回 500。记录显示本地协议夹具 `scripts/local_openai_protocol_fixture.py` 访问空的 `summary["candidates"][0]` 抛出 IndexError。真实上游行为未验证。Lot API 用例另在定向集合内通过，不能据此认定全部 Lot 聊天通过。
 2. `node --test tests/app_controllers.test.js` 通过 4/5。模型设置控制器的 Thinking 参数断言失败，制造总览用例通过。本阶段没有改动模型控制器。
@@ -99,3 +99,29 @@ git diff --check
 - `pack.py` 调用 `scripts/build_module_release.py --output <交付目录> --build-id fab-p0-1`，切换到仓库外临时目录，分别用 `python -I <交付目录>/verify_module_release.py --delivery <交付目录> --work-dir <临时目录>/work --report <报告> --demo <名称>` 执行两个 Profile。更新 MOD-005、007、009、024 的成员约束以及 MOD-003 的文件归属，含前一候选已有 GaN 文件的登记缺口。
 - 原始证据包括 `final-{win,linux}.txt`、`chat-entry-{win,linux}.txt`、`isolot-{win,linux}.txt`、`old-replay.txt`、`pack-final-{win,linux}.txt` 和 `check_*-accepted.txt`。独立候选截图位于 `candidate-browser/` 下的 `cpk-1440.png`、`cpk-390.png` 与 `equipment.png`。数据来自本地回环服务，故障和缺状态分支经浏览器拦截注入。
 - 下项为 FAB-P0-2a，需核对来源实际覆盖，尤其是有记录、覆盖内零条及尚未覆盖。保留本阶段 E1、E2 对照。
+
+## 5. 2026-12-14 同步前复验
+
+开发分支 `feat/pe-ee-duty-workspace`。保留远端 `a8d3a12` 的四个在先提交。本次源码提交 `b346227213c51e9023be6285a3afc0023e6eeef7`，从 B002 正向重放累计补丁得到 `a3963b35f72996bc3bd1d1ba42baca1e08d7d805`，反向恢复 B002。12 月 12 日的 `76a1fff` 是指标验收时的历史候选。
+
+| 初次观察 | 修正及复验 |
+| --- | --- |
+| 154 项补充测试中，同一制程遍历用例的「晶圆电测」「wafer probe」两个子用例均误入设备故障 | 已识别制程名称从意图打分文本中排除，原问题继续用于范围、日期、风险和授权。两种问法均为 CP 综合诊断。补测明确报警、追踪和概念解释 |
+| 直接进入报表时，旧单测仍期待总览查询 | 保留按需加载行为，核对直接进入报表、资料、共性分析时零总览请求。切到总览才发请求，重复点击共享进行中的请求 |
+| 旧模型控制器测试缺少默认档位接口 | 测试补全接口，旧值为低，切换模型后按该模型声明选中，仍验证原保存报文和成功提示。未改用户配置 |
+| Lot 测试使用旧版固定批号，GaN 样本下空候选引发夹具异常 | 从隔离快照选取 3 个实际存在的批号，回环夹具识别两种合成编号。新增候选非空断言，保留按引用读取成员的断言。两端各 4/4 通过 |
+| 首次合并浏览器检查 7 通过、2 失败、1 未运行。询问依据触发澄清，后续测试工作进程重复注册测试模型返回 409 | 分析任务中的「依据是什么」不再单独触发概念解释。真正同时要求解释和查数仍澄清。修正后在新的隔离服务上全组重跑 10/10，含失效引用和其他用户读取被拒绝 |
+| 扩展至 213 项时，Skill 切片仍按 117 个文件验收 | 对照上游清单，新增 `app/core/cpk_readings.py`，明确检查该模块及 118 个文件。隔离环境下 Ready 和 Loop 均通过 |
+
+Windows 与 WSL 在独立测试库各跑 213 项及独立 4 项 Lot 聊天，合计每端 217 项通过。Windows 有 Starlette 测试客户端弃用提示。一次沙箱内单独运行的路由测试卡住，已结束该进程。相同模块通过两端隔离回归。Windows Node 26/26、Chromium 10/10。WSL 仓库检查通过，339 个受管文件，0 个边界错误。各平台重建交付物后，从仓库外验证 `tool_sources`、`skill_release`、`model_transport` 均 PASS。只使用本机离线依赖、合成样本及回环模型夹具。未运行 full、真实模型或现场联调，远程 CI 结果另计。
+
+下列命令中 `Q=runtime/quality/fab-sync-1214`，`unit.py` 与 `pack.py` 的隔离方式同第 4 节，模型传输使用现有离线 wheelhouse。Playwright 设置 `FAB_TEST_GAN_WEEK=1` 并选择空闲回环端口。原始输出保存在本地 `Q` 下的 `final*.txt`、`lotfinal*.txt`、`node-final.txt`、`lot-ui-fixed.txt`、`check.txt`、`pack-*.txt` 及各 Profile 报告。
+
+```bash
+python -B -X utf8 "$Q/unit.py" tests.test_model_api_formats tests.test_chat_context_window tests.test_gan_duty_data tests.test_gan_shift_scenarios tests.system.test_gan_shift_api tests.test_equipment_state_intervals tests.test_capability_trend_tool tests.system.test_duty_cpk_consistency tests.test_employee_conversation_access tests.test_employee_permissions tests.test_employee_login tests.system.test_model_governance tests.test_intent_router tests.test_duty_answer_evidence tests.system.test_data_reports tests.test_intent_requests tests.test_intent_runtime_boundaries tests.test_knowledge_search tests.test_lot_commonality_contract tests.system.test_lot_commonality_api tests.test_litho_cpk_skill tests.test_tool_sources_portable tests.test_litho_cpk_portable tests.test_knowledge_search_portable tests.test_skill_releases_portable
+python -B -X utf8 "$Q/unit.py" tests.system.test_lot_commonality_chat
+node --test tests/context_usage_breakdown.test.js tests/thinking_control.test.js tests/app_layout_bootstrap.test.js tests/model_capabilities.test.js tests/admin_model_governance.test.js tests/app_controllers.test.js
+node node_modules/@playwright/test/cli.js test lot-commonality-chat.spec.js lot-commonality.spec.js duty-metrics.spec.js --grep 'deep link to|制程能力|制造总览|E2E-LCA-CHAT'
+python -B "$Q/pack.py"
+python -B scripts/check_repository.py
+```
