@@ -26,7 +26,6 @@ if TYPE_CHECKING:
     from ..model_gateway.gateway import ModelSessionPort
     from ..planning_runtime.contracts import ExecutionPlan
     from .contracts import PlanningStageResult, PreparationResult, ProgressCallback
-    from .coordinator_state import CoordinatorRunState
     from .execution.agent_loop import AgentLoopContext
     from .execution.loop_dispatch import LoopDispatchBinding
     from .execution.loop_guard import ToolLoopGuard
@@ -34,7 +33,6 @@ if TYPE_CHECKING:
     from .preparation.pipeline import (
         PreparationDependencies as AgentPreparationDependencies,
     )
-    from .synthesis.fallback import PrecomputedTools
 
 JsonObject: TypeAlias = dict[str, Any]
 ObservationList: TypeAlias = list["EvidenceObservation"]
@@ -181,7 +179,7 @@ class OfflineAnswerer(Protocol):
         /,
         *,
         fallback_reason: str = "missing_api_key",
-        precomputed_tools: PrecomputedTools | None = None,
+        legacy_replay: bool = False,
     ) -> JsonObject: ...
 
 
@@ -436,6 +434,8 @@ class ToolRunBindings(Protocol):
     @property
     def loop(self) -> LoopDispatchBinding | None: ...
 
+    def capabilities_for_turn(self) -> dict[str, str]: ...
+
 
 class ToolRunFactory(Protocol):
     def __call__(
@@ -446,12 +446,6 @@ class ToolRunFactory(Protocol):
         guard: ToolLoopGuard,
         run_id: str,
     ) -> ToolRunBindings: ...
-
-
-class OfflineToolRunner(Protocol):
-    async def __call__(
-        self, state: CoordinatorRunState, /
-    ) -> PrecomputedTools | None: ...
 
 
 __all__ = [
@@ -486,7 +480,6 @@ __all__ = [
     "NativeFallback",
     "ObservationList",
     "OfflineAnswerer",
-    "OfflineToolRunner",
     "ProgressSink",
     "ProviderRequestOptions",
     "ReadyAssistantSynthesizer",

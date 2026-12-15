@@ -70,16 +70,15 @@ class Mentions:
     unresolved: tuple[str, ...]
 
 
+def _name_pattern(name):
+    literal = re.escape(name)
+    if name.isascii():
+        literal = r"(?<![a-z0-9_.-])" + literal + r"(?![a-z0-9_.-])"
+    return re.compile(literal, re.IGNORECASE)
+
+
 def _match(text, name):
-    return (
-        re.search(
-            r"(?<![a-z0-9_.-])" + re.escape(name) + r"(?![a-z0-9_.-])",
-            text,
-            re.IGNORECASE,
-        )
-        if name.isascii()
-        else name.casefold() in text
-    )
+    return _name_pattern(name).search(text) if name.isascii() else name.casefold() in text
 
 
 class ManufacturingDirectory:
@@ -154,6 +153,13 @@ class ManufacturingDirectory:
         return tuple(
             dict.fromkeys((*terms, *self.aliases("process", step), step.lower()))
         )
+
+    def without_process_names(self, text: str, steps: tuple[str, ...]) -> str:
+        """Exclude recognized process names only when scoring the requested task."""
+        terms = {term for step in steps for term in self.process_terms(step) if term in text}
+        for term in sorted(terms, key=lambda value: (-len(value), value)):
+            text = _name_pattern(term).sub(" ", text)
+        return text
 
     def lookup(self, text, kind=None):
         keys = self.names.get(text.casefold(), ())

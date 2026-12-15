@@ -98,13 +98,19 @@ def history_access_claims(principal, messages):
 def saved_answer_allowed(principal, result):
     """Recheck persisted capability and citation access for verified callers."""
     if not _verified(principal):
+        if reference := result.get("duty_check_ref"):
+            from .shift_checklist import ChecklistError, read_check
+            try:
+                read_check(principal, reference)
+            except (ChecklistError, ValueError, TypeError):
+                return False
         return True
     if getattr(principal, "management", None) is not None:
         from .conversation_access import evaluate, result_claims
 
         return not evaluate(principal, result_claims(result))["read_only"]
     try:
-        from app.demo_data.shift_checklist import read_check
+        from .shift_checklist import read_check
 
         from .duty_chat_skill import require_skill
 

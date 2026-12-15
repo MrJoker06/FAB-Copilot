@@ -53,6 +53,8 @@ def _tool_invocations(
             # route resolved a process.  Do not call it as an unfiltered proxy.
             continue
         if tool == "query_manufacturing_data":
+            if not legacy:
+                raise ValueError("SQL steps are restricted to historical replay")
             for title, sql in _manufacturing_queries(evidence.evidence_id, route, resolved):
                 invocations.append((
                     tool,

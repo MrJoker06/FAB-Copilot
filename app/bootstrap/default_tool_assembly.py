@@ -327,6 +327,18 @@ class DefaultRunTools:
     context: RuntimeContext
     dispatcher: ToolDispatcher
 
+    def capabilities_for_turn(self):
+        from .capability_catalog import installed_tools
+
+        installed = installed_tools()
+        principal = self.context.principal
+        scope = ToolScope(tenant_id=principal.tenant_id)
+        return {
+            name: installed[name].definition.title or name
+            for name in sorted(self.dispatcher.allowed_tools)
+            if name in installed and self.dispatcher.policy.authorize(principal, name, scope).allowed
+        }
+
 
 def build_default_run_tools(
     *,

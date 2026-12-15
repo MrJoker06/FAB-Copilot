@@ -165,7 +165,13 @@ class EquipmentHealthAggregate:
     avg_defect_density: float
     pass_pct: float
     events: int
-    downtime_minutes: float
+    downtime_minutes: float | None
+    event_minutes: float = 0.0
+    # Existing deterministic Fakes supplied a measured downtime value. Treat
+    # that legacy positional value as complete equipment time until each Fake
+    # can declare richer state semantics.
+    time_basis: str = "equipment"
+    state_coverage: str = "complete"
 
     def __post_init__(self) -> None:
         if not isinstance(self.equipment_id, str) or not self.equipment_id.strip():
@@ -174,7 +180,7 @@ class EquipmentHealthAggregate:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 0:
                 raise EquipmentHealthDataError("invalid count from source")
-        for name in ("avg_defect_density", "pass_pct", "downtime_minutes"):
+        for name in ("avg_defect_density", "pass_pct", "event_minutes"):
             value = getattr(self, name)
             if (
                 isinstance(value, bool)
@@ -183,8 +189,73 @@ class EquipmentHealthAggregate:
                 or value < 0
             ):
                 raise EquipmentHealthDataError("invalid metric from source")
+        if self.downtime_minutes is not None and (
+            isinstance(self.downtime_minutes, bool)
+            or not isinstance(self.downtime_minutes, (int, float))
+            or not isfinite(self.downtime_minutes)
+            or self.downtime_minutes < 0
+        ):
+            raise EquipmentHealthDataError("invalid downtime_minutes from source")
+        if self.time_basis not in {"equipment", "chamber", "unavailable"}:
+            raise EquipmentHealthDataError("invalid time_basis from source")
+        if self.state_coverage not in {"complete", "partial", "conflict", "unavailable"}:
+            raise EquipmentHealthDataError("invalid state_coverage from source")
+        if (self.time_basis == "unavailable") != (self.state_coverage == "unavailable"):
+            raise EquipmentHealthDataError("inconsistent coverage and time basis")
+        if (self.state_coverage == "complete") != (self.downtime_minutes is not None):
+            raise EquipmentHealthDataError("downtime requires complete state coverage")
         if self.pass_pct > 100 or self.excursions > self.runs:
             raise EquipmentHealthDataError("inconsistent source metrics")
+
+
+def health_label(row: EquipmentHealthAggregate) -> str:
+    """Classify only observed excursions and complete authoritative state."""
+    if row.excursions >= 8:
+        return "Critical"
+    complete_machine_state = (
+        row.state_coverage == "complete"
+        and row.time_basis == "equipment"
+        and row.downtime_minutes is not None
+    )
+    if complete_machine_state and row.downtime_minutes >= 500:
+        return "Critical"
+    if row.excursions >= 3:
+        return "Watch"
+    if complete_machine_state and row.downtime_minutes >= 200:
+        return "Watch"
+    return "Healthy" if complete_machine_state else "Unknown"
+
+
+_HEALTH_RANK = {"Critical": 0, "Watch": 1, "Healthy": 2, "Unknown": 3}
+
+
+def health_rows(aggregates: tuple[EquipmentHealthAggregate, ...]) -> list[dict[str, object]]:
+    """Keep the direct report and the Tool on the same units, rating and order."""
+    rows = []
+    for aggregate in aggregates:
+        rows.append(
+            {
+                "equipment_id": aggregate.equipment_id,
+                "runs": aggregate.runs,
+                "excursions": aggregate.excursions,
+                "avg_defect_density": aggregate.avg_defect_density,
+                "pass_pct": aggregate.pass_pct,
+                "events": aggregate.events,
+                "event_minutes": aggregate.event_minutes,
+                "downtime_minutes": aggregate.downtime_minutes,
+                "time_basis": aggregate.time_basis,
+                "state_coverage": aggregate.state_coverage,
+                "health": health_label(aggregate),
+            }
+        )
+    rows.sort(
+        key=lambda row: (
+            _HEALTH_RANK[row["health"]],
+            -int(row["excursions"]),
+            -float(row["downtime_minutes"] or 0),
+        )
+    )
+    return rows
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,10 +288,25 @@ EQUIPMENT_HEALTH_OUTPUT_SCHEMA = {
             "avg_defect_density": {"type": "number", "minimum": 0},
             "pass_pct": {"type": "number", "minimum": 0, "maximum": 100},
             "events": {"type": "integer", "minimum": 0},
-            "downtime_minutes": {"type": "number", "minimum": 0},
-            "health": {"enum": ["Critical", "Watch", "Healthy"]},
+            "downtime_minutes": {"type": ["number", "null"], "minimum": 0},
+            "event_minutes": {"type": "number", "minimum": 0},
+            "time_basis": {"enum": ["equipment", "chamber", "unavailable"]},
+            "state_coverage": {"enum": ["complete", "partial", "conflict", "unavailable"]},
+            "health": {"enum": ["Critical", "Watch", "Healthy", "Unknown"]},
         },
-        "required": ["equipment_id", "runs", "excursions", "avg_defect_density", "pass_pct", "events", "downtime_minutes", "health"],
+        "required": [
+            "equipment_id",
+            "runs",
+            "excursions",
+            "avg_defect_density",
+            "pass_pct",
+            "events",
+            "event_minutes",
+            "downtime_minutes",
+            "time_basis",
+            "state_coverage",
+            "health",
+        ],
         "additionalProperties": False,
     },
 }
@@ -235,6 +321,9 @@ def validate_equipment_health_output(value: object) -> object:
         "pass_pct",
         "events",
         "downtime_minutes",
+        "event_minutes",
+        "time_basis",
+        "state_coverage",
         "health",
     }
     if not isinstance(value, list):
@@ -243,7 +332,7 @@ def validate_equipment_health_output(value: object) -> object:
         if (
             not isinstance(row, dict)
             or set(row) != required
-            or row["health"] not in {"Critical", "Watch", "Healthy"}
+            or row["health"] not in {"Critical", "Watch", "Healthy", "Unknown"}
         ):
             raise EquipmentHealthDataError("equipment-health output has invalid fields")
         EquipmentHealthAggregate(**{key: row[key] for key in required - {"health"}})

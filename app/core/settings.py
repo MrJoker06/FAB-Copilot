@@ -42,7 +42,7 @@ MODEL_API_NAMES = {
 MODEL_API_KEY_OVERRIDE_PREFIX = "FAB_MODEL_API_KEY__"
 
 
-def model_api_key(model_id: str, provider: str) -> str:
+def model_api_key(model_id: str, provider: str, *, model_specific: bool = False) -> str:
     """Resolve the server-managed key for one catalog entry.
 
     Precedence: per-model override, provider-native key, then the global
@@ -54,6 +54,8 @@ def model_api_key(model_id: str, provider: str) -> str:
         override = os.getenv(f"{MODEL_API_KEY_OVERRIDE_PREFIX}{suffix}", "").strip()
         if override:
             return override
+    if model_specific:
+        return ""
     if provider.strip().lower() == "deepseek":
         deepseek_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
         if deepseek_key:
@@ -69,6 +71,9 @@ class ModelConnection:
     api_key: str = field(repr=False)
     base_url: str
     model: str
+    context_profile: dict | None = field(default=None, compare=False)
+    api_format: str = "openai_chat"
+    credential_optional: bool = False
 
 
 @dataclass(frozen=True)

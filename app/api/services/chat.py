@@ -4,7 +4,9 @@ from uuid import uuid4
 
 import httpx
 
-from app.demo_data.shift_checklist import ChecklistError, read_check
+from app.bootstrap.shift_checklist import ChecklistError, read_check
+from app.model_gateway.api_formats import FormatError
+from app.model_gateway.context_window import ContextWindowExceeded, capture_context_usage
 
 from ...bootstrap.duty_chat_skill import (
     ChatSkillRequest,
@@ -24,7 +26,7 @@ from ...bootstrap.conversation_access import (
 )
 from ...core.lot_commonality_view import CREATE_TOOL, MEMBERS_TOOL, RECORDS_TOOL
 from ...memory_system.ports import HistoryReader
-from ...planning_runtime.duty_planner import resolve_duty_date_reply, resolve_lookup_reply
+from ...skills.policies.duty_reports import resolve_duty_date_reply, resolve_lookup_reply
 from .analysis_attachment import analysis_references, attached_question
 
 
@@ -32,7 +34,7 @@ def _checklist_item(runtime, principal, reference):
     try:
         return read_check(principal, reference)
     except ChecklistError as exc:
-        raise runtime["http_problem"](exc.status, exc.code, str(exc), False) from None
+        raise runtime["http_problem"](exc.status, exc.code, str(exc), exc.status == 503) from None
 
 
 def authorized_question(runtime, request, principal):
@@ -82,6 +84,14 @@ def persist_answer(runtime, principal, session_id, result, user_message, request
 
 
 async def run_chat_agent(runtime, request, principal, question, history, progress, **options):
+    with capture_context_usage() as sample:
+        result = await _run_chat_agent(runtime, request, principal, question, history, progress, **options)
+        if sample:
+            result["context_usage"] = sample.copy()
+        return result
+
+
+async def _run_chat_agent(runtime, request, principal, question, history, progress, **options):
     guard = current_turn() if employee(principal) else None
     if guard:
         guard.check()
@@ -112,7 +122,7 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
     if reference := getattr(request, "duty_check_ref", None):
         check = _checklist_item(runtime, principal, reference)
         status = {
-            "exception": "有待跟进事项", "clear": "已检查，无异常",
+            "exception": "有待跟进事项", "clear": "已检查，无异常", "resolved": "所列事项已有关闭记录",
             "unavailable": "当前数据不足", "error": "来源读取失败",
         }[check["status"]]
         window = check["window"]
@@ -120,13 +130,20 @@ async def run_chat_agent(runtime, request, principal, question, history, progres
             f"**{check['title']}** · {status}",
             f"查询窗口：{window['start']} 至 {window['end']}。来源：{check['source']}。",
         ]
+        if check.get("coverage_end"):
+            lines.append(f"可核对记录截至 {check['coverage_end']}。")
         if check["count"] is not None:
             lines.append(f"记录数：{check['count']}。")
         lines.extend(
             f"- {row['object']} · {row['detail']}。{row.get('follow_up', '')}"
             for row in check["records"]
         )
-        lines.append("以上为合成开班记录，现场情况与处置请由工程师核对。")
+        if any(word in request.message for word in ("下一步", "跟进", "怎么办", "怎么处理")):
+            actions = [row["follow_up"] for row in check["records"] if row.get("follow_up")]
+            if not actions:
+                lines.append("此项来源未登记下一步处置，请核对相应 SOP。")
+        elif any(word in request.message for word in ("为什么", "原因", "根因")):
+            lines.append("开班记录仅描述已观察到的情况，单凭这条记录无法确定原因。")
         answer = "\n\n".join(lines)
         run_id = str(uuid4())
         await progress({"event": "run_started", "run_id": run_id, "message": "已读取开班检查项"})
@@ -274,8 +291,13 @@ class ChatService:
                 selected_effort = (
                     configured
                     if configured != "off" and configured in options
-                    else (options[0] if options else "high")
+                    else next((value for value in options if value != "off"), "high")
                 )
+        if thinking.get("explicit_controls"):
+            if request.thinking_effort is None and "thinking" not in request.model_fields_set:
+                selected_effort = thinking["effort"]
+            if options and selected_effort not in options:
+                raise runtime["http_problem"](400, "MODEL_CAPABILITY_UNSUPPORTED", "该档位未向工程师开放", False)
         if selected_effort != "off" and selected_effort not in options:
             raise runtime["http_problem"](
                 400,
@@ -367,7 +389,7 @@ class ChatService:
             if employee(principal):
                 current_turn().check()
             return result
-        except DutySkillError as exc:
+        except (DutySkillError, ContextWindowExceeded, FormatError) as exc:
             recorder.fail(str(exc))
             runtime["finish_agent_run"](principal, "error", model=selected_model, error=str(exc))
             raise runtime["http_problem"](exc.status, exc.code, str(exc), False) from None

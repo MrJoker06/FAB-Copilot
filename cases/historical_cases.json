@@ -219,5 +219,7 @@
     "result": "设备间 R2 恢复至 0.96，盲样偏差低于 0.3 nm；参考片增加使用次数和有效期双重管控。",
     "summary": "重复性合格不代表准确度合格。跨制程同步偏移时，应优先验证参考标准和设备间相关性。",
     "tags": ["Correlation", "reference wafer", "calibration", "Metrology"]
-  }
+  },
+  {"case_id":"CASE-GAN-EPI-001","title":"GaN 外延厚度初测越界后复测晚到（合成历史案例）","process_step":"EPI","equipment_id":"EPI-01","occurred_date":"2026-10-15","severity":"Medium","problem":"一次虚构的 MOCVD 厚度初测超过该批规格，夜班未收到独立复测；辅助通道也缺一个读数。","solution":"将初测与复测分列。同产品同 Recipe 选正常批作对照；核对仪器导出、复测文件入队、队列恢复及入库时间。","result":"采集队列恢复后收到原复测文件，解释了这次历史回报的延迟。初测值保留，初测越界的制程根因未定，没有凭复测自动放行。","summary":"回报延迟与初测越界可以同时发生。相似的历史案例只能提供核对路径。","tags":["GaN","MOCVD","厚度","复测晚到","合成历史"]},
+  {"case_id":"CASE-GAN-CVD-001","title":"GaN 薄膜联锁停机后跨班复机（合成历史案例）","process_step":"CVD","equipment_id":"CVD-02","occurred_date":"2026-10-21","severity":"High","problem":"虚构生产记录里，同一腔室先出现一次自行恢复的预警，后来出现需处理的重复压力报警。","solution":"历史工单记录独立压力监控稳定而测量通道信号间歇丢失；处理接插件后监控通过，另行核查最近加工批。","result":"历史样例中有独立的复机记录。检查未能证明最近加工批有产品损失。","summary":"报警消失、复机和产品放行分别需要证据。","tags":["GaN","联锁","工单","复机验证","合成历史"]}
 ]

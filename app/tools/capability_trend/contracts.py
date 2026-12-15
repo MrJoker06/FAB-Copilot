@@ -15,6 +15,9 @@ from ...agent_runtime.tools.dispatch_contracts import (
     ToolSourceTimeout,
 )
 from app.core.manufacturing_terms import MANUFACTURING_STEPS
+from ..process_diagnostics.contracts import (
+    CAPABILITY_DIMENSIONS, capability_group, valid_capability_dimensions,
+)
 
 TOOL_NAME = "get_capability_trend"
 TOOL_VERSION = "1.0.0"
@@ -239,6 +242,7 @@ OUTPUT_SCHEMA: dict[str, object] = {
             "cpk": _NULLABLE_NUMBER,
             "metric_name": {"type": ["string", "null"]},
             "metric_unit": {"type": ["string", "null"]},
+            **CAPABILITY_DIMENSIONS,
             "spec_lsl": _NULLABLE_NUMBER,
             "spec_usl": _NULLABLE_NUMBER,
         },
@@ -273,7 +277,8 @@ def validate_capability_trend_output(value: object) -> object:
         raise CapabilityTrendDataError("capability-trend output must be a list")
     seen: set[tuple[object, ...]] = set()
     for row in value:
-        if not isinstance(row, dict) or set(row) != set(OUTPUT_FIELDS):
+        if (not isinstance(row, dict) or set(row) - CAPABILITY_DIMENSIONS.keys() != set(OUTPUT_FIELDS)
+                or not valid_capability_dimensions(row)):
             raise CapabilityTrendDataError("capability-trend output has invalid fields")
         week = _iso_date(row["week_start"], "week_start")
         first = _iso_date(row["period_start"], "period_start")
@@ -289,10 +294,6 @@ def validate_capability_trend_output(value: object) -> object:
         equipment = row["equipment_id"]
         if not isinstance(equipment, str) or not equipment.strip():
             raise CapabilityTrendDataError("invalid equipment_id from source")
-        key = (row["week_start"], process, equipment)
-        if key in seen:
-            raise CapabilityTrendDataError("duplicate week row from source")
-        seen.add(key)
         samples = row["samples"]
         if isinstance(samples, bool) or not isinstance(samples, int) or samples <= 0:
             raise CapabilityTrendDataError("invalid samples from source")
@@ -305,6 +306,10 @@ def validate_capability_trend_output(value: object) -> object:
             text = row[name]
             if text is not None and not isinstance(text, str):
                 raise CapabilityTrendDataError(f"invalid {name} from source")
+        key = (row["week_start"], *capability_group(row))
+        if key in seen:
+            raise CapabilityTrendDataError("duplicate week row from source")
+        seen.add(key)
     return value
 
 

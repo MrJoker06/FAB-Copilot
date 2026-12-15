@@ -16,9 +16,9 @@ def fab_overview(start: str | None = None, end: str | None = None) -> dict:
         row = connection.execute(
             """SELECT COUNT(*) AS lots,
                       SUM(wafer_count) AS wafers,
-                      SUM(good_wafers) AS good_wafers,
-                      ROUND(100.0 * SUM(good_wafers) / NULLIF(SUM(wafer_count), 0), 2) AS yield_pct,
-                      ROUND(AVG(cycle_time_hours), 1) AS avg_cycle_hours,
+                      SUM(CASE WHEN complete_time IS NOT NULL THEN good_wafers END) AS good_wafers,
+                      ROUND(100.0 * SUM(CASE WHEN complete_time IS NOT NULL THEN good_wafers END) / NULLIF(SUM(CASE WHEN complete_time IS NOT NULL THEN wafer_count END), 0), 2) AS yield_pct,
+                      ROUND(AVG(CASE WHEN complete_time IS NOT NULL THEN cycle_time_hours END), 1) AS avg_cycle_hours,
                       ROUND(AVG(hold_hours), 1) AS avg_hold_hours,
                       SUM(CASE WHEN status = 'Hold' THEN 1 ELSE 0 END) AS held_lots
                FROM lots

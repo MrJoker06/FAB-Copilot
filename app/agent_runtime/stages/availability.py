@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from ..contracts import model_connection_configured
 from ..coordinator_state import CoordinatorRunState
 
 if TYPE_CHECKING:
@@ -26,7 +27,8 @@ async def handle_model_availability(
         if state.health_enabled else {"status": "unknown"}
     )
     health_allowed = True
-    if state.connection.api_key and state.health_enabled:
+    configured = model_connection_configured(state.connection)
+    if configured and state.health_enabled:
         health_allowed, state.model_health, transition = deps.claim_model_call(
             state.selected_model_id,
             cooldown_seconds=state.settings.model_circuit_cooldown_seconds,
@@ -38,12 +40,12 @@ async def handle_model_availability(
                 "model_circuit_recovery_started", state.run_id,
                 model_id=state.selected_model_id, health=state.model_health,
             )
-    if state.connection.api_key and health_allowed:
+    if configured and health_allowed:
         return AvailabilityOutcome(state)
     await deps.notify(state.progress, {
         "event": "stage", "stage": "planning", "message": "正在使用本地规则规划分析路径",
     })
-    reason = "missing_api_key" if not state.connection.api_key else "circuit_open"
+    reason = "circuit_open" if configured else "missing_api_key"
     if reason == "circuit_open":
         deps.emit(
             "model_local_fallback_activated", state.run_id,
@@ -51,17 +53,9 @@ async def handle_model_availability(
         )
     if state.execution_plan.status == "ready":
         return AvailabilityOutcome(state, await _ready_fallback(state, deps, reason))
-    offline_tool_runner = getattr(deps, "offline_tool_runner", None)
-    precomputed_tools = await offline_tool_runner(state) if offline_tool_runner is not None else None
-    if precomputed_tools is None:
-        result = deps.offline_answer(
-            state.analysis_question, state.intent_route, state.planning, state.loop_guard, fallback_reason=reason,
-        )
-    else:
-        result = deps.offline_answer(
-            state.analysis_question, state.intent_route, state.planning, state.loop_guard, fallback_reason=reason,
-            precomputed_tools=precomputed_tools,
-        )
+    result = deps.offline_answer(
+        state.analysis_question, state.intent_route, state.planning, state.loop_guard, fallback_reason=reason,
+    )
     deps.emit_evidence_validation(state.run_id, 1, result["evidence_validation"])
     deps.emit(
         "answer_synthesis_completed", state.run_id,

@@ -119,6 +119,7 @@
     node.querySelector('.chat-attachment-remove')?.addEventListener('click', clearAnalysisAttachment);
   }
   function clearChatContext() {
+    deps.contextMeter?.renderUsage(null);
     clearAnalysisAttachment();
     setSelectedSkill(null);
     selectedDepartment = null; showQueryChoices(null);
@@ -136,7 +137,9 @@
     attachment = reference;
     renderAttachment();
     const input = $('#chatInput');
-    input.value = String(message || '').slice(0, input.maxLength > 0 ? input.maxLength : 4000);
+    if (!reference.dutyCheckRef || !input.value.trim()) {
+      input.value = String(message || '').slice(0, input.maxLength > 0 ? input.maxLength : 4000);
+    }
     input.dispatchEvent(new root.Event('input', {bubbles:true}));
     input.focus();
   }
@@ -417,7 +420,15 @@
     $('#sendButton').disabled = true; state.streaming = true;
     const live = createLiveAnalysis();
     try {
+      const meter = deps.contextMeter;
+      meter?.renderUsage(null);
+      await meter?.refreshContextConfig();
+      const generation = meter?.contextGeneration(), session = state.sessionId;
       const result = await streamAgent(text, clientMessageId, event => updateLiveAnalysis(live, event), live.telemetry, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef, skillVersion, departments);
+      if (meter && generation === meter.contextGeneration() && session === state.sessionId) {
+        if (result.context_usage && result.context_usage.revision !== state.modelConfig?.context_profile?.revision) await meter.refreshContextConfig();
+        if (session === state.sessionId) meter.renderUsage(result.context_usage ?? null);
+      }
       await finishLiveAnswer(live, result.answer);
       reportStreamTelemetry(live, result.answer);
       renderAssistantInto(live.el, result.answer, result);
@@ -434,7 +445,7 @@
       });
     }
     finally {
-      state.streaming = false; $('#sendButton').disabled = false; $('#chatInput').focus();
+      state.streaming = false; deps.contextMeter?.renderUsage?.(); $('#sendButton').disabled = false; $('#chatInput').focus();
       await refreshConversationAccess?.();
       if ($('#sessionsView').classList.contains('active')) loadSessionLibrary().catch(() => {});
     }

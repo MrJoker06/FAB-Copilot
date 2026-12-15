@@ -1,1 +1,13 @@
 * { box-sizing: border-box; } body { margin: 0; background: #f4f6f7; color: #17211f; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; } header { display: flex; justify-content: space-between; gap: 16px; padding: 20px 28px; background: #192522; color: #fff; font-size: 13px; } header a { color: #9cddcf; } main { max-width: 1100px; margin: 36px auto; padding: 0 24px; } h1 { font-size: 26px; } p { color: #53645e; } .table-wrap { overflow-x: auto; background: #fff; border: 1px solid #dce3e1; border-radius: 6px; margin-top: 24px; } table { width: 100%; border-collapse: collapse; font-size: 14px; } caption { text-align: left; padding: 20px 16px; font-weight: 600; } th, td { text-align: left; padding: 16px; border-top: 1px solid #e3ebe7; white-space: nowrap; } th { background: #edf3f0; } a:focus-visible { outline: 3px solid #76cdb7; outline-offset: 4px; }
+.duty-records { table-layout: fixed; line-height: 1.55; }
+.duty-records td, .duty-records th { vertical-align: top; white-space: normal; overflow-wrap: anywhere; }
+.duty-records th:nth-child(1) { width: 19%; }
+.duty-records th:nth-child(2) { width: 19%; }
+.duty-records th:nth-child(3) { width: 35%; }
+@media (max-width: 640px) {
+  .duty-records, .duty-records caption, .duty-records tbody, .duty-records tr { display: block; }
+  .duty-records thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .duty-records tr { border-top: 1px solid #dce3e1; padding: .6rem .85rem; }
+  .duty-records td { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: .5rem; border: 0; padding: .25rem 0; }
+  .duty-records td::before { content: attr(data-label); font-weight: 600; color: #465b56; }
+}

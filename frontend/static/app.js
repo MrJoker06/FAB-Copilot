@@ -78,7 +78,11 @@ const commonality = globalThis.FabCommonalityController.createCommonalityControl
 const sessions = globalThis.FabSessionController.createSessionController({
   state, $, escapeHtml, api, showToast, sourcePresenter, presenter,
   clearChatContext: () => chat.clearChatContext(),
-  onConversationRendered: messages => chat.showQueryChoices(messages.at(-1)?.metadata?.department_query),
+  onConversationRendered: messages => {
+    const last = messages.at(-1)?.metadata;
+    model.renderUsage(state.conversationReadOnly ? null : last?.context_usage ?? null);
+    chat.showQueryChoices(last?.department_query);
+  },
   getShowView: () => layout.showView,
   getSetAgentOpen: () => layout.setAgentOpen,
 });
@@ -92,6 +96,7 @@ const chat = globalThis.FabChatController.createChatController({
   refreshConversationAccess: sessions.refreshConversationAccess,
   loadSessionLibrary: sessions.loadSessionLibrary,
   newClientMessageId, thinkingEffort: model.thinkingEffort,
+  contextMeter: model,
   chatDraftKey: CHAT_DRAFT_KEY,
 });
 
@@ -102,6 +107,15 @@ const bootstrap = globalThis.FabAppBootstrap.createBootstrap({
 });
 
 document.addEventListener('DOMContentLoaded', bootstrap.init);
+model.bindContextRing();
+$('#modelSelect').addEventListener('change', model.previewWindow);
+window.addEventListener('storage', event => {
+  if (event.key === 'fabModelCatalogChanged') { model.renderUsage(null); void model.refreshContextConfig(); }
+});
+window.addEventListener('focus', () => { if (state.modelConfig) void model.refreshContextConfig(); });
+window.setInterval(() => {
+  if (!document.hidden && state.modelConfig) void model.refreshContextConfig();
+}, 30000);
 chat.bindSkillPicker();
 window.FabCapabilityCards.bindEmployee({api, use: async (skill, department) => {
   if (state.streaming) { showToast('请等待当前回答结束后选择技能'); return; }

@@ -394,3 +394,43 @@ p[data-ability-notice] { margin: 0 0 12px; color: var(--muted); font-size: 13px;
   .people-search, .people-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .people-form > label > :is(select, input) { width: 100%; }
 }
+.window-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 14px; min-width: 0; margin: 10px 0; border: 1px solid var(--line); border-radius: 9px; padding: 10px 14px; }
+.window-fields legend { padding: 0 5px; font-weight: 600; font-size: 13px; }
+.window-fields label { display: grid; gap: 5px; min-width: 0; font-size: 13px; }
+.window-fields input { width: 100%; min-width: 0; }
+.window-fields p { grid-column: 1/-1; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+#editCapabilitiesDialog form, #publishModelDialog form { display: flex; flex-direction: column; max-height: min(86dvh, 850px); }
+#editCapabilitiesDialog .dialog-body, #publishModelDialog .dialog-body { overflow-y: auto; min-height: 0; }
+#editCapabilitiesDialog .dialog-heading, #publishModelDialog .dialog-heading, #editCapabilitiesDialog .dialog-actions, #publishModelDialog .dialog-actions { flex: none; }
+@media(max-width:480px) { .window-fields { grid-template-columns: minmax(0,1fr); } }
+#publishModelForm .model-form-grid > label { align-self: start; align-content: start; }
+#publishModelForm .model-form-grid > label > span:first-child { line-height: 20px; }
+#publishModelForm .api-format-field { margin-block: 0; gap: 6px; }
+.thinking-config.control-idle { grid-template-columns: minmax(0, 1fr); }
+.api-format-field { display: grid; gap: 5px; min-width: 0; margin-block: 6px 12px; }
+.api-format-field small, [id$="NativeReasoning"] { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.thinking-config-row select { min-width: 0; max-width: 100%; }
+.reasoning-preview { align-self: end; min-width: 0; font-size: 13px; }
+.reasoning-preview summary { cursor: pointer; padding: 8px 0; }
+.reasoning-preview label[hidden] { display: none; }
+.reasoning-preview pre { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.thinking-config [hidden] { display: none; }
+.thinking-config { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; background: var(--surface); }
+.control-editor, .control-preview { display: grid; gap: 10px; min-width: 0; }
+.control-preview { background: var(--bg, #f5f7fa); border-radius: 8px; padding: 12px; }
+.control-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.thinking-config [hidden] { display: none !important; }
+.thinking-config fieldset { min-width: 0; padding: 8px 0; border: 0; }
+.thinking-config legend { margin-bottom: 5px; }
+.thinking-config .thinking-visible label { display: inline-flex; align-items: center; gap: 4px; }
+.thinking-config textarea, .thinking-config select { width: 100%; min-width: 0; box-sizing: border-box; }
+.control-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.thinking-config summary { cursor: pointer; }
+@media (max-width: 680px) { .thinking-config { grid-template-columns: minmax(0,1fr); } }
+#publishModelDialog, #editCapabilitiesDialog { width: min(850px, calc(100vw - 24px)); }
+.preview-assistant { display: grid; gap: 4px; padding: 10px 0; border-block: 1px solid var(--line); }
+.preview-assistant small { color: var(--muted); overflow-wrap: anywhere; }
+.model-json-import { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--line); padding-top: 12px; }
+.model-json-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 10px; }
+.model-json-fields textarea { display: block; min-height: 12rem; padding: 10px 12px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 14px/1.5 ui-monospace, Consolas, monospace; }
+.model-json-fields button { justify-self: start; }

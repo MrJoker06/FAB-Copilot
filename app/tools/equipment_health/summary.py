@@ -13,7 +13,7 @@ from app.tools.equipment_health.handler import EquipmentHealthDependencies, equi
 
 
 def _validate_summary(value: object) -> object:
-    required = {"equipment_count", "critical", "watch", "healthy"}
+    required = {"equipment_count", "critical", "watch", "healthy", "unknown"}
     if not isinstance(value, dict) or set(value) != required:
         raise ValueError("invalid equipment-health summary")
     if any(
@@ -24,7 +24,7 @@ def _validate_summary(value: object) -> object:
     ):
         raise ValueError("invalid equipment-health summary")
     if (
-        value["critical"] + value["watch"] + value["healthy"]
+        value["critical"] + value["watch"] + value["healthy"] + value["unknown"]
         != value["equipment_count"]
     ):
         raise ValueError("inconsistent equipment-health summary")
@@ -40,8 +40,8 @@ EQUIPMENT_HEALTH_SUMMARY_DEFINITION = ToolDefinition(
     title="设备健康汇总",
     output_schema={
         "type": "object",
-        "properties": {name: {"type": "integer", "minimum": 0} for name in ("equipment_count", "critical", "watch", "healthy")},
-        "required": ["equipment_count", "critical", "watch", "healthy"],
+        "properties": {name: {"type": "integer", "minimum": 0} for name in ("equipment_count", "critical", "watch", "healthy", "unknown")},
+        "required": ["equipment_count", "critical", "watch", "healthy", "unknown"],
         "additionalProperties": False,
     },
 )
@@ -58,6 +58,7 @@ def equipment_health_summary_handler(
         "critical": sum(row["health"] == "Critical" for row in rows),
         "watch": sum(row["health"] == "Watch" for row in rows),
         "healthy": sum(row["health"] == "Healthy" for row in rows),
+        "unknown": sum(row["health"] == "Unknown" for row in rows),
     }
     _validate_summary(summary)
     return ToolResult(

@@ -41,7 +41,6 @@ if TYPE_CHECKING:
         ModelRetryDelay,
         ModelSuccessRecorder,
         OfflineAnswerer,
-        OfflineToolRunner,
         ProgressSink,
         ProviderRequestOptions,
         ReadyAssistantSynthesizer,
@@ -158,7 +157,6 @@ class CoordinatorDependencies:
     ready: ReadyDependencies
     loop: LoopDependencies
     tool_run_factory: ToolRunFactory | None = None
-    offline_tool_runner: OfflineToolRunner | None = None
     result_access_factory: Callable[[str | None, str], ResultAccessRun] | None = None
 
     def __getattr__(self, name: str) -> Any:

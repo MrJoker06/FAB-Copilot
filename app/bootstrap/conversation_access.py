@@ -195,7 +195,7 @@ def allowed(principal, claim, rules):
             # Existing owner-bound Lot snapshots predate employee department receipts.
             return getattr(principal, "management", None) is None
         if "duty_check" in claim:
-            from ..demo_data.shift_checklist import read_check
+            from .shift_checklist import read_check
 
             return bool(read_check(principal, claim["duty_check"]))
         return set(claim) == {"department"} and bool(dept)

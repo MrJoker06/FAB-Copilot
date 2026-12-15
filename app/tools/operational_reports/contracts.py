@@ -381,6 +381,8 @@ _OUTPUT_PROPERTIES = {
         "equipment_id": {"type": "string", "minLength": 1},
         **{name: {"type": "number", "minimum": 0} for name in ("recorded_minutes", "productive_minutes", "unscheduled_down_minutes", "scheduled_down_minutes")},
         "productive_pct": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+        "time_basis": {"enum": ["equipment", "chamber"]},
+        "state_coverage": {"enum": ["complete", "partial", "conflict"]},
     },
     "defects": {
         "defect_type": {"type": "string", "minLength": 1},
@@ -395,10 +397,22 @@ _OUTPUT_PROPERTIES = {
         **{name: {"type": ["number", "null"]} for name in ("thickness_nm", "uniformity_pct", "defect_density", "measurement_value", "spec_lsl", "spec_usl")},
     },
 }
+_OPTIONAL_OUTPUT_PROPERTIES = {
+    "productivity": frozenset({"time_basis", "state_coverage"}),
+}
 OPERATIONAL_OUTPUT_SCHEMAS = {
     kind: {
         "type": "array",
-        "items": {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False},
+        "items": {
+            "type": "object",
+            "properties": properties,
+            "required": [
+                name
+                for name in properties
+                if name not in _OPTIONAL_OUTPUT_PROPERTIES.get(kind, frozenset())
+            ],
+            "additionalProperties": False,
+        },
     }
     for kind, properties in _OUTPUT_PROPERTIES.items()
 }
@@ -413,12 +427,13 @@ def validate_equipment_productivity_output(value: object) -> object:
         "unscheduled_down_minutes",
         "scheduled_down_minutes",
     }
+    optional = {"time_basis", "state_coverage"}
     if not isinstance(value, list):
         raise OperationalReportDataError("equipment-productivity output must be a list")
     for row in value:
         if (
             not isinstance(row, dict)
-            or set(row) != fields
+            or set(row) not in (fields, fields | optional)
             or not isinstance(row["equipment_id"], str)
             or not row["equipment_id"].strip()
         ):
@@ -437,6 +452,13 @@ def validate_equipment_productivity_output(value: object) -> object:
         )
         if row["productive_pct"] is not None and row["productive_pct"] > 100:
             raise OperationalReportDataError("invalid productive_pct from source")
+        if "state_coverage" in row:
+            if row["state_coverage"] not in {"complete", "partial", "conflict"}:
+                raise OperationalReportDataError("invalid state_coverage from source")
+            if row["state_coverage"] != "complete" and row["productive_pct"] is not None:
+                raise OperationalReportDataError("partial state coverage cannot report productive_pct")
+        if "time_basis" in row and row["time_basis"] not in {"equipment", "chamber"}:
+            raise OperationalReportDataError("invalid time_basis from source")
     return value
 
 

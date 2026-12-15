@@ -2,9 +2,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints, model_validator
 
-from app.demo_data.shift_checklist import CHECK_REFERENCE_PATTERN
+from app.core.shift_schedule import CHECK_REFERENCE_PATTERN
+from app.model_gateway.api_formats import ApiFormat
 
-ThinkingEffort = Literal["off", "low", "medium", "high", "xhigh"]
+ThinkingEffort = Annotated[str, StringConstraints(max_length=24, pattern=r"^[a-z][a-z0-9_-]*$")]
 ThinkingDialect = Literal["qwen", "deepseek", "openai"]
 
 
@@ -37,7 +38,7 @@ class ChatRequest(BaseModel):
     tool_result_ref: str | None = Field(default=None, pattern=r"^tr_[a-f0-9]{32}$")
     tool_result_cursor: str | None = Field(default=None, min_length=1, max_length=2048)
     analysis_ref: str | None = Field(default=None, pattern=r"^lca_[a-f0-9]{32}$")
-    duty_check_ref: str | None = Field(default=None, pattern=CHECK_REFERENCE_PATTERN, max_length=45)
+    duty_check_ref: str | None = Field(default=None, pattern=CHECK_REFERENCE_PATTERN, max_length=100)
 
     skill_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
     skill_version: str | None = Field(default=None, max_length=48, pattern=r"^[0-9]+\.[0-9]+\.[0-9]+$")
@@ -92,6 +93,24 @@ class ResultStorageSettingsRequest(BaseModel):
     enabled: StrictBool
 
 
+class ReasoningPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    api_format: ApiFormat
+    provider: Literal["deepseek", "openai-compatible"]
+    provider_model: str = Field(max_length=120)
+    reasoning_dialect: ThinkingDialect | None = None
+    thinking: StrictBool
+    thinking_controls: dict | None = None
+    levels: list[ThinkingEffort] = Field(max_length=17)
+
+
+class ModelDiscoveryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_url: str = Field(max_length=500, pattern=r"^https?://")
+    provider_model: str = Field(min_length=1, max_length=120)
+    model_id: str | None = Field(default=None, max_length=64)
+
+
 class ModelCapabilitiesRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     streaming: StrictBool = True
@@ -99,12 +118,16 @@ class ModelCapabilitiesRequest(BaseModel):
     thinking: StrictBool = False
     native_multimodal: StrictBool = False
     thinking_effort: ThinkingEffort | None = None
-    thinking_effort_options: list[ThinkingEffort] | None = Field(default=None, max_length=4)
+    thinking_effort_options: list[ThinkingEffort] | None = Field(default=None, max_length=16)
+    thinking_controls: dict | None = None
     reasoning_dialect: ThinkingDialect | None = None
+    model_context_tokens: int | None = Field(default=None, strict=True, ge=1, le=2147483647)
+    deployment_context_tokens: int | None = Field(default=None, strict=True, ge=1, le=2147483647)
 
 
 class AdminModelPublishRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    api_format: ApiFormat | None = None
     model_id: str = Field(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]+$")
     display_name: str = Field(min_length=2, max_length=100)
     provider: str = Field(pattern=r"^(deepseek|openai-compatible)$")
@@ -127,13 +150,17 @@ class AdminModelCredentialRequest(BaseModel):
 class AdminModelCapabilitiesRequest(BaseModel):
     """An explicit, complete administrator declaration (no extension keys)."""
     model_config = ConfigDict(extra="forbid")
+    api_format: ApiFormat | None = None
     streaming: StrictBool
     tool_calls: StrictBool
     thinking: StrictBool
     native_multimodal: StrictBool
     thinking_effort: ThinkingEffort | None = None
-    thinking_effort_options: list[ThinkingEffort] | None = Field(default=None, max_length=4)
+    thinking_effort_options: list[ThinkingEffort] | None = Field(default=None, max_length=16)
+    thinking_controls: dict | None = None
     reasoning_dialect: ThinkingDialect | None = None
+    model_context_tokens: int | None = Field(default=None, strict=True, ge=1, le=2147483647)
+    deployment_context_tokens: int | None = Field(default=None, strict=True, ge=1, le=2147483647)
 
 
 class SessionUpdateRequest(BaseModel):

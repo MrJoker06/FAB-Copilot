@@ -188,11 +188,21 @@ def _sample_and_source_risks(
     return risks
 
 
+def _distinct_populations(first, second):
+    # Missing metadata is not evidence that two competing specifications
+    # belong to different populations. Keep checking such pairs.
+    return any(
+        _has_value(first, key) and _has_value(second, key) and first[key] != second[key]
+        for key in ("process_step", "recipe", "product", "layer_name", "sample_grain")
+    )
+
+
 def _fact_conflicts(
     matched: list[tuple[EvidenceObservation, set[str]]],
 ) -> list[ValidationIssue]:
-    values: dict[tuple[str, str, str], dict[str, set[str]]] = {}
+    values: dict[tuple[str, str, str], set[str]] = {}
     evidence: dict[tuple[str, str, str], set[str]] = {}
+    specifications = {}
     for observation, evidence_ids in matched:
         for row in _rows(observation.result):
             metric = str(row.get("metric_name") or row.get("measurement_name") or "")
@@ -202,19 +212,21 @@ def _fact_conflicts(
                 for field in _SPEC_FIELDS:
                     if _has_value(row, field):
                         key = ("specification", identity, field)
-                        values.setdefault(key, {}).setdefault(
-                            str(row[field]), set()
-                        ).add(observation.tool)
-                        evidence.setdefault(key, set()).update(evidence_ids)
+                        entries = specifications.setdefault(key, [])
+                        for previous, previous_ids in entries:
+                            if previous[field] == row[field] or _distinct_populations(previous, row):
+                                continue
+                            for item, ids in ((previous, previous_ids), (row, evidence_ids)):
+                                values.setdefault(key, set()).add(str(item[field]))
+                                evidence.setdefault(key, set()).update(ids)
+                        entries.append((row, evidence_ids))
 
             reference_id = str(row.get("reference_id") or "")
             if reference_id:
                 for field in ("status", "version", "effective_date"):
                     if _has_value(row, field):
                         key = ("document", reference_id, field)
-                        values.setdefault(key, {}).setdefault(
-                            str(row[field]), set()
-                        ).add(observation.tool)
+                        values.setdefault(key, set()).add(str(row[field]))
                         evidence.setdefault(key, set()).update(evidence_ids)
 
     conflicts: list[ValidationIssue] = []
@@ -384,6 +396,8 @@ def _fact_conflicts_v2(matched):
     for identity, rows in groups.items():
         for index, (first, first_ids) in enumerate(rows):
             for second, second_ids in rows[index + 1 :]:
+                if _distinct_populations(first, second):
+                    continue
                 differing = [
                     name
                     for name in _SPEC_FIELDS

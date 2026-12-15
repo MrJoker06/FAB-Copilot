@@ -1,5 +1,12 @@
+import asyncio
 import json
 import uuid
+
+import httpx
+
+from app.core.model_capabilities import thinking_settings, validated_controls
+from app.model_gateway.api_formats import OLLAMA, endpoint_url
+from app.model_gateway.compatibility import preview_reasoning_parameters
 from datetime import datetime, timezone
 from typing import Annotated
 
@@ -7,6 +14,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from ..schemas import (
     AdminModelCapabilitiesRequest,
+    ModelDiscoveryRequest,
+    ReasoningPreviewRequest,
     AdminModelCredentialRequest,
     AdminModelPublishRequest,
     AdminModelStatusRequest,
@@ -59,19 +68,69 @@ def create_router(deps: NamespaceProvider, current_admin) -> RouterBundle:
     def admin_models(_: Annotated[str, Depends(current_admin)]) -> list[dict]:
         return deps()["list_models"](include_retired=True)
 
+    def reasoning_preview(request: ReasoningPreviewRequest, _: Annotated[str, Depends(current_admin)]):
+        caps = request.model_dump(exclude_none=True)
+        settings = thinking_settings({**caps, "thinking_controls": None}, provider=request.provider, provider_model=request.provider_model)
+        if request.thinking_controls is not None:
+            try:
+                validated_controls(request.thinking_controls, request.api_format, settings["dialect"])
+            except ValueError as exc:
+                raise deps()["http_problem"](400, "MODEL_CONTROLS_INVALID", str(exc), False) from exc
+            settings = thinking_settings(caps, provider=request.provider, provider_model=request.provider_model)
+        return {level: preview_reasoning_parameters(request.api_format, request.provider, request.provider_model,
+                settings["dialect"], request.thinking, level) for level in request.levels}
+
+    async def discover_controls(request: ModelDiscoveryRequest, _: Annotated[str, Depends(current_admin)]):
+        runtime = deps()
+        base = request.base_url
+        headers = {}
+        if request.model_id:
+            row = _admin_model(runtime, request.model_id)
+            if not row or row["api_format"] != OLLAMA or row["base_url"] != base or row["provider_model"] != request.provider_model:
+                raise runtime["http_problem"](400, "MODEL_DISCOVERY_INVALID", "已登记连接与能力读取目标不一致", False)
+            key = runtime["resolve_model_api_key"](request.model_id, row["provider"], model_specific=True)
+            if key:
+                headers["Authorization"] = "Bearer " + key
+        try:
+            url = httpx.URL(endpoint_url(base, OLLAMA))
+        except (ValueError, httpx.InvalidURL) as exc:
+            raise runtime["http_problem"](400, "MODEL_DISCOVERY_INVALID", "模型服务地址格式不正确", False) from exc
+        if not url.host or url.userinfo or url.query or url.fragment:
+            raise runtime["http_problem"](400, "MODEL_DISCOVERY_INVALID", "请使用模型服务基础地址", False)
+        url = url.copy_with(path=url.path.removesuffix("/chat") + "/show")
+        try:
+            async with asyncio.timeout(10), httpx.AsyncClient(timeout=8, follow_redirects=False) as client:
+                async with client.stream("POST", url, headers=headers, json={"model": request.provider_model}) as reply:
+                    reply.raise_for_status()
+                    data = bytearray()
+                    async for chunk in reply.aiter_bytes():
+                        data.extend(chunk)
+                        if len(data) > 2_000_000:
+                            raise ValueError("response too large")
+            document = json.loads(data)
+            controls = document.get("thinking") if isinstance(document, dict) else None
+            if controls is None:
+                return {"controls": None}
+            return {"controls": validated_controls(controls, OLLAMA, "openai")}
+        except (TimeoutError, httpx.HTTPError, ValueError) as exc:
+            raise runtime["http_problem"](422, "MODEL_DISCOVERY_FAILED", "读取失败或服务返回的思考能力格式不完整", False) from exc
+
     async def admin_publish_model(
         request: AdminModelPublishRequest,
         admin_user: Annotated[str, Depends(current_admin)],
     ) -> dict:
         runtime = deps()
         try:
+            declaration = request.capabilities.model_dump(exclude_none=True)
+            if request.api_format is not None:
+                declaration["api_format"] = request.api_format
             model = runtime["publish_model"](
                 request.model_id,
                 request.display_name,
                 request.provider,
                 request.provider_model,
                 request.base_url,
-                request.capabilities.model_dump(exclude_none=True),
+                declaration,
                 admin_user,
             )
         except ValueError as exc:
@@ -122,7 +181,11 @@ def create_router(deps: NamespaceProvider, current_admin) -> RouterBundle:
     ) -> dict:
         runtime = deps()
         try:
-            model = runtime["update_model_capabilities"](model_id, request.model_dump(exclude_none=True))
+            declaration = request.model_dump(exclude_none=True)
+            for key in ("deployment_context_tokens", "model_context_tokens", "reasoning_dialect"):
+                if key in request.model_fields_set:
+                    declaration[key] = getattr(request, key)
+            model = runtime["update_model_capabilities"](model_id, declaration)
         except ValueError as exc:
             raise runtime["http_problem"](
                 400, "MODEL_CAPABILITIES_UPDATE_FAILED", str(exc), False
@@ -243,26 +306,20 @@ def create_router(deps: NamespaceProvider, current_admin) -> RouterBundle:
         model_id: str, admin_user: Annotated[str, Depends(current_admin)]
     ) -> dict:
         runtime = deps()
-        with runtime["db_session"]() as connection:
-            row = connection.execute(
-                "SELECT provider, provider_model, base_url, capabilities_json FROM agent.model_catalog WHERE model_id = ?",
-                (model_id,),
-            ).fetchone()
+        row = _admin_model(runtime, model_id)
         if row is None:
             raise runtime["http_problem"](
                 404, "MODEL_COMPATIBILITY_FAILED", "模型不存在", False
             )
-        try:
-            capabilities = json.loads(row["capabilities_json"] or "{}")
-        except (TypeError, json.JSONDecodeError):
-            capabilities = {}
+        capabilities = row["capabilities"]
         try:
             report = await runtime["check_model_compatibility"](
                 runtime["ModelConnection"](
                     row["provider"],
-                    runtime["resolve_model_api_key"](model_id, row["provider"]),
+                    runtime["resolve_model_api_key"](model_id, row["provider"], model_specific=row["api_format"] != "openai_chat"),
                     row["base_url"],
                     row["provider_model"],
+                    api_format=row["api_format"],
                 ),
                 capabilities,
             )
@@ -301,6 +358,8 @@ def create_router(deps: NamespaceProvider, current_admin) -> RouterBundle:
     router.add_api_route("/api/admin/overview", admin_overview, methods=["GET"])
     router.add_api_route("/api/admin/tool-result-storage", admin_result_storage, methods=["GET"])
     router.add_api_route("/api/admin/tool-result-storage", admin_set_result_storage, methods=["PUT"])
+    router.add_api_route("/api/admin/model-reasoning/preview", reasoning_preview, methods=["POST"])
+    router.add_api_route("/api/admin/model-reasoning/discover", discover_controls, methods=["POST"])
     router.add_api_route("/api/admin/models", admin_models, methods=["GET"])
     router.add_api_route(
         "/api/admin/models", admin_publish_model, methods=["POST"], status_code=201

@@ -88,6 +88,15 @@
         "外延",
         "MOCVD"
       ]
+    },
+    {
+      "id": "CP",
+      "department": "CP",
+      "aliases": [
+        "wafer probe",
+        "晶圆电测",
+        "探针测试"
+      ]
     }
   ],
   "equipment": [
@@ -129,11 +138,13 @@
     },
     {
       "id": "CVD-01",
-      "process": "CVD"
+      "process": "CVD",
+      "department": "TF"
     },
     {
       "id": "CVD-02",
-      "process": "CVD"
+      "process": "CVD",
+      "department": "TF"
     },
     {
       "id": "CVD-03",
@@ -141,11 +152,13 @@
     },
     {
       "id": "PVD-01",
-      "process": "PVD"
+      "process": "PVD",
+      "department": "TF"
     },
     {
       "id": "PVD-02",
-      "process": "PVD"
+      "process": "PVD",
+      "department": "TF"
     },
     {
       "id": "PVD-03",
@@ -153,11 +166,13 @@
     },
     {
       "id": "DIFFUSION-01",
-      "process": "DIFFUSION"
+      "process": "DIFFUSION",
+      "department": "DF"
     },
     {
       "id": "DIFFUSION-02",
-      "process": "DIFFUSION"
+      "process": "DIFFUSION",
+      "department": "DF"
     },
     {
       "id": "DIFFUSION-03",
@@ -213,15 +228,25 @@
     },
     {
       "id": "METROLOGY-01",
-      "process": "METROLOGY"
+      "process": "METROLOGY",
+      "department": "TF"
     },
     {
       "id": "METROLOGY-02",
-      "process": "METROLOGY"
+      "process": "METROLOGY",
+      "department": "TF"
     },
     {
       "id": "METROLOGY-03",
       "process": "METROLOGY"
+    },
+    {
+      "id": "EPI-01",
+      "process": "EPI"
+    },
+    {
+      "id": "CP-01",
+      "process": "CP"
     }
   ],
   "products": [
@@ -239,6 +264,12 @@
     },
     {
       "id": "Atlas-M1"
+    },
+    {
+      "id": "GAN-HEMT-S"
+    },
+    {
+      "id": "GAN-HEMT-H"
     }
   ]
 }

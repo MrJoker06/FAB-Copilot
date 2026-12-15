@@ -18,12 +18,12 @@
     const setAgentOpen = (...args) => getSetAgentOpen()(...args);
   function renderConversation(messages = []) {
     const container = $('#chatMessages'); container.innerHTML = ''; state.history = [];
-    onConversationRendered(messages);
-    if (!messages.length) { container.innerHTML = welcomeMarkup(); return; }
+    if (!messages.length) container.innerHTML = welcomeMarkup();
     for (const item of messages) {
       addMessage(item.role, item.content, item.metadata || {});
       state.history.push({role:item.role, content:item.content});
     }
+    onConversationRendered(messages);
   }
 
   const employeeMode = window.document?.body?.dataset.employeeLogin === 'on';

@@ -17,6 +17,96 @@ from app.tools.process_diagnostics.contracts import (
 )
 
 
+def capability_sql(
+    connection: sqlite3.Connection,
+    start: str,
+    end_exclusive: str,
+    process_step: str | None,
+    equipment_id: str | None = None,
+    *,
+    weekly: bool = False,
+) -> tuple[str, tuple[object, ...]]:
+    """Use one population and one grouping for the report, Tool and weekly trend.
+
+    The direct report may use an attached database. Resolve tables the same way
+    SQLite does for unqualified reads, including on the in-memory report hub.
+    """
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(process_runs)")}
+    measured = bool(connection.execute("PRAGMA table_info(gan_measurements)").fetchone())
+    source = "process_runs p"
+    if measured:
+        source += " JOIN gan_measurements m ON m.run_id = p.run_id"
+    elif connection.execute("PRAGMA table_info(recipe_measurement_samples)").fetchone():
+        raise sqlite3.DatabaseError("missing underlying measurement samples")
+    stamp = "m.measured_at" if measured else "p.run_time"
+    value = "m.value" if measured else "p.measurement_value"
+    grain = "wafer" if measured else "run"
+    recipe = "p.recipe" if "recipe" in columns else "NULL"
+    layer = "p.layer_name" if "layer_name" in columns else "NULL"
+    product = "p.product" if "product" in columns else "NULL"
+    if product == "NULL" and "lot_id" in columns:
+        lot_columns = {row[1] for row in connection.execute("PRAGMA table_info(lots)")}
+        if {"product", "lot_id"} <= lot_columns:
+            source += " LEFT JOIN lots l ON l.lot_id = p.lot_id"
+            product = "l.product"
+    clauses = [f"{stamp} >= ?", f"{stamp} < ?", f"{value} IS NOT NULL"]
+    params: list[object] = [start, end_exclusive]
+    if process_step:
+        clauses.append("p.process_step = ?")
+        params.append(process_step)
+    if equipment_id:
+        clauses.append("p.equipment_id = ?")
+        params.append(equipment_id)
+    # Legacy stores can lack entire dimensions. A missing key inside a
+    # declared dimension must never pool unrelated observations.
+    identities = ("p.measurement_name", "p.measurement_unit", recipe, layer, product)
+    invalid = " OR ".join(
+        f"NULLIF(TRIM({field}), '') IS NULL" for field in identities if field != "NULL"
+    )
+    if connection.execute(
+        f"SELECT 1 FROM {source} WHERE {' AND '.join(clauses)} AND ({invalid}) LIMIT 1", params
+    ).fetchone():
+        raise sqlite3.DatabaseError("incomplete capability identity")
+    dimensions = "process_step, equipment_id, metric_name, metric_unit, spec_lsl, spec_usl"
+    if measured or any(field != "NULL" for field in (recipe, layer, product)):
+        dimensions += ", recipe, layer_name, product, sample_grain"
+    period = ""
+    week = ""
+    extrema = "ROUND(lo, 3) AS min_value, ROUND(hi, 3) AS max_value,"
+    order = "cpk, process_step, equipment_id"
+    if weekly:
+        week = f"date({stamp}, 'weekday 0', '-6 days') AS week_start,"
+        period = """week_start, MAX(week_start, ?) AS period_start,
+                    MIN(date(week_start, '+6 days'), date(?, '-1 day')) AS period_end,"""
+        params.extend((start, end_exclusive))
+        extrema = ""
+        order = "process_step, equipment_id, week_start"
+    group = ("week_start, " if weekly else "") + dimensions
+    sql = f"""WITH scoped AS (
+        SELECT {week} p.process_step, p.equipment_id, {value} AS x,
+               p.measurement_name AS metric_name, p.measurement_unit AS metric_unit,
+               p.spec_lsl, p.spec_usl, {recipe} AS recipe, {layer} AS layer_name,
+               {product} AS product, '{grain}' AS sample_grain
+          FROM {source} WHERE {" AND ".join(clauses)}
+    ), stats AS (
+        SELECT {group}, COUNT(*) AS samples, AVG(x) AS mean_value,
+               MIN(x) AS lo, MAX(x) AS hi,
+               CASE WHEN MIN(x) = MAX(x) THEN 0.0
+                    ELSE SQRT(MAX(0.0, AVG(x*x) - AVG(x)*AVG(x))) END AS sigma
+          FROM scoped GROUP BY {group}
+    )
+    SELECT {period} {dimensions}, samples, ROUND(mean_value, 3) AS mean_value,
+           ROUND(sigma, 3) AS sigma, {extrema}
+           ROUND(CASE
+             WHEN spec_lsl IS NULL THEN (spec_usl - mean_value) / (3.0 * NULLIF(sigma, 0))
+             WHEN spec_usl IS NULL THEN (mean_value - spec_lsl) / (3.0 * NULLIF(sigma, 0))
+             ELSE MIN((spec_usl - mean_value) / (3.0 * NULLIF(sigma, 0)),
+                      (mean_value - spec_lsl) / (3.0 * NULLIF(sigma, 0)))
+           END, 2) AS cpk
+      FROM stats ORDER BY {order}, {dimensions}"""
+    return sql, tuple(params)
+
+
 class SQLiteProcessDiagnosticsAdapter:
     """Query one explicit SQLite store per diagnostic kind, without attachment."""
 
@@ -51,48 +141,6 @@ class SQLiteProcessDiagnosticsAdapter:
     @staticmethod
     def _uri(path: Path) -> str:
         return f"{path.resolve().as_uri()}?mode=ro"
-
-    @staticmethod
-    def _capability_sql(query: DiagnosticsQuery) -> tuple[str, tuple[object, ...]]:
-        clauses = ["run_time >= ?", "run_time < ?", "measurement_value IS NOT NULL"]
-        params: list[object] = [
-            query.start.isoformat(),
-            query.end_exclusive.isoformat(),
-        ]
-        if query.process_step:
-            clauses.append("process_step = ?")
-            params.append(query.process_step.upper())
-        if query.equipment_id:
-            clauses.append("equipment_id = ?")
-            params.append(query.equipment_id)
-        sql = f"""WITH stats AS (
-                   SELECT process_step, equipment_id, COUNT(measurement_value) AS samples,
-                          AVG(measurement_value) AS mean_value,
-                          SQRT(AVG(measurement_value * measurement_value) - AVG(measurement_value) * AVG(measurement_value)) AS sigma,
-                          MIN(measurement_value) AS min_value,
-                          MAX(measurement_value) AS max_value,
-                          MAX(measurement_name) AS metric_name,
-                          MAX(measurement_unit) AS metric_unit,
-                          MIN(spec_lsl) AS spec_lsl,
-                          MAX(spec_usl) AS spec_usl
-                   FROM process_runs
-                   WHERE {" AND ".join(clauses)}
-                   GROUP BY process_step, equipment_id
-               )
-               SELECT process_step, equipment_id, samples,
-                      ROUND(mean_value, 3) AS mean_value,
-                      ROUND(sigma, 3) AS sigma,
-                      ROUND(min_value, 3) AS min_value,
-                      ROUND(max_value, 3) AS max_value,
-                      ROUND(CASE
-                        WHEN spec_lsl IS NULL THEN (spec_usl - mean_value) / (3.0 * NULLIF(sigma, 0))
-                        WHEN spec_usl IS NULL THEN (mean_value - spec_lsl) / (3.0 * NULLIF(sigma, 0))
-                        ELSE MIN((spec_usl - mean_value) / (3.0 * NULLIF(sigma, 0)),
-                                 (mean_value - spec_lsl) / (3.0 * NULLIF(sigma, 0)))
-                      END, 2) AS cpk,
-                      metric_name, metric_unit, spec_lsl, spec_usl
-               FROM stats ORDER BY cpk, process_step, equipment_id"""
-        return sql, tuple(params)
 
     @staticmethod
     def _sensor_sql(query: DiagnosticsQuery) -> tuple[str, tuple[object, ...]]:
@@ -151,7 +199,10 @@ class SQLiteProcessDiagnosticsAdapter:
 
             connection.set_progress_handler(progress, 1000)
             if query.kind == "capability":
-                sql, params = self._capability_sql(query)
+                sql, params = capability_sql(
+                    connection, query.start.isoformat(), query.end_exclusive.isoformat(),
+                    query.process_step, query.equipment_id,
+                )
             elif query.kind == "sensors":
                 sql, params = self._sensor_sql(query)
             else:

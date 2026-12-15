@@ -1,8 +1,7 @@
 """Read-only SQLite lot history source for lot commonality analysis.
 
-The local ``process_runs`` table stores one chamber per (lot, operation_seq) and
-has no batch id, wafer counts, or separate rework passes, so every pass is
-reported at ``reported`` granularity and rework is a flag on that pass.
+Legacy process_runs reports one chamber. When wafer-pass records are present,
+project their actual allocation, identity and rework link on the same read.
 """
 
 from __future__ import annotations
@@ -154,6 +153,14 @@ class SQLiteLotHistorySource:
         connection = None
         try:
             connection, _ = self._connect()
+            connection.execute("BEGIN")
+            source = self.source_metadata()
+            has_allocations = connection.execute(
+                "SELECT 1 FROM sqlite_schema WHERE type='table' AND name='gan_pass_details'"
+            ).fetchone()
+            if has_allocations:
+                source.update(chamber_granularities=["wafer_ids"], pass_identity="source_pass_id",
+                              rework_model="separate_pass")
             found: dict[str, int] = {}
             for start in range(0, len(lot_ids), _LOT_CHUNK):
                 chunk = list(lot_ids[start : start + _LOT_CHUNK])
@@ -182,8 +189,12 @@ class SQLiteLotHistorySource:
                         stop = (after[0] or chunk[0], "SOURCE_PAGE_FAILED")
                         break
                     read_any_page = True
-                    for row in rows[:remaining]:
-                        passes[row["lot_id"]].append(self._pass(row))
+                    retained = rows[:remaining]
+                    projected = [self._pass(row) for row in retained]
+                    if has_allocations:
+                        self._attach_allocations(connection, retained, projected, found)
+                    for item in projected:
+                        passes[item["lot_id"]].append(item)
                     if len(rows) > remaining:
                         stop = (rows[remaining]["lot_id"], "SOURCE_TRUNCATED")
                         break
@@ -218,7 +229,43 @@ class SQLiteLotHistorySource:
                     coverage["failures"] = [{"reason": reason}]
             lots[lot] = LotHistory(lot, found[lot], coverage, tuple(passes[lot]))
         return LotHistoryBatch(
-            self.source_metadata(),
+            source,
             self.clock().isoformat(timespec="seconds"),
             lots,
         )
+
+    @staticmethod
+    def _attach_allocations(connection, rows, projected, lot_sizes):
+        for offset in range(0, len(rows), _LOT_CHUNK):
+            items = {r["run_id"]: p for r, p in
+                     zip(rows[offset:offset + _LOT_CHUNK], projected[offset:offset + _LOT_CHUNK])}
+            marks = ",".join("?" * len(items))
+            details = {r["run_id"]: r for r in connection.execute(
+                f"SELECT run_id, pass_id, allocation_complete, rework_of FROM gan_pass_details "
+                f"WHERE run_id IN ({marks})", tuple(items))}
+            if details.keys() != items.keys():
+                raise LotCommonalityDataError()
+            groups = {key: {} for key in items}
+            for run, wafer, chamber in connection.execute(
+                f"SELECT run_id,wafer_no,chamber FROM gan_wafer_passes WHERE run_id IN ({marks}) "
+                "ORDER BY run_id,wafer_no", tuple(items)):
+                item = items[run]
+                if not chamber or not 1 <= wafer <= lot_sizes[item["lot_id"]]:
+                    raise LotCommonalityDataError()
+                groups[run].setdefault(chamber, []).append(f"{item['lot_id']}-W{wafer:02d}")
+            for run, item in items.items():
+                info = details[run]
+                count = sum(len(ids) for ids in groups[run].values())
+                complete = bool(info["allocation_complete"])
+                if complete and count != lot_sizes[item["lot_id"]]:
+                    raise LotCommonalityDataError()
+                item.update(
+                    source_record_refs=[item["record_ref"], f"gan_pass_details:{run}"],
+                    source_pass_id=info["pass_id"], chamber_granularity="wafer_ids",
+                    chamber_set_complete=complete, allocated_wafer_total=count if complete else None,
+                    chambers=[{"chamber": ch, "chamber_key": f"{item['equipment_id']}/{ch}",
+                               "wafer_count": len(ids), "wafer_ids": ids} for ch, ids in groups[run].items()],
+                    missing_fields=[] if complete else ["wafer_allocation"],
+                )
+                if info["rework_of"] is not None:
+                    item["rework"]["rework_of_record_ref"] = f"process_runs:{info['rework_of']}"

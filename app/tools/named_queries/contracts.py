@@ -485,7 +485,9 @@ _OUTPUT_FIELD_SCHEMAS = {
     **{name: {"type": "number", "minimum": 0} for name in ("duration_minutes", "cycle_time_hours", "hold_hours", "queue_hours")},
     **{name: {"type": ["number", "null"]} for name in ("measurement_value", "spec_lsl", "spec_usl")},
     "yield_pct": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
-    "yield_rate": {"type": "number", "minimum": 0, "maximum": 1},
+    "good_wafers": {"type": ["integer", "null"], "minimum": 0},
+    "cycle_time_hours": {"type": ["number", "null"], "minimum": 0},
+    "yield_rate": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
     "complete_time": {"type": ["string", "null"]},
     "process_step": {"enum": list(MANUFACTURING_STEPS)},
     "rework_flag": {"anyOf": [{"type": "boolean"}, {"type": "integer", "enum": [0, 1]}]},
@@ -586,7 +588,8 @@ def validate_named_query_output(kind: str, value: object) -> object:
             "hold_hours",
             "queue_hours",
         ):
-            if name in row and not _number(row[name], minimum=0):
+            if name in row and not _number(row[name], minimum=0,
+                                           nullable=name == "cycle_time_hours" and row.get("complete_time") is None):
                 raise NamedQueryDataError("invalid non-negative duration from source")
         for name in ("measurement_value", "spec_lsl", "spec_usl"):
             if name in row and not _number(row[name], nullable=True):
@@ -597,11 +600,13 @@ def validate_named_query_output(kind: str, value: object) -> object:
             raise NamedQueryDataError("invalid yield_pct from source")
         if row.get("yield_pct") is not None and row["yield_pct"] > 100:
             raise NamedQueryDataError("invalid yield_pct from source")
-        if "yield_rate" in row and (
+        if "yield_rate" in row and not (row["yield_rate"] is None and row["complete_time"] is None) and (
             not _number(row["yield_rate"], minimum=0) or row["yield_rate"] > 1
         ):
             raise NamedQueryDataError("invalid yield_rate from source")
         for name in ("wafers", "good_wafers", "count", "tested_dies", "failed_dies"):
+            if name == "good_wafers" and row.get(name) is None and row.get("complete_time") is None:
+                continue
             if name in row and not _nonnegative_int(row[name]):
                 raise NamedQueryDataError("invalid count from source")
         if "lots" in row and not _positive_int(row["lots"]):
@@ -611,7 +616,7 @@ def validate_named_query_output(kind: str, value: object) -> object:
         for name in ("operation_seq", "wafer_no"):
             if name in row and not _positive_int(row[name]):
                 raise NamedQueryDataError("invalid sequence from source")
-        if "good_wafers" in row and row["good_wafers"] > row["wafer_count"]:
+        if row.get("good_wafers") is not None and row["good_wafers"] > row["wafer_count"]:
             raise NamedQueryDataError("invalid good_wafers from source")
         if "failed_dies" in row and row["failed_dies"] > row["tested_dies"]:
             raise NamedQueryDataError("invalid failed_dies from source")

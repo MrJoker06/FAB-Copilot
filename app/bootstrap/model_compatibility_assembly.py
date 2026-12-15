@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 
+from ..core.model_capabilities import thinking_settings
 from ..memory_system.context.history import build_contextualizer_messages
 from ..memory_system.context.protocol import (
     CONTEXTUALIZER_RESPONSE_FORMAT,
@@ -45,5 +46,7 @@ async def check_model_compatibility(
 ) -> dict:
     return await check_model_transport(
         connection, capabilities, timeout_seconds=timeout_seconds, context_chars=context_chars,
+        reasoning_settings=thinking_settings({**capabilities, "api_format": getattr(connection, "api_format", "openai_chat")},
+                                             provider=connection.provider, provider_model=connection.model),
         client=client, application_probe=_check_structured_context,
     )

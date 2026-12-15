@@ -4,6 +4,7 @@ import json
 import re
 from dataclasses import replace
 from datetime import datetime, timezone
+from hashlib import blake2s
 from urllib.parse import urlparse
 
 from ..core.local_model_config import (
@@ -28,6 +29,7 @@ from ..core.settings import (
 )
 from ..core.storage_identity_ports import PrincipalView, storage_identity_bindings
 from .health import ensure_model_health
+from .api_formats import CHAT, allows_keyless_request, api_format
 
 
 MODEL_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,63}$")
@@ -106,6 +108,22 @@ def _decode_model(row) -> dict:
         item["config_source"] = "local_file"
     else:
         item["config_source"] = "database"
+    caps = item["capabilities"]
+    item["api_format"] = caps.get("api_format", CHAT)
+
+    def window(key):
+        value = caps.get(key)
+        return value if type(value) is int and 1 <= value <= 2_147_483_647 else None
+
+    nominal, deployed = window("model_context_tokens"), window("deployment_context_tokens")
+    # File-backed registrations can be edited outside the admin form.
+    effective = min(deployed, nominal) if deployed and nominal else deployed
+    version = json.dumps([item.get("model_id"), item.get("provider_model"), item.get("base_url"),
+                          item.get("updated_at"), caps], sort_keys=True, ensure_ascii=False)
+    item["context_profile"] = {
+        "model_id": item.get("model_id"), "revision": blake2s(version.encode(), digest_size=12).hexdigest(),
+        "model_tokens": nominal, "deployment_tokens": deployed, "effective_tokens": effective,
+    }
     item["thinking"] = thinking_settings(
         item["capabilities"],
         provider=item.get("provider", ""),
@@ -127,7 +145,7 @@ def _decode_model(row) -> dict:
     }
     item["selectable"] = item["status"] == "published"
     configured, source = (
-        credential_status(item["model_id"], item["provider"])
+        credential_status(item["model_id"], item["provider"], model_specific=item["api_format"] != CHAT)
         if item.get("model_id") and item.get("provider")
         else (False, "missing")
     )
@@ -193,15 +211,17 @@ def public_user_model_config(principal: PrincipalView | None = None) -> dict:
     selected = _selected_model(principal)
     models = list_models()
     api_key_configured = bool(
-        resolve_model_api_key(selected["model_id"], selected["provider"])
+        resolve_model_api_key(selected["model_id"], selected["provider"], model_specific=selected["api_format"] != CHAT)
     )
     return {
         "model": selected["model_id"],
         "display_name": selected["display_name"],
         "provider": selected["provider"],
         "provider_model": selected["provider_model"],
+        "api_format": selected["api_format"],
         "base_url": selected["base_url"],
         "capabilities": selected["capabilities"],
+        "context_profile": selected["context_profile"],
         "thinking": thinking_settings(
             selected["capabilities"],
             provider=selected["provider"],
@@ -216,6 +236,7 @@ def public_user_model_config(principal: PrincipalView | None = None) -> dict:
                 "display_name": item["display_name"],
                 "provider": item["provider"],
                 "provider_model": item["provider_model"],
+                "api_format": item["api_format"],
                 "capabilities": item["capabilities"],
                 "thinking": thinking_settings(
                     item["capabilities"],
@@ -228,6 +249,7 @@ def public_user_model_config(principal: PrincipalView | None = None) -> dict:
             for item in models
         ],
         "api_key_configured": api_key_configured,
+        "model_connection_configured": api_key_configured or allows_keyless_request(selected["api_format"]),
         "credential_scope": "server_managed",
         "persistence": "model_preference_database",
     }
@@ -263,9 +285,12 @@ def effective_agent_settings(settings):
         settings,
         model_connection=ModelConnection(
             provider=selected["provider"],
-            api_key=resolve_model_api_key(selected["model_id"], selected["provider"]),
+            api_key=resolve_model_api_key(selected["model_id"], selected["provider"], model_specific=selected["api_format"] != CHAT),
             base_url=selected["base_url"].rstrip("/"),
             model=selected["provider_model"],
+            context_profile=selected["context_profile"],
+            api_format=selected["api_format"],
+            credential_optional=allows_keyless_request(selected["api_format"]),
         ),
     )
 
@@ -294,6 +319,13 @@ def _is_loopback_url(base_url: str) -> bool:
     return host in {"127.0.0.1", "localhost", "::1"}
 
 
+def _declared_format(value, provider):
+    fmt = api_format(value)
+    if provider == "deepseek" and fmt != CHAT:
+        raise ValueError("DeepSeek 提供方使用 Chat Completions。登记其他 API Format 时请选择自定义 / 内网服务。")
+    return fmt
+
+
 def publish_model(
     model_id: str,
     display_name: str,
@@ -308,6 +340,8 @@ def publish_model(
     declaration = normalize_capability_declaration(
         capabilities or {}, provider=provider, provider_model=cleaned_provider_model
     )
+    if capabilities and "api_format" in capabilities:
+        declaration["api_format"] = _declared_format(capabilities["api_format"], provider)
     compatibility = {
         "status": "unverified", "summary": "尚未进行兼容性测试"
     }
@@ -423,16 +457,26 @@ def update_model_capabilities(model_id: str, capabilities: dict) -> dict:
     unverified = {"status": "unverified", "summary": "能力配置已变更，请按需重新测试"}
     with db_session() as connection:
         existing = connection.execute(
-            "SELECT provider, provider_model FROM model_catalog WHERE model_id = ?",
+            "SELECT * FROM model_catalog WHERE model_id = ?",
             (model_id,),
         ).fetchone()
         if existing is None:
             raise ValueError("模型不存在")
+        existing_model = _decode_model(existing)
+        current = existing_model["capabilities"]
+        window_keys = ("deployment_context_tokens", "model_context_tokens")
+        retained = {key: current[key] for key in (*window_keys, "api_format", "reasoning_dialect", "thinking_controls") if key in current}
         declaration = normalize_capability_declaration(
-            capabilities,
-            provider=existing["provider"],
-            provider_model=existing["provider_model"],
+            {**retained, **capabilities},
+            provider=existing_model["provider"],
+            provider_model=existing_model["provider_model"],
         )
+        # A newer installation or a local profile can carry extensions that this
+        # version's form cannot edit; only the form's documented keys may be replaced.
+        form_keys = {*MODEL_CAPABILITY_DEFAULTS, *window_keys, "thinking_controls", "thinking_effort", "thinking_effort_options", "reasoning_dialect"}
+        declaration.update({key: value for key, value in current.items() if key not in form_keys})
+        if "api_format" in capabilities:
+            declaration["api_format"] = _declared_format(capabilities["api_format"], existing_model["provider"])
         cursor = connection.execute(
             """UPDATE agent.model_catalog
                SET capabilities_json = ?, compatibility_json = ?, compatibility_checked_at = NULL,

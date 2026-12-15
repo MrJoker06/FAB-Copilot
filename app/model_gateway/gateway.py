@@ -1,8 +1,8 @@
-"""Model gateway Port and its OpenAI-compatible HTTP transport adapter.
+"""Model gateway Port and its HTTP transport adapter.
 
 Runtime paths describe the target with :class:`ModelEndpoint` and obtain one
 per-request :class:`ModelSessionPort` from a :class:`ModelGatewayPort`.  Client
-construction and shutdown, the Chat Completions URL, credential headers and
+construction and shutdown, the selected API endpoint, credential headers and
 chat-template message shaping are owned here, so the Loop, Ready and Context
 paths keep only their own retry, health and fallback policies.
 """
@@ -16,7 +16,9 @@ from typing import Any, Protocol, runtime_checkable
 
 import httpx
 
+from .api_formats import CHAT, MESSAGES, api_format, endpoint_url, prepare_request
 from .message_compat import chat_template_compat_enabled, flatten_system_messages
+from .context_window import ContextWindowExceeded, fit_context, input_breakdown, record_context_usage
 
 StreamResult = tuple[dict, dict, str | None]
 # ``(client, url, headers, payload, progress, stream_state)``; positional on
@@ -28,13 +30,15 @@ ClientFactory = Callable[..., AbstractAsyncContextManager[Any]]
 
 @dataclass(frozen=True)
 class ModelEndpoint:
-    """Immutable description of one OpenAI-compatible provider endpoint."""
+    """Immutable description of a configured model endpoint."""
 
     provider: str
     model: str
     base_url: str
     api_key: str = field(repr=False)
     chat_template: str | None = None
+    context_profile: dict | None = field(default=None, compare=False)
+    api_format: str = CHAT
 
     @classmethod
     def from_connection(
@@ -46,17 +50,25 @@ class ModelEndpoint:
             base_url=str(connection.base_url).rstrip("/"),
             api_key=str(getattr(connection, "api_key", "") or ""),
             chat_template=chat_template,
+            context_profile=getattr(connection, "context_profile", None),
+            api_format=api_format(getattr(connection, "api_format", None)),
         )
 
     @property
     def chat_completions_url(self) -> str:
-        return f"{self.base_url}/chat/completions"
+        return endpoint_url(self.base_url, CHAT)
+
+    @property
+    def request_url(self) -> str:
+        return endpoint_url(self.base_url, self.api_format)
 
     def headers(self) -> dict[str, str]:
-        return {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type": "application/json",
-        }
+        if self.api_format == MESSAGES:
+            return {"x-api-key": self.api_key, "anthropic-version": "2023-06-01", "Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
 
     @property
     def merges_system_messages(self) -> bool:
@@ -64,7 +76,7 @@ class ModelEndpoint:
 
     def prepare_payload(self, payload: dict) -> dict:
         """Return the provider payload; callers' request dicts are never mutated."""
-        if not self.merges_system_messages:
+        if self.api_format != CHAT or not self.merges_system_messages:
             return payload
         messages = payload.get("messages")
         if not isinstance(messages, list):
@@ -103,7 +115,7 @@ class ModelGatewayPort(Protocol):
 class HttpModelSession:
     """Session bound to one owned HTTP client and one endpoint."""
 
-    __slots__ = ("_client", "_endpoint", "_stream_completion")
+    __slots__ = ("_client", "_endpoint", "_stream_completion", "_continuations")
 
     def __init__(
         self, client: Any, endpoint: ModelEndpoint, stream_completion: StreamCompletion
@@ -111,6 +123,7 @@ class HttpModelSession:
         self._client = client
         self._endpoint = endpoint
         self._stream_completion = stream_completion
+        self._continuations = {}
 
     @property
     def endpoint(self) -> ModelEndpoint:
@@ -122,14 +135,28 @@ class HttpModelSession:
         progress: Any,
         stream_state: dict[str, Any] | None = None,
     ) -> StreamResult:
-        return await self._stream_completion(
+        prepared = self._endpoint.prepare_payload(payload)
+        if self._endpoint.context_profile:
+            try:
+                shape = None if self._endpoint.api_format == CHAT else lambda p: prepare_request(p, self._endpoint.api_format, continuations=self._continuations)
+                prepared, estimate, removed = fit_context(prepared, self._endpoint.context_profile, shape=shape)
+            except ContextWindowExceeded:
+                record_context_usage(self._endpoint.context_profile, None, 0, None, rejected=True)
+                raise
+            breakdown = input_breakdown(prepared, shape(prepared) if shape else prepared)
+            record_context_usage(self._endpoint.context_profile, estimate, removed, None, breakdown=breakdown)
+        result = await self._stream_completion(
             self._client,
-            self._endpoint.chat_completions_url,
+            self._endpoint.request_url,
             self._endpoint.headers(),
-            self._endpoint.prepare_payload(payload),
+            prepared,
             progress,
             stream_state,
+            **({} if self._endpoint.api_format == CHAT else {"api_format": self._endpoint.api_format, "continuations": self._continuations}),
         )
+        if self._endpoint.context_profile:
+            record_context_usage(self._endpoint.context_profile, estimate, removed, result[1], breakdown=breakdown)
+        return result
 
 
 class HttpModelGateway:

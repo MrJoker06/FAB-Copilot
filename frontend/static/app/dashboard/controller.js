@@ -5,7 +5,7 @@
 function renderKpis(data) {
   const items = [
     ['综合良率', data.yield_pct, '%', `${formatNumber(data.good_wafers)} 片良品`],
-    ['完成批次', data.lots, '', `${formatNumber(data.wafers)} 片投产`],
+    ['统计批次', data.lots, '', `${formatNumber(data.wafers)} 片投产`],
     ['平均周期', data.avg_cycle_hours, 'h', `平均 Hold ${data.avg_hold_hours}h`],
     ['制程异常', data.excursions, '次', '控制计划规则触发'],
     ['Hold 批次', data.held_lots, '批', '当前查询窗口'],
@@ -15,7 +15,19 @@ function renderKpis(data) {
 
 function renderEquipment(rows) {
   $('#equipmentCount').textContent = `${rows.length} 台设备`;
-  $('#equipmentBody').innerHTML = rows.map(row => `<tr><td><strong>${escapeHtml(row.equipment_id)}</strong></td><td><span class="status-pill status-${row.health.toLowerCase()}">${row.health}</span></td><td>${formatNumber(row.runs)}</td><td class="${row.excursions >= 3 ? 'metric-alert' : ''}">${row.excursions}</td><td>${row.pass_pct}%</td><td>${formatNumber(row.downtime_minutes)}</td></tr>`).join('');
+  $('#equipmentBody').innerHTML = rows.map(row => {
+    const missing = { partial: '覆盖不全', conflict: '状态冲突' }[row.state_coverage] || '状态缺失';
+    const unit = row.time_basis === 'chamber' ? '腔分钟' : '整机分钟';
+    const downtime = row.downtime_minutes == null || !['chamber', 'equipment'].includes(row.time_basis)
+      ? `未知 · ${missing}` : `${formatNumber(row.downtime_minutes)} ${unit}`;
+    const eventTime = row.event_minutes == null ? '—' : `${formatNumber(row.event_minutes)} 分钟`;
+    const chamberOnly = row.time_basis === 'chamber' && row.state_coverage === 'complete';
+    const health = row.health === 'Unknown' ? (chamberOnly ? '仅腔级数据' : '数据不足') : escapeHtml(row.health);
+    return `<tr><td><strong>${escapeHtml(row.equipment_id)}</strong></td>
+      <td><span class="status-pill status-${escapeHtml(row.health.toLowerCase())}">${health}</span></td>
+      <td>${formatNumber(row.runs)}</td><td class="${row.excursions >= 3 ? 'metric-alert' : ''}">${row.excursions}</td>
+      <td>${row.pass_pct}%</td><td>${formatNumber(row.events)} 次 · ${eventTime}</td><td>${downtime}</td></tr>`;
+  }).join('') || '<tr><td colspan="7">当前范围没有设备运行记录</td></tr>';
 }
 
 function renderDefects(rows) {
@@ -64,14 +76,12 @@ async function loadDashboard() {
     state.dashboard = data;
     renderKpis(data.overview); renderEquipment(data.equipment); renderDefects(data.defects); renderExcursions(data.excursions); drawYieldChart(data.yield_trend);
     $('#rangeSummary').textContent = `${start} 至 ${end} · ${formatNumber(data.overview.lots)} 个批次`;
-  } catch (error) { $('#errorBanner').textContent = error.message; $('#errorBanner').hidden = false; }
-}
-
-function capabilityRating(cpk) {
-  if (cpk == null) return ['无数据', ''];
-  if (cpk < 1.33) return ['能力不足', 'metric-alert'];
-  if (cpk < 1.67) return ['观察', ''];
-  return ['稳定', 'metric-good'];
+  } catch (error) {
+    $('#equipmentCount').textContent = '读取失败';
+    $('#equipmentBody').replaceChildren();
+    $('#errorBanner').textContent = error.message;
+    $('#errorBanner').hidden = false;
+  }
 }
 
 async function loadCapability(step = state.activeStep) {
@@ -91,7 +101,9 @@ async function loadCapability(step = state.activeStep) {
   state.capabilityController = controller;
   table.setAttribute('aria-busy', 'true');
   table.classList.add('table-loading');
+  $('#capabilityTitle').textContent = `${processLabels[step] || step} · 制程能力`;
   $('#capabilityMetric').textContent = '正在计算制程能力…';
+  $('#capabilityBody').replaceChildren();
   try {
     const rows = await api(`/api/reports/capability?process_step=${encodeURIComponent(step)}&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`, {signal: controller.signal});
     if (requestId !== state.capabilityRequestId) return;
@@ -110,16 +122,32 @@ async function loadCapability(step = state.activeStep) {
 }
 
 function renderCapability(step, rows) {
-  const metric = rows[0];
-  $('#capabilityTitle').textContent = `${processLabels[step] || step} · ${metric?.metric_name || '关键量测'}能力`;
-  const lower = metric?.spec_lsl == null ? null : `LSL ${metric.spec_lsl}`;
-  const upper = metric?.spec_usl == null ? null : `USL ${metric.spec_usl}`;
-  const specification = [lower, upper].filter(Boolean).join(' / ');
-  $('#capabilityMetric').textContent = metric ? `${specification} ${metric.metric_unit}；Cpk < 1.33 需关注` : '当前范围没有可用量测';
-  $('#capabilityBody').innerHTML = rows.map(row => { const [rating, cls] = capabilityRating(row.cpk); return `<tr><td><strong>${row.equipment_id}</strong></td><td>${row.samples}</td><td>${row.mean_value}</td><td>${row.sigma}</td><td>${row.min_value}</td><td>${row.max_value}</td><td class="${cls}">${row.cpk ?? '—'}</td><td class="${cls}">${rating}</td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">当前范围没有可用量测</td></tr>';
+  const text = value => escapeHtml(String(value ?? '—'));
+  const dateRange = [$('#startDate').value, $('#endDate').value].filter(Boolean).join(' 至 ');
+  $('#capabilityTitle').textContent = `${processLabels[step] || step} · 制程能力`;
+  $('#capabilityMetric').textContent = rows.length
+    ? `${dateRange} · ${rows.length} 组 · σ 按组内总体标准差计算`
+    : `${dateRange} · 当前范围没有可用量测`;
+  $('#capabilityBody').innerHTML = rows.map(row => {
+    const unit = text(row.metric_unit);
+    const scope = [row.product, row.layer_name].filter(Boolean).map(text).join(' · ');
+    const grain = { wafer: '片级量测', run: '过站记录' }[row.sample_grain] || '来源样本';
+    const limits = [row.spec_lsl == null ? '' : `LSL ${text(row.spec_lsl)}`,
+      row.spec_usl == null ? '' : `USL ${text(row.spec_usl)}`].filter(Boolean);
+    const reason = row.samples < 2 ? '样本不足' : row.sigma === 0 ? '无变异' : '不可计算';
+    return `<tr>
+      <td data-label="设备 / 指标"><strong>${text(row.equipment_id)}</strong><small>${text(row.metric_name)} · ${unit}</small></td>
+      <td data-label="Recipe" class="capability-recipe">${text(row.recipe)}${scope ? `<small>${scope}</small>` : ''}</td>
+      <td data-label="规格">${limits.length ? limits.join('<br>') : '未提供'}</td>
+      <td data-label="样本">${text(row.samples)}<small>${grain}</small></td>
+      <td data-label="均值 / σ">${text(row.mean_value)}<small>σ ${text(row.sigma)}</small></td>
+      <td data-label="最小 / 最大">${text(row.min_value)}<small>${text(row.max_value)}</small></td>
+      <td data-label="Cpk"><strong>${text(row.cpk)}</strong>${row.cpk == null ? `<small>${reason}</small>` : ''}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="7" class="empty">当前范围没有可用量测</td></tr>';
 }
 
-    return { renderKpis, renderEquipment, renderDefects, renderExcursions, drawYieldChart, loadDashboard, capabilityRating, loadCapability, renderCapability };
+    return { renderKpis, renderEquipment, renderDefects, renderExcursions, drawYieldChart, loadDashboard, loadCapability, renderCapability };
   }
   return { createDashboardController };
 });

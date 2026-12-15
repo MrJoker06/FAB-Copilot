@@ -7,6 +7,7 @@ from ..evidence.validator import (
     validate_evidence as evaluate_evidence,
 )
 from ..skills.policies.capability import policy_for, policy_from_requirements
+from ..skills.policies.duty_reports import synthesize_duty_lookup as synthesize_duty_lookup
 from ..skills.policies.manufacturing import lookup_requirements
 
 

@@ -11,6 +11,8 @@ from ...bootstrap.conversation_access import current_turn, employee, require_ses
 from ...bootstrap.duty_chat_skill import DutySkillError
 from ...core.employee_directory import LoginProblem
 from .chat import authorized_question, persist_answer, run_chat_agent
+from app.model_gateway.api_formats import FormatError
+from app.model_gateway.context_window import ContextWindowExceeded
 
 
 class ChatStreamService:
@@ -198,7 +200,7 @@ class ChatStreamService:
                 )
                 activity_finished = True
                 raise
-            except DutySkillError as exc:
+            except (DutySkillError, ContextWindowExceeded, FormatError) as exc:
                 recorder.fail(str(exc))
                 runtime["finish_agent_run"](principal, "error", model=selected_model, error=str(exc))
                 activity_finished = True

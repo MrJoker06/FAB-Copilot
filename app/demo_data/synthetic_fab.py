@@ -9,9 +9,10 @@ import math
 from datetime import date, datetime, time, timedelta, timezone
 
 from app.core.settings import get_settings
-from app.core.manufacturing_terms import MANUFACTURING_STEPS
 from app.tools.enterprise_data.provider_contracts import DataPrincipal as Principal, EnterpriseDataError
 
+# Part of the v1 projection and cursor identity; independent of the local duty sample.
+VIRTUAL_STEPS = ("LITHO", "ETCH", "CVD", "PVD", "DIFFUSION", "IMPLANT", "CMP", "CLEAN", "METROLOGY")
 ENTITY_COUNTS = {
     "lots": 1,
     "process-runs": 18,
@@ -222,7 +223,7 @@ class SyntheticFabProvider:
         unknown = set(filters) - allowed
         if unknown:
             raise EnterpriseDataError("INVALID_FILTER", f"不支持的筛选字段: {', '.join(sorted(unknown))}")
-        if filters.get("process_step") and filters["process_step"] not in MANUFACTURING_STEPS:
+        if filters.get("process_step") and filters["process_step"] not in VIRTUAL_STEPS:
             raise EnterpriseDataError("INVALID_PROCESS_STEP", "制程站点不在支持范围内")
         if filters.get("status") and filters["status"] not in {"Completed", "Running", "Hold"}:
             raise EnterpriseDataError("INVALID_STATUS", "批次状态必须是 Completed、Running 或 Hold")
@@ -244,7 +245,7 @@ class SyntheticFabProvider:
 
     def _filtered_count(self, entity: str, filters: dict) -> int:
         total = self.virtual_lots * ENTITY_COUNTS[entity]
-        divisor = (5, 3, len(MANUFACTURING_STEPS), 5, len(SIGNALS))
+        divisor = (5, 3, len(VIRTUAL_STEPS), 5, len(SIGNALS))
         active_divisors = [
             divisor[index]
             for index, key in enumerate(("product", "status", "process_step", "equipment_id", "signal_name"))
@@ -336,7 +337,7 @@ class SyntheticFabProvider:
         }
 
     def _process_record(self, principal: Principal, filters: dict, sequence: int) -> dict:
-        step = filters.get("process_step") or MANUFACTURING_STEPS[sequence % len(MANUFACTURING_STEPS)]
+        step = filters.get("process_step") or VIRTUAL_STEPS[sequence % len(VIRTUAL_STEPS)]
         equipment = filters.get("equipment_id") or f"{step}-{sequence % 5 + 1:02d}"
         timestamp = self._event_time(sequence, filters)
         value = 90 + (_digest_int(sequence, step, "measurement") % 2000) / 100
@@ -358,7 +359,7 @@ class SyntheticFabProvider:
         }
 
     def _sensor_record(self, principal: Principal, filters: dict, sequence: int) -> dict:
-        step = filters.get("process_step") or MANUFACTURING_STEPS[sequence % len(MANUFACTURING_STEPS)]
+        step = filters.get("process_step") or VIRTUAL_STEPS[sequence % len(VIRTUAL_STEPS)]
         equipment = filters.get("equipment_id") or f"{step}-{sequence % 5 + 1:02d}"
         selected_signal = filters.get("signal_name")
         signal = next((item for item in SIGNALS if item[0] == selected_signal), SIGNALS[sequence % len(SIGNALS)])

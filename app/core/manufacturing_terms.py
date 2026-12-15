@@ -11,6 +11,8 @@ MANUFACTURING_STEPS = (
     "CMP",
     "CLEAN",
     "METROLOGY",
+    "EPI",
+    "CP",
 )
 
 ANALYSIS_SCOPES = MANUFACTURING_STEPS + ("EQUIPMENT", "WIP", "YIELD")
@@ -26,6 +28,8 @@ PROCESS_ALIASES = {
     "CMP": ("化学机械研磨", "化学机械抛光", "cmp", "chemical mechanical polishing"),
     "CLEAN": ("清洗", "湿法", "clean", "cleaning", "wet clean"),
     "METROLOGY": ("量测", "测量", "检测", "metrology", "inspection"),
+    "EPI": ("外延", "mocvd"),
+    "CP": ("晶圆电测", "探针测试", "wafer probe"),
 }
 
 
@@ -39,4 +43,6 @@ PROCESS_LABELS = {
     "CMP": "化学机械研磨",
     "CLEAN": "清洗",
     "METROLOGY": "量测",
+    "EPI": "外延",
+    "CP": "晶圆电测",
 }

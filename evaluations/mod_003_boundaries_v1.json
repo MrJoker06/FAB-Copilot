@@ -643,6 +643,11 @@
       "artifact_group": "application_bundle"
     },
     {
+      "path": "app/bootstrap/shift_checklist.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
       "path": "app/bootstrap/skill_assembly.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
@@ -718,6 +723,11 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/core/cpk_readings.py",
+      "primary_module": "core_contracts_configuration",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/core/employee_directory.py",
       "primary_module": "core_contracts_configuration",
       "artifact_group": "platform_core"
@@ -785,6 +795,11 @@
       "exit_task": "MOD-027"
     },
     {
+      "path": "app/core/shift_schedule.py",
+      "primary_module": "core_contracts_configuration",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/core/sqlite_support.py",
       "primary_module": "core_contracts_configuration",
       "artifact_group": "platform_core"
@@ -821,6 +836,26 @@
     },
     {
       "path": "app/demo_data/employee_directory.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/gan_history.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/gan_publish.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/gan_recipes.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/gan_shift.py",
       "primary_module": "simulation",
       "artifact_group": "simulation_fixtures"
     },
@@ -1070,7 +1105,22 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/model_gateway/api_formats.py",
+      "primary_module": "models",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/model_gateway/compatibility.py",
+      "primary_module": "models",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/model_gateway/context_window.py",
+      "primary_module": "models",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/model_gateway/format_events.py",
       "primary_module": "models",
       "artifact_group": "platform_core"
     },
@@ -1345,6 +1395,11 @@
       "artifact_group": "manufacturing_capability"
     },
     {
+      "path": "app/skills/policies/duty_reports.py",
+      "primary_module": "manufacturing_domain",
+      "artifact_group": "manufacturing_capability"
+    },
+    {
       "path": "app/skills/policies/manufacturing.py",
       "primary_module": "manufacturing_domain",
       "artifact_group": "manufacturing_capability"
@@ -1476,6 +1531,11 @@
     },
     {
       "path": "app/tools/equipment_health/reports.py",
+      "primary_module": "integrations",
+      "artifact_group": "enterprise_adapters"
+    },
+    {
+      "path": "app/tools/equipment_health/state_intervals.py",
       "primary_module": "integrations",
       "artifact_group": "enterprise_adapters"
     },
@@ -2437,7 +2497,9 @@
     },
     {
       "source_file": "app/api/routers/shared_documents.py",
-      "imports": ["sqlite3"],
+      "imports": [
+        "sqlite3"
+      ],
       "calls": [],
       "table_hints": [],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
@@ -2627,9 +2689,18 @@
     },
     {
       "source_file": "app/knowledge/shared_documents.py",
-      "imports": ["sqlite3"],
-      "calls": ["conn.execute", "sqlite3.connect"],
-      "table_hints": ["document_areas", "document_placement", "documents"],
+      "imports": [
+        "sqlite3"
+      ],
+      "calls": [
+        "conn.execute",
+        "sqlite3.connect"
+      ],
+      "table_hints": [
+        "document_areas",
+        "document_placement",
+        "documents"
+      ],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {

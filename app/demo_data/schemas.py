@@ -24,9 +24,9 @@ CREATE TABLE IF NOT EXISTS lots (
     complete_time TEXT,
     status TEXT NOT NULL,
     wafer_count INTEGER NOT NULL CHECK(wafer_count > 0),
-    good_wafers INTEGER NOT NULL CHECK(good_wafers BETWEEN 0 AND wafer_count),
-    yield_rate REAL NOT NULL CHECK(yield_rate BETWEEN 0 AND 1),
-    cycle_time_hours REAL NOT NULL CHECK(cycle_time_hours >= 0),
+    good_wafers INTEGER CHECK(good_wafers BETWEEN 0 AND wafer_count),
+    yield_rate REAL CHECK(yield_rate BETWEEN 0 AND 1),
+    cycle_time_hours REAL CHECK(cycle_time_hours >= 0),
     hold_hours REAL NOT NULL CHECK(hold_hours >= 0)
 );
 
@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS simulation_metadata (
     source_basis_json TEXT NOT NULL CHECK(json_valid(source_basis_json)),
     engineering_assumptions_json TEXT NOT NULL CHECK(json_valid(engineering_assumptions_json)),
     CHECK(date(start_date) IS NOT NULL AND date(end_date) IS NOT NULL AND date(forecast_start) IS NOT NULL),
-    CHECK(date(start_date) <= date(forecast_start) AND date(forecast_start) <= date(end_date))
+    CHECK(date(start_date) <= date(forecast_start) AND date(forecast_start) <= date(end_date,'+1 day'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_lots_complete ON lots(complete_time);
@@ -114,7 +114,7 @@ CREATE TABLE IF NOT EXISTS sensor_readings (
     is_missing INTEGER NOT NULL DEFAULT 0 CHECK(is_missing IN (0, 1)),
     is_outlier INTEGER NOT NULL DEFAULT 0 CHECK(is_outlier IN (0, 1)),
     CHECK((is_missing = 1 AND signal_value IS NULL) OR (is_missing = 0 AND signal_value IS NOT NULL)),
-    UNIQUE(lot_id, operation_seq, signal_name, sample_time)
+    UNIQUE(lot_id, operation_seq, chamber, signal_name, sample_time)
 );
 
 CREATE TABLE IF NOT EXISTS equipment_state_intervals (

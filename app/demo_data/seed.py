@@ -61,7 +61,7 @@ STEPS = {
     "CLEAN": ["CLEAN-01", "CLEAN-02", "CLEAN-03"],
     "METROLOGY": ["METROLOGY-01", "METROLOGY-02", "METROLOGY-03"],
 }
-assert tuple(STEPS) == MANUFACTURING_STEPS
+assert set(STEPS).issubset(MANUFACTURING_STEPS)  # frozen legacy benchmark route
 EVENT_REASONS = {
     "LITHO": {
         "Alarm": ["Focus servo warning", "Reticle handler timeout", "Stage temperature unstable"],
@@ -324,6 +324,9 @@ def generate_database(
         raise ValueError("days must be positive")
     initialize(path)
     db_path = path or department_paths()["main"]
+    with db_session(path) as existing:
+        if existing.execute("SELECT 1 FROM simulation_metadata WHERE profile_id IN ('gan-duty-v1','gan-duty-v2')").fetchone():
+            raise ValueError("Use app.demo_data.gan_publish to rebuild a GaN duty dataset. Reference seeding is separate.")
     rng = random.Random(seed)
     end_day = _parse_end_date(end_date)
     as_of = datetime.combine(end_day, time(23, 59, 59))
@@ -704,7 +707,7 @@ def generate_database(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Generate deterministic semiconductor fab history")
-    parser.add_argument("--days", type=int, default=730)
+    parser.add_argument("--days", type=int, default=None)
     parser.add_argument("--end-date", type=_parse_end_date, default=None, help="Strict ISO horizon end date (YYYY-MM-DD)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--force", action="store_true", help="Regenerate even when the database exists")
@@ -748,11 +751,22 @@ def _main(
     if args.startup and has_data:
         print("Skipping demo seed because the instance already contains data.")
         return 0
+    if args.startup:
+        from .gan_history import duty_today
+        from .gan_publish import publish
+
+        paths = department_paths()
+        directory = paths["main"].parent
+        end = args.end_date or (_parse_end_date(None) if os.getenv("FAB_SIMULATION_END_DATE") else duty_today())
+        result = publish(directory, 30 if args.days is None else args.days, end, empty_paths=paths)
+        seed_reference_data()  # The startup guard above verified an empty instance.
+        print(result)
+        return 0
     if has_data and not args.force:
         paths = ", ".join(str(path) for path in department_paths().values())
         print(f"Department databases already exist: {paths}. Use --force to regenerate.")
     else:
-        print(generate(days=args.days, end_date=args.end_date))
+        print(generate(days=730 if args.days is None else args.days, end_date=args.end_date))
     return 0
 
 

@@ -165,19 +165,19 @@ def get_stored_model_api_key(model_id: str) -> str | None:
     return entry["api_key"] if entry else None
 
 
-def resolve_model_api_key(model_id: str, provider: str) -> str:
+def resolve_model_api_key(model_id: str, provider: str, *, model_specific: bool = False) -> str:
     """Resolve the effective key for a model, preferring its local entry."""
     stored = get_stored_model_api_key(model_id)
     if stored is not None:
         return stored
-    return model_api_key(model_id, provider)
+    return model_api_key(model_id, provider, model_specific=model_specific)
 
 
-def credential_status(model_id: str, provider: str) -> tuple[bool, str]:
+def credential_status(model_id: str, provider: str, *, model_specific: bool = False) -> tuple[bool, str]:
     """Return ``(configured, source)`` where source is local_file/environment/missing."""
     if get_stored_model_api_key(model_id) is not None:
         return True, "local_file"
-    if model_api_key(model_id, provider):
+    if model_api_key(model_id, provider, model_specific=model_specific):
         return True, "environment"
     return False, "missing"
 

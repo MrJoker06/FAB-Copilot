@@ -186,10 +186,10 @@ function renderModels(models) {
   const credentialLabels = {local_file:'本地凭据', environment:'环境变量', missing:'未配置'};
   const credential = model => {
     const source = model.credential_source || 'missing';
-    const label = credentialLabels[source] || '未配置';
+    const label = source === 'missing' && model.api_format === 'ollama_chat' ? '无需凭据 / 可配置' : credentialLabels[source] || '未配置';
     return `<div class="model-credential"><span class="credential-chip credential-${escapeHtml(source)}">${escapeHtml(label)}</span><button class="quiet-button" type="button" data-action="credential" data-model-id="${escapeHtml(model.model_id)}">配置</button></div>`;
   };
-  $('#modelCatalogBody').innerHTML = models.map(model => `<tr><td data-label="模型"><div class="identity-cell model-identity"><strong>${escapeHtml(model.display_name)}</strong><code>${escapeHtml(model.model_id)}</code><span>${escapeHtml(model.base_url)}</span></div></td><td data-label="提供方"><div class="identity-cell provider-identity"><strong>${escapeHtml(model.provider)}</strong><span>${escapeHtml(model.provider_model)}</span></div></td><td data-label="凭据">${credential(model)}</td><td data-label="能力"><div class="capability-chips">${capabilityChips(model)}</div></td><td data-label="兼容性">${compatibility(model)}</td><td data-label="健康">${health(model)}</td><td data-label="使用用户">${formatNumber(model.selected_user_count)}</td><td data-label="状态">${statusChip(model.status)}</td><td data-label="发布时间">${formatDate(model.published_at)}</td><td data-label="操作"><div class="catalog-actions"><button class="quiet-button" type="button" data-action="status" data-model-id="${escapeHtml(model.model_id)}" data-model-status="${model.status === 'published' ? 'retired' : 'published'}">${model.status === 'published' ? '停用' : '重新发布'}</button><button class="quiet-button" type="button" data-action="capabilities" data-model-id="${escapeHtml(model.model_id)}">编辑能力</button><button class="quiet-button" type="button" data-action="compatibility" data-model-id="${escapeHtml(model.model_id)}">兼容性探针</button><button class="quiet-button" type="button" data-action="delete" data-model-id="${escapeHtml(model.model_id)}" data-model-name="${escapeHtml(model.display_name)}">删除</button></div></td></tr>`).join('') || '<tr><td class="empty-row" colspan="10">模型目录为空</td></tr>';
+  $('#modelCatalogBody').innerHTML = models.map(model => `<tr><td data-label="模型"><div class="identity-cell model-identity"><strong>${escapeHtml(model.display_name)}</strong><code>${escapeHtml(model.model_id)}</code><span>${escapeHtml(model.base_url)}</span></div></td><td data-label="提供方"><div class="identity-cell provider-identity"><strong>${escapeHtml(modelFormats[model.api_format || 'openai_chat']?.[0] || model.api_format)}</strong><span>${escapeHtml(model.provider_model)}</span></div></td><td data-label="凭据">${credential(model)}</td><td data-label="能力"><div class="capability-chips">${capabilityChips(model)}</div></td><td data-label="兼容性">${compatibility(model)}</td><td data-label="健康">${health(model)}</td><td data-label="使用用户">${formatNumber(model.selected_user_count)}</td><td data-label="状态">${statusChip(model.status)}</td><td data-label="发布时间">${formatDate(model.published_at)}</td><td data-label="操作"><div class="catalog-actions"><button class="quiet-button" type="button" data-action="status" data-model-id="${escapeHtml(model.model_id)}" data-model-status="${model.status === 'published' ? 'retired' : 'published'}">${model.status === 'published' ? '停用' : '重新发布'}</button><button class="quiet-button" type="button" data-action="capabilities" data-model-id="${escapeHtml(model.model_id)}">编辑能力</button><button class="quiet-button" type="button" data-action="compatibility" data-model-id="${escapeHtml(model.model_id)}">兼容性探针</button><button class="quiet-button" type="button" data-action="delete" data-model-id="${escapeHtml(model.model_id)}" data-model-name="${escapeHtml(model.display_name)}">删除</button></div></td></tr>`).join('') || '<tr><td class="empty-row" colspan="10">模型目录为空</td></tr>';
 }
 
 async function loadModels() {
@@ -197,33 +197,208 @@ async function loadModels() {
   catch (error) { if (error.status === 401 || !employeeAdmin && error.status === 503) showAuth(error.message); else showNotice('#modelNotice', error.message, true); throw error; }
 }
 
-function thinkingFormValues(prefix, enabled) {
-  const optionNames = ['low', 'medium', 'high', 'xhigh'];
-  const cap = value => value.charAt(0).toUpperCase() + value.slice(1);
-  const dialect = enabled ? $(`#${prefix}ReasoningDialect`).value : '';
+const modelFormats = {
+  openai_chat: ['Chat Completions', '/chat/completions', ''],
+  openai_responses: ['OpenAI Responses', '/v1/responses', 'reasoning.effort'],
+  anthropic_messages: ['Anthropic Messages', '/v1/messages', 'thinking / output_config.effort'],
+  ollama_chat: ['Ollama Chat', '/api/chat'],
+};
+
+const drafts = {};
+const levelNames = {off:'关闭', on:'开启', low:'低', medium:'中', high:'高', xhigh:'极高'};
+const controlKey = value => value === true ? 'on' : value === false ? 'off' : value;
+function part(prefix, key) { return document.getElementById(prefix + key); }
+function entry(prefix) {
+  return prefix === 'edit' ? adminState.models.find(m => m.model_id === $('#editCapabilitiesModelId').value) : null;
+}
+function configureDraft(prefix, model) {
+  const caps = model?.capabilities || {}, controls = caps.thinking_controls;
+  const enabled = part(prefix,'Thinking').checked;
+  const format = part(prefix,'ApiFormat').value;
+  drafts[prefix] = {
+    controls, legacy: !!model && !controls,
+    opened: new Set(model?.thinking?.options || []),
+    selected: model?.thinking?.effort || 'off', source: controls ? '已登记' : '管理员声明',
+    version:0, format,
+  };
+  part(prefix,'Mode').value = controls ? (controls.values.includes(true) ? 'toggle' : 'levels') : format === 'ollama_chat' ? 'toggle' : 'levels';
+  part(prefix,'Advanced').open = false;
+  part(prefix,'ReasoningPreview').open = false;
+  part(prefix,'Json').value = '';
+  part(prefix,'Json').setCustomValidity('');
+}
+function setOptions(select, values, active, label) {
+  select.replaceChildren(...values.map(v => new Option(label(v),v)));
+  if (values.includes(active)) select.value = active;
+}
+function refreshPreview(prefix) {
+  const d = drafts[prefix], pre = part(prefix,'NativeReasoning'), selected = part(prefix,'Sample').value || 'off';
+  const version = ++d.version;
+  pre.textContent = '读取中…';
+  if (!part(prefix,'ReasoningPreview').open || !part(prefix,'Thinking').checked || !part(prefix,'Sample').value) return;
+  const model = entry(prefix);
+  const payload = {api_format:d.format, provider:model?.provider || $('#publishProvider').value,
+    provider_model:model?.provider_model || $('#publishProviderModel').value,
+    reasoning_dialect:d.format === 'openai_chat' ? part(prefix,'ReasoningDialect').value || null : null,
+    thinking:part(prefix,'Thinking').checked, thinking_controls:d.legacy ? null : d.effective, levels:[selected]};
+  adminApi('/api/admin/model-reasoning/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+    .then(result => {
+      if (drafts[prefix] !== d || version !== d.version) return;
+      const params = result[selected];
+      pre.textContent = Object.keys(params).length ? JSON.stringify(params,null,2) : '未发送思考参数，使用服务默认设置。';
+    }).catch(error => { if (drafts[prefix] === d && version === d.version) pre.textContent = error.status === 404 ? '当前后台缺少请求预览接口，请检查前后端版本是否一致。' : error.message; });
+}
+function showApiFormat(prefix) {
+  if (!drafts[prefix]) configureDraft(prefix,entry(prefix));
+  const d = drafts[prefix], format = part(prefix,'ApiFormat').value, enabled = part(prefix,'Thinking').checked;
+  const mode = part(prefix,'Mode');
+  if (d.format !== format) {
+    const previewOpen = part(prefix,'ReasoningPreview').open;
+    configureDraft(prefix,null);
+    part(prefix,'ReasoningPreview').open = previewOpen;
+    return showApiFormat(prefix);
+  }
+  const model = entry(prefix), provider = model?.provider || $('#publishProvider').value;
+  const modelName = model?.provider_model || $('#publishProviderModel').value;
+  const dialect = part(prefix,'ReasoningDialect').value || (provider === 'deepseek' ? 'deepseek' : /qwen/i.test(modelName) ? 'qwen' : 'openai');
+  const toggleAllowed = format === 'ollama_chat' || format === 'openai_chat' && ['qwen','deepseek'].includes(dialect);
+  mode.options[1].disabled = !toggleAllowed;
+  if (!toggleAllowed && mode.value === 'toggle') mode.value = 'levels';
+  part(prefix,'ApiPath').textContent = 'POST ' + modelFormats[format][1];
+  part(prefix,'Parameters').hidden = format !== 'openai_chat' || !enabled;
+  part(prefix,'ModeLabel').hidden = !enabled;
+  part(prefix,'Discover').hidden = format !== 'ollama_chat';
+  part(prefix,'Levels').hidden = !enabled;
+  part(prefix,'DefaultLabel').hidden = !enabled;
+  const toggle = mode.value === 'toggle';
+  const suggested = toggle ? [false,true] : (format === 'openai_chat' && dialect === 'qwen' ? ['low','medium','xhigh'] : ['low','medium','high','xhigh']);
+  const controls = d.controls || {values:suggested,default:suggested[0]};
+  d.effective = enabled || d.controls ? controls : {values:[],default:null};
+  let keys = controls.values.map(controlKey);
+  const legacyToggle = d.legacy && enabled && format === 'ollama_chat';
+  if (legacyToggle) keys = ['off',model.thinking.effort !== 'off' ? model.thinking.effort : model.thinking.options[0]];
+  else if (d.legacy) keys = [...new Set(['off', ...keys,...model.thinking.options])];
+  const label = v => legacyToggle && v !== 'off' ? '开启' : d.legacy && v === 'off' && !legacyToggle && dialect !== 'deepseek' ? '使用服务默认' : levelNames[v] || v;
+  const opened = keys.filter(v => d.opened.has(v) || d.legacy && v === 'off');
+  part(prefix,'OpenOptions').replaceChildren(...keys.map(v => {
+    const wrap = document.createElement('label'), box = document.createElement('input');
+    box.type = 'checkbox'; box.id = prefix+'Thinking'+v[0].toUpperCase()+v.slice(1); box.value = v;
+    box.checked = opened.includes(v); box.disabled = d.legacy && (v === 'off' || legacyToggle);
+    wrap.append(box,document.createTextNode(label(v)));return wrap;
+  }));
+  const first = part(prefix,'OpenOptions').querySelector('input');
+  if (first) first.setCustomValidity(enabled && !opened.some(v => v !== 'off') ? '请选择开放给工程师的档位' : '');
+  if (!opened.includes(d.selected)) d.selected = opened.includes(controlKey(controls.default)) ? controlKey(controls.default) : opened[0] || 'off';
+  const menu = enabled ? opened : [];
+  setOptions(part(prefix,'ThinkingEffort'),menu,d.selected,label);
+  setOptions(part(prefix,'Sample'),menu,d.selected,label);
+  part(prefix,'Advanced').hidden = !enabled;
+  part(prefix,'Json').disabled = !enabled;
+  part(prefix,'SampleLabel').closest('aside').hidden = !enabled;
+  part(prefix,'Mode').closest('.thinking-config').classList.toggle('control-idle', !enabled);
+  part(prefix,'ReasoningPreview').hidden = !menu.length;
+  if (!menu.length) part(prefix,'ReasoningPreview').open = false;
+  part(prefix,'SampleLabel').hidden = !menu.length;
+  part(prefix,'NoControl').hidden = !!menu.length;
+  part(prefix,'SampleModel').textContent = model?.display_name || $('#publishDisplayName').value || '当前登记模型';
+  part(prefix,'ReasoningHint').textContent = enabled ? d.source : '工程师聊天时不会看到档位菜单。勾选上方 Thinking 后，可设置开放档位。';
+  if (!part(prefix,'Advanced').open) part(prefix,'Json').value = JSON.stringify(controls,null,2);
+  refreshPreview(prefix);
+}
+function postControls(url, data) {
+  return adminApi('/api/admin/model-reasoning/'+url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+}
+async function readControls(prefix, discovery) {
+  const d = drafts[prefix], model = entry(prefix), hint = part(prefix,'ReasoningHint');
+  const base = model?.base_url || $('#publishBaseUrl').value.trim(), name = model?.provider_model || $('#publishProviderModel').value.trim();
+  const version = d.version;
+  try {
+    const controls = discovery ? (await postControls('discover',{base_url:base,provider_model:name,model_id:model?.api_format === 'ollama_chat' ? model.model_id : null})).controls : JSON.parse(part(prefix,'Json').value);
+    if (drafts[prefix] !== d || d.version !== version) return;
+    if (!controls) {hint.textContent = '服务未提供能力信息，可按部署说明手动登记。';return;}
+    await postControls('preview',{api_format:d.format,provider:model?.provider || $('#publishProvider').value,provider_model:name,
+      reasoning_dialect:part(prefix,'ReasoningDialect').value || null, thinking:true, thinking_controls:controls, levels:[]});
+    if (drafts[prefix] !== d || d.version !== version) return;
+    d.controls=controls; d.legacy=false; d.source=discovery ? '来自服务声明' : '来自 JSON 声明';
+    const available = controls.values.map(controlKey);
+    const previous = [...d.opened].filter(v => available.includes(v));
+    d.opened = new Set(previous.length ? previous : available);
+    d.selected = d.opened.has(d.selected) ? d.selected : controlKey(controls.default);
+    part(prefix,'Mode').value = controls.values.includes(true) ? 'toggle' : 'levels';
+    part(prefix,'Thinking').checked = controls.values.some(v=>v!==false);
+    part(prefix,'Json').setCustomValidity('');
+    part(prefix,'Json').value = JSON.stringify(controls,null,2);
+    showApiFormat(prefix);
+  } catch (error) {if (drafts[prefix] === d && version === d.version) hint.textContent = '能力未应用：'+error.message;}
+}
+for (const prefix of ['publish','edit']) {
+  part(prefix,'Discover').onclick = () => readControls(prefix,true);
+  part(prefix,'Import').onclick = () => readControls(prefix,false);
+  part(prefix,'Json').oninput = e => e.target.setCustomValidity('请先应用能力声明');
+  part(prefix,'ReasoningPreview').ontoggle = () => refreshPreview(prefix);
+  part(prefix,'Sample').onchange = () => refreshPreview(prefix);
+  part(prefix,'ThinkingEffort').onchange = e => {drafts[prefix].selected=e.target.value;showApiFormat(prefix);};
+  part(prefix,'OpenOptions').onchange = e => {
+    const d = drafts[prefix]; if (e.target.checked) d.opened.add(e.target.value); else d.opened.delete(e.target.value);
+    showApiFormat(prefix);
+  };
+  part(prefix,'Mode').onchange = () => {
+    const d = drafts[prefix];d.controls=null;d.legacy=false;d.opened=new Set(part(prefix,'Mode').value==='toggle'?['off','on']:[]);d.source='管理员声明';showApiFormat(prefix);
+  };
+  part(prefix,'Thinking').onchange = () => {
+    const d = drafts[prefix];
+    if (!entry(prefix)?.capabilities?.thinking) d.legacy = false;
+    if (part(prefix,'Thinking').checked && d.controls && !d.controls.values.some(v => v !== false)) {
+      d.controls = null;
+      d.source = '管理员声明';
+    }
+    showApiFormat(prefix);
+  };
+  part(prefix,'ReasoningDialect').onchange = () => {const d=drafts[prefix];d.controls=null;d.legacy=false;d.source='管理员声明';showApiFormat(prefix);};
+  part(prefix,'ApiFormat').onchange = () => {
+    if (prefix === 'publish' && part(prefix,'ApiFormat').value !== 'openai_chat' && $('#publishProvider').value === 'deepseek') {
+      $('#publishProvider').value='openai-compatible'; if ($('#publishBaseUrl').value==='https://api.deepseek.com') $('#publishBaseUrl').value='';
+    }
+    showApiFormat(prefix);
+  };
+}
+$('#publishProvider').onchange = () => {
+  if ($('#publishProvider').value==='deepseek') { $('#publishApiFormat').value='openai_chat'; if (!$('#publishBaseUrl').value) $('#publishBaseUrl').value='https://api.deepseek.com'; }
+  else if ($('#publishBaseUrl').value==='https://api.deepseek.com') $('#publishBaseUrl').value='';
+  publishConnectionChanged();
+};
+function publishConnectionChanged() {
+  const d = drafts.publish;
+  if (d?.controls) configureDraft('publish',null);
+  showApiFormat('publish');
+}
+$('#publishDisplayName').oninput = () => showApiFormat('publish');
+$('#publishProviderModel').oninput = publishConnectionChanged;
+$('#publishBaseUrl').oninput = publishConnectionChanged;
+function declaredModelOptions(prefix, enabled, current = {}) {
+  const d = drafts[prefix], model = entry(prefix);
+  const dialect = d.format === 'openai_chat' ? part(prefix,'ReasoningDialect').value : '';
+  const levels = d.legacy && d.format === 'ollama_chat' ? model.thinking.options :
+    Array.from(part(prefix,'ThinkingEffort').options, o=>o.value).filter(v=>!d.legacy || v!=='off');
+  const windows = {};
+  for (const [key, suffix] of [['model_context_tokens', 'ModelTokens'], ['deployment_context_tokens', 'DeploymentTokens']]) {
+    const input = $(`#${prefix}${suffix}`);
+    const value = input.value === '' ? null : input.valueAsNumber;
+    if (value !== (current[key] ?? null)) windows[key] = value;
+  }
   return {
+    ...windows,
+    ...(d.legacy ? {} : {thinking_controls:d.effective}),
     thinking_effort: enabled ? ($(`#${prefix}ThinkingEffort`).value || 'off') : 'off',
-    thinking_effort_options: enabled ? optionNames.filter(value => $(`#${prefix}Thinking${cap(value)}`).checked) : [],
-    ...(dialect ? {reasoning_dialect: dialect} : {}),
+    thinking_effort_options: enabled ? levels : [],
+    ...(dialect || prefix === 'edit' && d.format === 'openai_chat' && current.reasoning_dialect ? {reasoning_dialect: dialect || null} : {}),
   };
 }
 
-function fillThinkingFields(prefix, capabilities = {}) {
-  const optionNames = ['low', 'medium', 'high', 'xhigh'];
-  const cap = value => value.charAt(0).toUpperCase() + value.slice(1);
-  const thinking = capabilities.thinking === true;
-  const effort = capabilities.thinking_effort || (thinking ? 'xhigh' : 'off');
-  const options = Array.isArray(capabilities.thinking_effort_options) ? capabilities.thinking_effort_options : (thinking ? ['low', 'medium', 'xhigh'] : []);
-  $(`#${prefix}ThinkingEffort`).value = effort;
-  $(`#${prefix}ReasoningDialect`).value = capabilities.reasoning_dialect || '';
-  optionNames.forEach(value => { $(`#${prefix}Thinking${cap(value)}`).checked = options.includes(value); });
-}
-
 function resetPublishThinking() {
-  $('#publishThinkingEffort').value = 'off';
   $('#publishReasoningDialect').value = '';
-  ['Low', 'Medium', 'High'].forEach(name => { $(`#publishThinking${name}`).checked = true; });
-  $('#publishThinkingXhigh').checked = false;
+  configureDraft('publish',null);
+  showApiFormat('publish');
 }
 
 async function publishModel(event) {
@@ -235,14 +410,15 @@ async function publishModel(event) {
     model_id: $('#publishModelId').value.trim(), display_name: $('#publishDisplayName').value.trim(),
     provider: $('#publishProvider').value, provider_model: $('#publishProviderModel').value.trim(),
     base_url: $('#publishBaseUrl').value.trim(),
+    ...($('#publishApiFormat').value === 'openai_chat' ? {} : {api_format: $('#publishApiFormat').value}),
     capabilities: {
       ...FabModelCapabilities.publishPayload({streaming: $('#publishStreaming').checked, tool_calls: $('#publishToolCalls').checked, thinking, native_multimodal: $('#publishNativeMultimodal').checked}),
-      ...thinkingFormValues('publish', thinking),
+      ...declaredModelOptions('publish', thinking),
     },
   };
   try {
     await adminApi('/api/admin/models', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
-    $('#publishModelDialog').close(); $('#publishModelForm').reset(); $('#publishBaseUrl').value = 'https://api.deepseek.com'; $('#publishStreaming').checked = true; $('#publishToolCalls').checked = true; $('#publishThinking').checked = false; $('#publishNativeMultimodal').checked = false; resetPublishThinking();
+    $('#publishModelDialog').close(); $('#publishModelForm').reset(); showApiFormat('publish'); $('#publishBaseUrl').value = 'https://api.deepseek.com'; $('#publishStreaming').checked = true; $('#publishToolCalls').checked = true; $('#publishThinking').checked = false; $('#publishNativeMultimodal').checked = false; resetPublishThinking();
     await loadModels(); showToast(`模型 ${payload.display_name} 已发布（尚未验证）`);
   } catch (error) { $('#publishModelMessage').textContent = error.message; $('#publishModelMessage').hidden = false; }
   finally { button.disabled = false; }
@@ -259,14 +435,15 @@ async function updateModelStatus(modelId, status, button) {
 function openCapabilities(modelId) {
   const model = adminState.models.find(item => item.model_id === modelId); if (!model) return;
   $('#editCapabilitiesModelId').value = modelId;
+  $('#editApiFormat').value = model.api_format || 'openai_chat';
+  $('#editModelTokens').value = model.capabilities?.model_context_tokens ?? '';
+  $('#editDeploymentTokens').value = model.capabilities?.deployment_context_tokens ?? '';
   $('#editCapabilitiesTitle').textContent = `编辑能力：${model.display_name}`;
   ['Streaming','ToolCalls','Thinking','NativeMultimodal'].forEach(name => { $(`#edit${name}`).checked = !!model.capabilities?.[{Streaming:'streaming',ToolCalls:'tool_calls',Thinking:'thinking',NativeMultimodal:'native_multimodal'}[name]]; });
-  fillThinkingFields('edit', {
-    ...(model.capabilities || {}),
-    thinking_effort: model.thinking?.effort || model.capabilities?.thinking_effort,
-    thinking_effort_options: model.thinking?.options || model.capabilities?.thinking_effort_options,
-    reasoning_dialect: model.thinking?.dialect || model.capabilities?.reasoning_dialect,
-  });
+  $('#editReasoningDialect').value = model.capabilities?.reasoning_dialect || model.thinking?.dialect || '';
+  configureDraft('edit',model);
+  $('#editReasoningPreview').open = false;
+  showApiFormat('edit');
   $('#editCapabilitiesMessage').hidden = true; $('#editCapabilitiesDialog').showModal();
 }
 
@@ -274,8 +451,10 @@ async function saveCapabilities(event) {
   event.preventDefault(); const button = $('#confirmCapabilities'); button.disabled = true;
   const modelId = $('#editCapabilitiesModelId').value;
   const thinking = $('#editThinking').checked;
-  const payload = {streaming:$('#editStreaming').checked, tool_calls:$('#editToolCalls').checked, thinking, native_multimodal:$('#editNativeMultimodal').checked, ...thinkingFormValues('edit', thinking)};
-  try { await adminApi(`/api/admin/models/${encodeURIComponent(modelId)}/capabilities`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)}); $('#editCapabilitiesDialog').close(); await loadModels(); showToast('能力声明已保存，兼容性状态已失效'); }
+  const current = adminState.models.find(item => item.model_id === modelId)?.capabilities;
+  const payload = {streaming:$('#editStreaming').checked, tool_calls:$('#editToolCalls').checked, thinking, native_multimodal:$('#editNativeMultimodal').checked, ...declaredModelOptions('edit', thinking, current)};
+  if ($('#editApiFormat').value !== (current?.api_format || 'openai_chat')) payload.api_format = $('#editApiFormat').value;
+  try { await adminApi(`/api/admin/models/${encodeURIComponent(modelId)}/capabilities`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)}); localStorage.setItem('fabModelCatalogChanged', String(Date.now())); $('#editCapabilitiesDialog').close(); await loadModels(); showToast('能力声明已保存，兼容性状态已失效'); }
   catch (error) { $('#editCapabilitiesMessage').textContent = error.message; $('#editCapabilitiesMessage').hidden = false; }
   finally { button.disabled = false; }
 }
@@ -718,7 +897,7 @@ function init() {
   $('#toggleResultStorage')?.addEventListener('click', toggleResultStorage);
   $('#runtimeHours').addEventListener('change', () => loadOverview().catch(() => {}));
   $('#refreshModels').addEventListener('click', () => loadModels().catch(() => {}));
-  $('#openPublishModel').addEventListener('click', () => { $('#publishModelMessage').hidden = true; $('#publishModelDialog').showModal(); $('#publishDisplayName').focus(); });
+  $('#openPublishModel').addEventListener('click', () => { $('#publishReasoningPreview').open = false; showApiFormat('publish'); $('#publishModelMessage').hidden = true; $('#publishModelDialog').showModal(); $('#publishDisplayName').focus(); });
   $('#closePublishModel').addEventListener('click', () => $('#publishModelDialog').close());
   $('#cancelPublishModel').addEventListener('click', () => $('#publishModelDialog').close());
   $('#publishModelForm').addEventListener('submit', publishModel);

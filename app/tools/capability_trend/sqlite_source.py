@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ...agent_runtime.tools.contracts import ToolPrincipal, ToolSource, ToolSourceKind
 from ...core.sqlite_support import install_sqlite_functions
+from ..process_diagnostics.data_source import capability_sql
 from .contracts import (
     CapabilityTrendDataError,
     CapabilityTrendQuery,
@@ -15,52 +16,6 @@ from .contracts import (
     CapabilityTrendTimeoutError,
     capability_trend_scope,
 )
-
-
-def capability_trend_sql(query: CapabilityTrendQuery) -> tuple[str, tuple[object, ...]]:
-    """Return the fixed weekly aggregation; only bound values vary."""
-    clauses = ["run_time >= ?", "run_time < ?", "measurement_value IS NOT NULL"]
-    params: list[object] = [query.start.isoformat(), query.end_exclusive.isoformat()]
-    if query.process_step:
-        clauses.append("process_step = ?")
-        params.append(query.process_step)
-    if query.equipment_id:
-        clauses.append("equipment_id = ?")
-        params.append(query.equipment_id)
-    sql = f"""WITH scoped AS (
-               SELECT date(run_time, 'weekday 0', '-6 days') AS week_start,
-                      process_step, equipment_id, measurement_value,
-                      measurement_name, measurement_unit, spec_lsl, spec_usl
-               FROM process_runs
-               WHERE {" AND ".join(clauses)}
-           ), stats AS (
-               SELECT week_start, process_step, equipment_id,
-                      COUNT(measurement_value) AS samples,
-                      AVG(measurement_value) AS mean_value,
-                      SQRT(MAX(0.0, AVG(measurement_value * measurement_value)
-                               - AVG(measurement_value) * AVG(measurement_value))) AS sigma,
-                      MAX(measurement_name) AS metric_name,
-                      MAX(measurement_unit) AS metric_unit,
-                      MIN(spec_lsl) AS spec_lsl,
-                      MAX(spec_usl) AS spec_usl
-               FROM scoped
-               GROUP BY week_start, process_step, equipment_id
-           )
-           SELECT week_start,
-                  MAX(week_start, ?) AS period_start,
-                  MIN(date(week_start, '+6 days'), ?) AS period_end,
-                  process_step, equipment_id, samples,
-                  ROUND(mean_value, 3) AS mean_value,
-                  ROUND(sigma, 3) AS sigma,
-                  ROUND(CASE
-                    WHEN spec_lsl IS NULL THEN (spec_usl - mean_value) / (3.0 * NULLIF(sigma, 0))
-                    WHEN spec_usl IS NULL THEN (mean_value - spec_lsl) / (3.0 * NULLIF(sigma, 0))
-                    ELSE MIN((spec_usl - mean_value) / (3.0 * NULLIF(sigma, 0)),
-                             (mean_value - spec_lsl) / (3.0 * NULLIF(sigma, 0)))
-                  END, 2) AS cpk,
-                  metric_name, metric_unit, spec_lsl, spec_usl
-           FROM stats ORDER BY process_step, equipment_id, week_start"""
-    return sql, (*params, query.start.isoformat(), query.end.isoformat())
 
 
 class SQLiteCapabilityTrendSource:
@@ -115,7 +70,10 @@ class SQLiteCapabilityTrendSource:
                 return int(timed_out)
 
             connection.set_progress_handler(progress, 1000)
-            sql, params = capability_trend_sql(query)
+            sql, params = capability_sql(
+                connection, query.start.isoformat(), query.end_exclusive.isoformat(),
+                query.process_step, query.equipment_id, weekly=True,
+            )
             rows = tuple(dict(row) for row in connection.execute(sql, params).fetchall())
         except sqlite3.Error:
             if timed_out:

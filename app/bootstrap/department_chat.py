@@ -10,7 +10,7 @@ from uuid import uuid4
 from ..agent_runtime.tools.contracts import ToolExecutionContext, ToolExecutionLimits
 from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem
 from ..core.manufacturing_directory import directory_mode, manufacturing_directory
-from ..demo_data.shift_checklist import SHIFT_TZ
+from ..core.shift_schedule import SHIFT_TZ
 from ..intent_runtime.routing import route_question
 from ..intent_runtime.rules import _active_request_text
 from ..tools.named_queries.binding import create_named_query_binding
