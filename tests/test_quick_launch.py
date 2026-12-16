@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import socket
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -69,6 +71,32 @@ class QuickLaunchTests(unittest.TestCase):
             listener.listen()
             with self.assertRaisesRegex(RuntimeError, "already in use"):
                 _require_available_loopback_port(listener.getsockname()[1])
+
+    def test_preview_blocks_outbound_even_to_a_configured_loopback_directory(self):
+        # Audit hooks last for the process lifetime. Exercise the guard in a child.
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            port = listener.getsockname()[1]
+            child = subprocess.run(
+                [sys.executable, "-c", """
+import socket, sys
+from app.demo_data.isolated_network import restrict_outbound
+restrict_outbound()
+endpoint = ("127.0.0.1", int(sys.argv[1]))
+with socket.socket() as client:
+    for action in (lambda: socket.getaddrinfo(*endpoint), lambda: client.connect(endpoint)):
+        try:
+            action()
+        except PermissionError:
+            continue
+        raise AssertionError("outbound request was allowed")
+""", str(port)],
+                cwd=Path(__file__).resolve().parents[1],
+                env=dict(os.environ, FAB_ISOLATED_MODE="preview", FAB_LDAP_URI=f"ldaps://127.0.0.1:{port}"),
+                capture_output=True, timeout=10, check=False,
+            )
+            self.assertEqual(child.returncode, 0, child.stderr)
 
     def test_new_preview_realm_cannot_reuse_retained_session_data(self):
         token = "a" * 43

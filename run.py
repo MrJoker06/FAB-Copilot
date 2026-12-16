@@ -294,6 +294,9 @@ def _authentication_ready(host: str) -> bool:
     from app.core.settings import get_settings
 
     settings = get_settings()
+    if os.getenv("FAB_ISOLATED_MODE", "") not in {"", "preview"}:
+        print("Unsupported FAB_ISOLATED_MODE. Use quick_start for local preview.", file=sys.stderr)
+        return False
     if settings.employee_login_mode == "verified":
         try:
             configured_sources()

@@ -123,17 +123,16 @@ app = create_application(
     ),
     request_audit_middleware=RequestAuditMiddleware,
 )
-if os.environ.get("FAB_ISOLATED_MODE") in {"preview", "ldap-test"}:
+if os.environ.get("FAB_ISOLATED_MODE"):
+    if os.environ["FAB_ISOLATED_MODE"] != "preview":
+        raise RuntimeError("Unsupported FAB_ISOLATED_MODE")
     from .demo_data.isolated_network import restrict_outbound
 
     restrict_outbound()
-if (os.environ.get("FAB_PREVIEW_MODE") == "1" and os.environ.get("FAB_ISOLATED_MODE") == "preview"
-        and get_settings().employee_login_mode == "local_mock"):
-    # The isolated launcher provides a one-time ticket through its child
-    # environment only.  Regular instances never create preview sources.
-    from .demo_data.preview import preview_employee_sources
+    if os.environ.get("FAB_PREVIEW_MODE") == "1" and get_settings().employee_login_mode == "local_mock":
+        from .demo_data.preview import preview_employee_sources
 
-    app.state.preview_sources = preview_employee_sources()
+        app.state.preview_sources = preview_employee_sources()
 app.add_exception_handler(LoginProblem, handle_access_problem)
 
 

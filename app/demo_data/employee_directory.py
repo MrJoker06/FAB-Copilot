@@ -1,4 +1,4 @@
-"""Local LDAP simulation (bind and directory lookup), with an independent read-only duty source."""
+"""Local mock employees with an independent read-only duty source. No LDAP connection."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from pathlib import Path
 
 from ..core.employee_directory import EmployeeSources
 from ..persistence.personnel_directory import DutyRoleQuery, PersonnelQuery
-
 
 # Directory identities. Membership alone grants no duty role.
 EMPLOYEES = (

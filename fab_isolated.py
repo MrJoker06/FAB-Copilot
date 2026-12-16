@@ -1,16 +1,10 @@
-"""Build explicitly isolated environments for local FAB development modes.
-
-This module deliberately does not start an application.  Launchers and test
-harnesses use it to ensure an isolated instance cannot inherit a workstation's
-model credentials, project ``.env`` files, or application state.
-"""
+"""Keep the local preview separate from workstation credentials and application state."""
 
 from __future__ import annotations
 
 import os
 from collections.abc import Mapping
 from pathlib import Path
-
 
 _PRESERVED = {
     "ALLUSERSPROFILE",
@@ -64,14 +58,9 @@ def isolated_environment(
     mode: str,
     extra: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Return a clean environment whose mutable paths all live in *instance*.
-
-    ``mode`` is intentionally explicit.  Only ``preview`` and ``ldap-test``
-    are accepted, so a caller cannot accidentally use this helper as a route
-    into a regular workstation instance.
-    """
-    if mode not in {"preview", "ldap-test"}:
-        raise ValueError("isolated mode must be preview or ldap-test")
+    """Return a preview environment whose mutable paths all live in *instance*."""
+    if mode != "preview":
+        raise ValueError("isolated mode must be preview")
     root = root.resolve()
     instance = instance.resolve()
     # Runtime instances normally live below the checkout's ignored ``runtime/``

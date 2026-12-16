@@ -877,7 +877,7 @@ test('active sign-out clears another workbench and admin tab before a different 
 });
 
 const dutyTest = test.extend({dutyFixture:[true, {scope:'worker'}]});
-dutyTest.describe('Mock LDAP and independent duty view', () => {
+dutyTest.describe('Local mock employees and independent duty view', () => {
 
   async function openShift(page, server, employee, home, role, day, at) {
     const {url, password} = server;

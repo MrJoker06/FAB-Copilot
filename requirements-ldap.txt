@@ -1,3 +1,4 @@
-# Optional LDAPS client. Install alongside requirements-base.txt on LDAP hosts.
+# Python LDAPS client for FAB servers using FAB_EMPLOYEE_PROVIDER=ldap.
+# Install alongside the base or full requirements. Local mock and preview do not need this file.
 ldap3==2.9.1
 pyasn1==0.6.5

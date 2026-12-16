@@ -66,7 +66,7 @@ def _check_request(request: Request, settings) -> None:
     mock = settings.employee_login_mode == "local_mock"
     if (not mock and settings.employee_login_mode != "verified") or (mock and settings.require_verified_identity):
         raise LoginProblem(503, "EMPLOYEE_LOGIN_CONFIGURATION", "工号登录配置不可用，请联系管理员")
-    if (mock or os.getenv("FAB_ISOLATED_MODE") == "ldap-test") and (
+    if mock and (
         not request.client
         or request.client.host not in _LOOPBACK
         or request.url.hostname not in _LOOPBACK
@@ -203,8 +203,7 @@ def create_router(frontend: Path | None) -> APIRouter:
         label = {
             "preview": "本机演示 · 请使用启动器打开的一次性入口，失效后重新启动快速体验。",
             "local_mock": "本机模拟环境，请使用模拟工号和测试密码。",
-            "verified": ("本机 LDAPS 验证 · 仅使用本次生成的模拟账号和密码。"
-                         if os.getenv("FAB_ISOLATED_MODE") == "ldap-test" else "请使用本人的公司账号和密码。"),
+            "verified": "请使用本人的公司账号和密码。",
         }[mode]
         page = (frontend / "login.html").read_text(encoding="utf-8")
         headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}

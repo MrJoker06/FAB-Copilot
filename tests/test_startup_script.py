@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import secrets
+import shutil
 import signal
 import socket
 import sqlite3
@@ -13,10 +13,10 @@ import tempfile
 import time
 import unittest
 from contextlib import closing
+from http.cookiejar import CookieJar
 from pathlib import Path
 from unittest import mock
 from urllib.error import URLError
-from http.cookiejar import CookieJar
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
 import run
@@ -126,8 +126,11 @@ class NativeApplicationLaunchTests(unittest.TestCase):
                 ("", {}), ("off", {}), ("typo", {}),
                 ("local_mock", {"FAB_MOCK_EMPLOYEE_PASSWORD": ""}),
                 ("local_mock", {"FAB_MOCK_EMPLOYEE_PASSWORD": "fixture", "FAB_REQUIRE_VERIFIED_IDENTITY": "true"}),
+                ("local_mock", {"FAB_MOCK_EMPLOYEE_PASSWORD": "fixture", "FAB_ISOLATED_MODE": "unknown"}),
                 ("verified", {"FAB_EMPLOYEE_PROVIDER": ""}),
                 ("verified", {"FAB_EMPLOYEE_PROVIDER": "ldap", "FAB_LDAP_URI": "ldap://localhost"}),
+                ("verified", {"FAB_EMPLOYEE_PROVIDER": "ldap", "FAB_LDAP_URI": "ldaps://localhost",
+                              "FAB_LDAP_CA_FILE": str(instance / "missing-ca.pem")}),
             ):
                 env = offline_environment()
                 env.update(FAB_EMPLOYEE_LOGIN_MODE=mode, FAB_INSTANCE_ROOT=str(instance), **extra)
@@ -140,6 +143,18 @@ class NativeApplicationLaunchTests(unittest.TestCase):
             }):
                 self.assertEqual(run.main(["--host", "0.0.0.0"]), 2)
                 self.assertFalse(instance.exists())
+
+    def test_nonlocal_web_login_requires_a_valid_certificate_and_key(self):
+        with mock.patch.dict(os.environ, offline_environment(), clear=True):
+            self.assertEqual(run._web_transport("127.0.0.1"), [])
+            with self.assertRaises(ValueError):
+                run._web_transport("0.0.0.0")
+            with tempfile.TemporaryDirectory() as raw:
+                cert = Path(raw) / "invalid.pem"
+                cert.write_bytes(b"invalid")
+                os.environ.update(FAB_HTTPS_CERT_FILE=str(cert), FAB_HTTPS_KEY_FILE=str(cert))
+                with self.assertRaises(OSError):
+                    run._web_transport("0.0.0.0")
 
     def test_storage_maintenance_uses_instance_state_without_starting_server(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -162,7 +177,7 @@ class NativeApplicationLaunchTests(unittest.TestCase):
             for status in ("completed", "already_migrated"):
                 result = subprocess.run(
                     [sys.executable, "run.py", "--migrate-storage"], cwd=export, env=environment,
-                    capture_output=True, text=True, timeout=30,
+                    capture_output=True, text=True, timeout=30, check=False,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads(result.stdout)["status"], status)

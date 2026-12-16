@@ -88,7 +88,7 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据�
 - 非回环监听必须设置 `FAB_HTTPS_CERT_FILE` 和 `FAB_HTTPS_KEY_FILE` 的绝对路径，使用服务进程可读的受保护证书链和私钥。只接受同源操作，不从代理头取得身份。若当前登录代码与源码快照不同，使用匹配的发布目录或显式指定 `--source-mode worktree` 运行当前源码，避免启动旧认证逻辑。
 - 正式使用 LDAPS 时，在基础环境另装 `requirements-ldap.txt`。按 [.env.example](.env.example) 配置 verified、ldap、LDAPS 地址、独立 CA 绝对路径、搜索基准与只读账号，由部署环境单独注入绑定密码。登录名与规范工号可不同，字段需要现场确认。只有明确映射为 PE、EE 的可信岗位属性才提供相应开班权限。管理员由 FAB 授予。浏览器到正式站点须采用受信 HTTPS，开发回环站点仅用合成账号。
 - `quick_start.bat` 或 `bash quick_start.sh` 在本机生成独立、一次性登录的演示超级管理员小满（MOCK014 / MFG），默认打开 PH 留言板。加 `--keep-data` 可在同一端口复用演示存储。退出后重新运行启动器进入。演示不继承正式模型、公司 RAG、业务数据与凭据。
-- 如需多人手输模拟工号，请在独立实例显式设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时 `FAB_MOCK_EMPLOYEE_PASSWORD`，仅在本机回环地址登录。不要在正式实例切换到模拟身份。
+- 如需多人手输模拟工号，请在独立实例显式设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时 `FAB_MOCK_EMPLOYEE_PASSWORD`，仅在本机回环地址登录。模拟员工共用该临时密码，不会连接 LDAP。此模式和快速预览均无需 Java 或 LDAP 客户端。不要在正式实例切换到模拟身份。
 - 应急管理由本机运维单独执行 `python run.py --recovery-init`，在终端设置独立应急密码。故障时执行 `python run.py --recovery`，用终端的一次性入口再输入应急密码。只提供本机诊断、独立审计、应急密码维护与退出。不会重置正式超级管理员、查询业务数据或自动修复数据库。限制 `runtime/recovery` 目录为运维账号专用。
 
 部署维护者用 `FAB_INITIAL_SUPER_ADMIN_ID_NO` 指定首位平台负责人的工号。本机可设为 `MOCK014`，其主部门是 MFG。当该实例的租户尚无超级管理员时，此人用本人账密登录并匹配到唯一、有效的人员记录后获任。之后由实名超级管理员在「我的权限 → 进入管理后台 → 人员与权限」查询全公司任一在职工号，选择「超级管理员」并保存。交接时先任命接手人，再撤下原负责人。部门业务准入、普通管理员管辖范围及支援仍使用七个开放部门。工程师在「我的权限」查看有效期与撤销记录。[P2 操作及验收](docs/reports/duty-employee-permissions-p2.md)
@@ -141,12 +141,14 @@ FAB_EMPLOYEE_PROVIDER=ldap
 
 模型连接优先读取 `FAB_MODEL_PROVIDER`、`FAB_MODEL_API_KEY`、`FAB_MODEL_BASE_URL` 和 `FAB_MODEL_NAME`。现有部署可继续使用 `DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL` 和 `DEEPSEEK_MODEL` 作为兼容回退；新配置应使用统一变量。凭据仅由服务端托管，不写入模型目录，也不会通过设置 API 或日志暴露。
 
+以下安装示例使用完整依赖和 LDAPS。先按上方说明配置目录与证书。无需 OCR 时将 `requirements.txt` 换成 `requirements-base.txt`。仅做本机模拟时省略 `-r requirements-ldap.txt`，按「选择启动入口」使用独立演示环境。
+
 Windows（PowerShell）首次安装并启动：
 
 ```powershell
 cd D:\modern_agents\agents\experiment-parallel-platform
 py -3 -m venv .venv-win
-.\.venv-win\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv-win\Scripts\python.exe -m pip install -r requirements.txt -r requirements-ldap.txt
 .\run.bat
 ```
 
@@ -158,7 +160,7 @@ Linux / WSL 首次安装并启动：
 ```bash
 cd /path/to/experiment-parallel-platform
 python3 -m venv .venv-linux
-.venv-linux/bin/python -m pip install -r requirements.txt
+.venv-linux/bin/python -m pip install -r requirements.txt -r requirements-ldap.txt
 bash run.sh
 ```
 
@@ -252,7 +254,7 @@ POST /api/settings/model
 如独立环境缺少依赖：
 
 ```bash
-conda run -n fab-insight-agent python -m pip install -r requirements.txt
+conda run -n fab-insight-agent python -m pip install -r requirements.txt -r requirements-ldap.txt
 ```
 
 ## 常用命令
