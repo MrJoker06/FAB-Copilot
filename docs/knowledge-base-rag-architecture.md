@@ -1,5 +1,7 @@
 # 个人知识库与分级 RAG 架构设计
 
+> 2026-12-15 方向调整。下文保留原设计和旧接口背景。个人知识库退役、公司 RAG 页面与 Tool 接入、聊天图片及部门留言板见[实施方案](duty-knowledge-and-handover-plan.md)和[liteRAG 契约](literag-integration-contract.md)。原个人库建设与自建检索扩展不据此继续排期。实施状态见[专项待办](todos/rag-knowledge.md#值班知识与交接专项)。
+
 实现状态统一维护在 [RAG 与知识库 TODO](todos/rag-knowledge.md) 和 [部署与服务拆分 TODO](todos/deployment-architecture.md)。
 适用项目：Fab Insight Agent
 最后更新：2026-07-17

@@ -6,6 +6,8 @@
 
 ## 当前安排
 
+**2026-12-15 · 值班知识与交接（实施中）**　[完整改造方案](docs/duty-knowledge-and-handover-plan.md) · [liteRAG 请求与验收契约](docs/literag-integration-contract.md) · [专项待办](docs/todos/rag-knowledge.md#值班知识与交接专项) · [执行顺序](docs/todos/execution-plan.md#值班知识与交接执行顺序)。已在开发候选接入 iframe 与检索适配、聊天图片和部门交接，停用个人文档入口并保全旧资料。见[离线验收记录与现场前置条件](docs/reports/duty-knowledge-and-handover.md)。公司 RAG、真实视觉盲测和现场切换尚未执行。10 个阶段独立验收，不改变下列已确认队列、产品统计或内网基线。
+
 **2026-12-12 · 值班数据与工程分析**　[方案](docs/fab-duty-data-architecture-plan.md)已确认。[FAB-P0-1 指标与展示](docs/reports/fab-p0-1-metrics.md)本地离线通过，完成 1/9 个阶段、3/20 个子任务。下一项为 **FAB-P0-2a 来源覆盖**。详见[分阶段待办与验收](docs/todos/enterprise-data.md#值班数据与工程分析)和[执行顺序](docs/todos/execution-plan.md#值班数据与工程分析执行顺序)。专项单列，不计入现有产品、OPTIONAL 或 MOD 统计。
 
 2026-12-06 值班助手已在原生 Windows 和 WSL 验收 P1 模拟工号登录与主部门识别、P2 个人管理员与部门支援、P3 对话持续授权及 P4 部门卡片、Tool 注册和 Skill 草稿发布。下一阶段 P5 需在公司环境联调账密与 Oracle。[P4 验收](docs/reports/duty-capability-cards-p4.md) · [P3 验收](docs/reports/duty-conversation-access-p3.md) · [完整开发方案](docs/duty-access-control-plan.md) · [阶段待办](docs/todos/identity-security.md#值班助手分阶段待办)
@@ -33,7 +35,7 @@ GitHub #2 第 3 项已在 PE / EE 分支集成 Tool / Skill 注册、部门范�
 | --- | --- | ---: | --- |
 | 身份与权限 | [清单](docs/todos/identity-security.md) | 7 | P1 至 P4 双平台本地模拟已验收。P5 待公司认证与 Oracle 联调 |
 | 模型治理 | [清单](docs/todos/model-governance.md) | 4 | 企业级暂缓 |
-| RAG 与知识库 | [清单](docs/todos/rag-knowledge.md) | 7 | 企业级暂缓；RAG-024 为 OPTIONAL |
+| RAG 与知识库 | [清单](docs/todos/rag-knowledge.md) | 7 | 企业级暂缓，RAG-024 为 OPTIONAL。另有[值班知识与交接专项](docs/todos/rag-knowledge.md#值班知识与交接专项)待评审 |
 | 企业数据 | [清单](docs/todos/enterprise-data.md) | 11 | 企业级暂缓 |
 | 可观测性 | [清单](docs/todos/observability.md) | 6 | 企业级暂缓 |
 | 前端与会话 | [清单](docs/todos/frontend-sessions.md) | 1 | UX-029 用户暂缓 |
