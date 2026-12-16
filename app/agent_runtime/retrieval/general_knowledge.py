@@ -101,8 +101,7 @@ def normalize_general_knowledge_answer(answer: str) -> str:
 def has_knowledge_fallback_disclosure(answer: str) -> bool:
     compact = re.sub(r"\s+", "", answer).lower()
     return bool(
-        "个人知识库" in compact
-        and "工厂知识库" in compact
+        "工厂知识库" in compact
         and any(term in compact for term in ("未检索到", "没有检索到", "无可用"))
         and any(term in compact for term in ("模型通用知识", "通用知识", "仅供参考"))
     )
@@ -231,7 +230,7 @@ async def prefetch_general_knowledge(
     await deps.notify(progress, {
         "event": "stage", "stage": "knowledge_retrieval",
         "message": (
-            f"知识检索完成 · 个人 {decision.source_counts['personal']} · "
+            f"知识检索完成 · "
             f"工厂 {decision.source_counts['knowledge']} · 案例 {decision.source_counts['case']}"
         ),
         "retrieval_decision": decision_payload,
@@ -324,6 +323,6 @@ async def _prefetch_with_dispatcher(
               duration_ms=round((deps.perf_counter() - retrieval_started) * 1000, 1),
               full_content={"retrieval_decision": payload})
     await deps.notify(progress, {"event": "stage", "stage": "knowledge_retrieval",
-                                 "message": f"知识检索完成 · 个人 {decision.source_counts['personal']} · 工厂 {decision.source_counts['knowledge']} · 案例 {decision.source_counts['case']}",
+                                 "message": f"知识检索完成 · 工厂 {decision.source_counts['knowledge']} · 案例 {decision.source_counts['case']}",
                                  "retrieval_decision": payload})
     return decision

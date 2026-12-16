@@ -11,13 +11,7 @@
       bindShiftEvents = () => {}, bindCommonalityEvents = () => {},
       loadModelConfig, updateSystemStatus, handleBuildVersion, loadDashboard,
       restoreConversation, setAgentOpen, showView, loadCapability,
-      renderKnowledgeDocuments, loadPersonalKnowledgeDocuments, setKnowledgeMode,
-      openKnowledgeChunk, openPersonalKnowledgeDocument, openKnowledgeUploadDialog,
-      uploadPersonalKnowledge, mergeKnowledgeUploadFiles, renderKnowledgeUploadQueue,
-      resetKnowledgeUploadForm, downloadSelectedPersonalKnowledge,
-      openPersonalKnowledgeMetadataDialog, retrySelectedPersonalKnowledge,
-      openPersonalKnowledgeDeleteDialog, deleteSelectedPersonalKnowledge,
-      savePersonalKnowledgeMetadata, openHistoricalCase,
+      renderKnowledgeDocuments, openKnowledgeChunk, openHistoricalCase,
       clearSessionBatchSelection, loadSessionLibrary, filteredSessionLibrary,
       renderSessionLibrary, setSessionBatchMode, openSessionDeleteDialog,
       runSessionLibraryAction, openSessionLibraryPreview, openSessionRenameDialog,
@@ -26,7 +20,7 @@
       permanentlyDeleteSelectedSession, createConversation, closeSessionLibraryWorkspace,
       openSessionLibraryWorkspace, toggleAgentPanel, sendChat,
       openModelSettings, saveModelSettings, checkAppVersion, drawYieldChart,
-      showToast, personalUploadQueue, openPersonalKnowledgeChunk,
+      showToast,
       windowImpl = root, documentImpl = root.document,
       localStorageImpl = root.localStorage, sessionStorageImpl = root.sessionStorage,
     } = deps;
@@ -35,19 +29,48 @@
     const localStorage = localStorageImpl;
     const sessionStorage = sessionStorageImpl;
 
+    async function openGovernedSource(data) {
+      const isCase = data.kind === 'case';
+      const path = isCase ? '/api/cases/' : '/api/knowledge/chunks/';
+      try {
+        const result = await api(path + encodeURIComponent(data.locator));
+        const source = isCase ? result : result.document;
+        if (!source || source.version !== data.version || source.knowledge_source_id !== data.governedSource
+            || source.reference_id !== data.reference || source.source_type !== data.kind) throw new Error();
+        const dialog = document.createElement('dialog');
+        dialog.className = 'source-preview';
+        const title = document.createElement('h2'), meta = document.createElement('p');
+        title.textContent = source.title;
+        meta.textContent = [source.reference_id,'版本 ' + source.version,source.page_number && '第 ' + source.page_number + ' 页'].filter(Boolean).join(' · ');
+        const close = document.createElement('button');
+        close.className = 'secondary-btn';
+        close.textContent = '关闭';
+        close.onclick = () => dialog.close();
+        dialog.append(title,meta);
+        const parts = isCase ? [source.problem,source.solution,source.result,source.summary || source.excerpt] :
+          result.chunks.map(row => row.content);
+        for (const part of parts.filter(Boolean)) {
+          const paragraph = document.createElement('p');
+          paragraph.textContent = part;
+          dialog.append(paragraph);
+        }
+        dialog.append(close);
+        dialog.addEventListener('close',() => dialog.remove(),{once:true});
+        document.body.append(dialog);
+        dialog.showModal();
+      } catch { showToast('当前无法复核该版本资料，请重新查询。', {tone:'error'}); }
+    }
+
     function showSourceTarget(event) {
+      const governed = event.target.closest('[data-governed-source]');
+      if (governed) { openGovernedSource(governed.dataset); return true; }
       const knowledgeTarget = event.target.closest('[data-knowledge-chunk]');
-      const personalTarget = event.target.closest('[data-personal-chunk]');
       const caseTarget = event.target.closest('[data-case-id]');
       if (knowledgeTarget) {
         openKnowledgeChunk(Number(knowledgeTarget.dataset.knowledgeChunk));
         return true;
       }
-      else if (personalTarget) {
-        openPersonalKnowledgeChunk(personalTarget.dataset.personalChunk)
-          .catch(error => showToast(`个人来源加载失败：${error.message}`, { tone: 'error' }));
-        return true;
-      } else if (caseTarget) {
+      else if (caseTarget) {
         openHistoricalCase(caseTarget.dataset.caseId);
         return true;
       }
@@ -87,101 +110,12 @@
         loadCapability(event.target.dataset.step);
       });
 
-      let knowledgeSearchTimer = null;
-      $('#knowledgeFilter').addEventListener('input', event => {
-        window.clearTimeout(knowledgeSearchTimer);
-        if (state.knowledgeMode === 'factory') renderKnowledgeDocuments(event.target.value);
-        else {
-          knowledgeSearchTimer = window.setTimeout(() => {
-            loadPersonalKnowledgeDocuments({ selectFirst: true })
-              .catch(error => showToast(`搜索失败：${error.message}`, { tone: 'error' }));
-          }, 180);
-        }
-      });
-      $('#knowledgeSourceTabs').addEventListener('click', event => {
-        const button = event.target.closest('[data-knowledge-mode]');
-        if (button) {
-          setKnowledgeMode(button.dataset.knowledgeMode)
-            .catch(error => showToast(`知识库加载失败：${error.message}`, { tone: 'error' }));
-        }
-      });
+      $('#knowledgeFilter').addEventListener('input', event => renderKnowledgeDocuments(event.target.value));
       $('#knowledgeDocuments').addEventListener('click', event => {
-        const factoryTarget = event.target.closest('[data-knowledge-chunk]');
-        const personalTarget = event.target.closest('[data-personal-document-id]');
-        if (factoryTarget) openKnowledgeChunk(Number(factoryTarget.dataset.knowledgeChunk));
-        else if (personalTarget) {
-          openPersonalKnowledgeDocument(personalTarget.dataset.personalDocumentId)
-            .catch(error => showToast(`文档加载失败：${error.message}`, { tone: 'error' }));
-        } else if (event.target.closest('[data-open-knowledge-upload]')) openKnowledgeUploadDialog();
+        const target = event.target.closest('[data-knowledge-chunk]');
+        if (target) openKnowledgeChunk(Number(target.dataset.knowledgeChunk))
+          .catch(error => showToast(error.message, {tone:'error'}));
       });
-      $('#knowledgeUploadForm').addEventListener('submit', uploadPersonalKnowledge);
-      $('#knowledgeUploadFile').addEventListener('change', event => {
-        mergeKnowledgeUploadFiles(event.target.files);
-        event.target.value = '';
-      });
-      $('#knowledgeUploadDrop').addEventListener('keydown', event => {
-        if (!['Enter', ' '].includes(event.key) || state.personalUploadInProgress) return;
-        event.preventDefault();
-        $('#knowledgeUploadFile').click();
-      });
-      $('#knowledgeUploadDrop').addEventListener('dragover', event => {
-        event.preventDefault();
-        event.currentTarget.classList.add('dragging');
-      });
-      $('#knowledgeUploadDrop').addEventListener('dragleave', event => {
-        event.currentTarget.classList.remove('dragging');
-      });
-      $('#knowledgeUploadDrop').addEventListener('drop', event => {
-        event.preventDefault();
-        event.currentTarget.classList.remove('dragging');
-        const files = event.dataTransfer?.files;
-        if (files?.length) mergeKnowledgeUploadFiles(files);
-      });
-      $('#knowledgeUploadQueue').addEventListener('click', event => {
-        const button = event.target.closest('[data-upload-key]');
-        if (!button || state.personalUploadInProgress) return;
-        state.personalUploadQueue = personalUploadQueue.remove(
-          state.personalUploadQueue,
-          button.dataset.uploadKey,
-        );
-        renderKnowledgeUploadQueue();
-      });
-      const closeKnowledgeUploadDialog = () => {
-        if (!state.personalUploadInProgress) $('#knowledgeUploadDialog').close();
-      };
-      $('#closeKnowledgeUploadDialog').addEventListener('click', closeKnowledgeUploadDialog);
-      $('#cancelKnowledgeUpload').addEventListener('click', closeKnowledgeUploadDialog);
-      $('#knowledgeUploadDialog').addEventListener('cancel', event => {
-        if (state.personalUploadInProgress) event.preventDefault();
-      });
-      $('#knowledgeUploadDialog').addEventListener('close', resetKnowledgeUploadForm);
-      $('#downloadPersonalKnowledge').addEventListener('click', downloadSelectedPersonalKnowledge);
-      $('#editPersonalKnowledge').addEventListener('click', openPersonalKnowledgeMetadataDialog);
-      $('#retryPersonalKnowledge').addEventListener('click', retrySelectedPersonalKnowledge);
-      $('#deletePersonalKnowledge').addEventListener('click', openPersonalKnowledgeDeleteDialog);
-      $('#personalKnowledgeDeleteForm').addEventListener('submit', deleteSelectedPersonalKnowledge);
-      $('#closePersonalKnowledgeDeleteDialog').addEventListener('click', () => {
-        $('#personalKnowledgeDeleteDialog').close();
-      });
-      $('#cancelPersonalKnowledgeDelete').addEventListener('click', () => {
-        $('#personalKnowledgeDeleteDialog').close();
-      });
-      $('#personalKnowledgeDeleteDialog').addEventListener('close', () => {
-        state.pendingPersonalDeleteId = null;
-      });
-      $('#personalKnowledgeMetadataForm').addEventListener('submit', savePersonalKnowledgeMetadata);
-      $('#closePersonalKnowledgeMetadataDialog').addEventListener('click', () => {
-        $('#personalKnowledgeMetadataDialog').close();
-      });
-      $('#cancelPersonalKnowledgeMetadata').addEventListener('click', () => {
-        $('#personalKnowledgeMetadataDialog').close();
-      });
-      $('#personalKnowledgeMetadataDialog').addEventListener('close', () => {
-        state.pendingPersonalMetadataId = null;
-        $('#personalKnowledgeMetadataMessage').hidden = true;
-      });
-
-
       let sessionLibrarySearchTimer = null;
       $('#sessionLibrarySearch').addEventListener('input', event => {
         window.clearTimeout(sessionLibrarySearchTimer);

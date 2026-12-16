@@ -27,6 +27,8 @@ COPY_TOP_LEVEL = (
 )
 COPY_FILES = (
     "requirements.txt",
+    "requirements-base.txt",
+    "requirements-ocr.txt",
     "requirements-test.txt",
     ".gitattributes",
     ".editorconfig",
@@ -302,9 +304,6 @@ def main(argv: list[str] | None = None) -> int:
         "pypdf",
         "docx",
         "openpyxl",
-        "rapidocr",
-        "onnxruntime",
-        "fitz",
         "PIL",
     )
     missing = [name for name in required if importlib.util.find_spec(name) is None]
@@ -321,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
             connection.close()
     if missing:
         print(
-            f"Missing runtime dependencies: {', '.join(missing)}. Install requirements.txt in the selected Python environment.",
+            f"Missing runtime dependencies: {', '.join(missing)}. Install requirements-base.txt or full requirements.txt in the selected Python environment.",
             file=sys.stderr,
         )
         return 2
@@ -405,7 +404,6 @@ def main(argv: list[str] | None = None) -> int:
             return 4
         for directory in (
             instance / "data" / "departments",
-            instance / "data" / "personal_knowledge",
             instance / "logs" / "agent",
         ):
             directory.mkdir(parents=True, exist_ok=True)

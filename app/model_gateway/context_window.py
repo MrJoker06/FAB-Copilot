@@ -23,6 +23,26 @@ def capture_context_usage():
         _capture.reset(token)
 
 
+def visual_projection(payload, profile):
+    """Budget checked image blocks without serializing their base64 into token estimates."""
+    bound = (profile or {}).get("_image_token_bound")
+    if type(bound) is not int or bound <= 0:
+        return payload, 0
+    messages, cost = [], 0
+    for message in payload.get("messages", ()):
+        content = message.get("content")
+        if isinstance(content, list):
+            text = []
+            for block in content:
+                if block.get("type") == "image_url":
+                    cost += bound
+                else:
+                    text.append(block)
+            message = {**message, "content": text}
+        messages.append(message)
+    return {**payload, "messages": messages}, cost
+
+
 def _estimate(payload, shape=None):
     # Include role framing, structured arguments and schemas on the actual wire request.
     # Tokenizers and service templates differ. The server count takes precedence.
@@ -60,7 +80,10 @@ def _old_exchange(messages):
 
 def fit_context(payload, profile, *, shape=None):
     limit = (profile or {}).get("effective_tokens")
-    estimate = _estimate(payload, shape)
+    reduced, image_cost = visual_projection(payload, profile)
+    estimate = _estimate(reduced, shape)
+    if image_cost and estimate is not None:
+        estimate += image_cost
     removed = 0
     if limit is None:
         return payload, estimate, removed
@@ -76,7 +99,10 @@ def fit_context(payload, profile, *, shape=None):
         for index in reversed(indices):
             del messages[index]
         removed += len(indices)
-        estimate = _estimate({**payload, "messages": messages}, shape)
+        reduced, image_cost = visual_projection({**payload, "messages": messages}, profile)
+        estimate = _estimate(reduced, shape) + image_cost
+    if image_cost and estimate + reserve > limit:
+        raise ContextWindowExceeded("图片和问题超出可用窗口，请减少图片或缩短问题。")
     if estimate >= limit:
         raise ContextWindowExceeded("当前问题、必要指令和工具证据已超过登记的部署窗口。请缩小请求范围或选择更大窗口的模型。")
     remaining = limit - estimate
@@ -138,6 +164,6 @@ def record_context_usage(profile, estimate, removed, usage, *, rejected=False, b
     sample.update(output_tokens=output if type(output) is int and output >= 0 else None,
                   reasoning_tokens=reasoning if type(reasoning) is int and reasoning >= 0 else None,
                   input_breakdown=breakdown)
-    sample.update(profile, input_tokens=measured if reported else estimate,
+    sample.update({k: v for k, v in profile.items() if k != "_image_token_bound"}, input_tokens=measured if reported else estimate,
                   source="not_sent" if rejected else source,
                   trimmed_messages=removed)

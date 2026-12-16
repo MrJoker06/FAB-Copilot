@@ -30,6 +30,8 @@ class ChatMessage(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=2, max_length=4000)
+    attachment_ids: list[Annotated[str, StringConstraints(pattern=r"^img_[0-9a-f]{32}$")]] = Field(
+        default_factory=list, max_length=4)
     history: list[ChatMessage] = Field(default_factory=list, max_length=20)
     session_id: str | None = None
     client_message_id: str | None = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
@@ -47,6 +49,11 @@ class ChatRequest(BaseModel):
 
     @model_validator(mode="after")
     def result_cursor_requires_reference(self):
+        if self.attachment_ids:
+            if (not self.message.strip() or len(set(self.attachment_ids)) != len(self.attachment_ids)
+                    or self.history or self.query_departments or self.equipment_id or self.skill_id
+                    or self.duty_check_ref or self.analysis_ref or self.tool_result_ref):
+                raise ValueError("请单独发送问题与不重复的图片，不能与其他附件或技能组合。")
         if self.skill_version and not self.skill_id:
             raise ValueError("skill_version requires skill_id")
         if self.tool_result_cursor is not None and self.tool_result_ref is None:
@@ -169,9 +176,3 @@ class SessionUpdateRequest(BaseModel):
 
 class BulkSessionDeleteRequest(BaseModel):
     session_ids: list[str] = Field(min_length=1, max_length=200)
-
-
-class PersonalSearchPreviewRequest(BaseModel):
-    query: str = Field(min_length=2, max_length=500)
-    limit: int = Field(default=10, ge=1, le=20)
-    document_ids: list[str] = Field(default_factory=list, max_length=100)

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..contracts import ExtractedSection
+from ..document_contracts import ExtractedSection
 
 
 def extract_office(path: Path, suffix: str, title: str) -> list[ExtractedSection]:

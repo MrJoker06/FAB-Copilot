@@ -737,11 +737,50 @@ function showView(name) {
   if (name === 'models') loadModels().catch(() => {});
   else if (name === 'reports') loadReportDirectory();
   else if (name === 'abilities') loadAbilities();
-  else if (name === 'documents') loadSharedDocuments();
+  else if (name === 'documents') { loadSharedDocuments(); loadPortalSettings(); }
   else if (name === 'runtime') loadOverview().catch(() => {});
 }
 
 let managedSharedDocuments = [], editingSharedDocumentId = null;
+
+async function loadPortalSettings() {
+  if (!employeeAdmin) return;
+  const form = $('#portalForm'), address = $('#portalAddress');
+  $('#portalSettings').hidden = false;
+  form.hidden = true;
+  try {
+    const {config,options,can_edit_address:editable} = await adminApi('/api/admin/knowledge-portal');
+    $('#portalSummary').textContent = config.enabled ? '已启用' : '未启用';
+    address.hidden = !editable;
+    for (const input of address.querySelectorAll('input,select')) {
+      input.disabled = !editable;
+      if (input.type === 'checkbox') input.checked = config.enabled;
+      else input.value = config[input.name] || '';
+    }
+    $('#portalDepartments').replaceChildren(...options.map(code => {
+      const label = document.createElement('label'), input = document.createElement('input');
+      input.type = 'checkbox'; input.name = 'departments'; input.value = code;
+      input.checked = config.departments.includes(code);
+      label.append(input, code);
+      return label;
+    }));
+    form.hidden = false;
+    showNotice('#portalNotice','');
+    form.onsubmit = async event => {
+      event.preventDefault();
+      const data = new FormData(form);
+      const body = {revision:config.revision, departments:data.getAll('departments')};
+      if (editable) Object.assign(body,{title:data.get('title'),url:data.get('url'),
+        open_url:data.get('open_url'),mode:data.get('mode'),enabled:data.has('enabled')});
+      try {
+        await adminApi('/api/admin/knowledge-portal', {method:'PUT', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify(body)});
+        await loadPortalSettings();
+        showToast('知识系统入口已保存');
+      } catch(error) { showNotice('#portalNotice',error.message,true); }
+    };
+  } catch(error) { showNotice('#portalNotice',error.message,true); }
+}
 let documentAreas = [];
 const commonAreaName = '通用资料区';
 function areaOptions(commonValue = '') {
@@ -843,7 +882,7 @@ function bindSharedDocuments() {
     } catch (error) { showNotice('#sharedDocumentsNotice',error.message,true); }
     finally { button.disabled = false; }
   });
-  $('#refreshSharedDocuments').addEventListener('click',loadSharedDocuments);
+  $('#refreshSharedDocuments').addEventListener('click',() => { loadSharedDocuments(); loadPortalSettings(); });
   $('#closeSharedDocument').addEventListener('click',() => $('#sharedDocumentDialog').close());
   $('#sharedDocumentsBody').addEventListener('click',async event => {
     const button = event.target.closest('button'); if (!button) return;

@@ -300,6 +300,10 @@ async def resolve_turn(guard, request, principal, history, progress):
     directory = manufacturing_directory()
     mentioned = _mentioned_departments(question, directory)
     explicit = list(dict.fromkeys(request.query_departments))
+    if not request.skill_id:
+        from .shift_chat import board_question, answer_board
+        if board_question(question):
+            return await answer_board(guard, principal, question, set(mentioned) | set(explicit), progress, _decision)
     available = list(dict.fromkeys(catalog.capability_departments(principal)))
     scope_reply = bool(
         mentioned

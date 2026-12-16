@@ -4,7 +4,7 @@ import io
 import zipfile
 from pathlib import Path
 
-from .contracts import PersonalKnowledgeError
+from .document_contracts import DocumentError
 
 
 SUPPORTED_SUFFIXES = {
@@ -40,7 +40,7 @@ def _safe_filename(filename: str | None) -> str:
     """Keep the basename only before a storage key is constructed."""
     cleaned = (filename or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
     if not cleaned or len(cleaned) > 255:
-        raise PersonalKnowledgeError(422, "INVALID_FILE_CONTENT", "文件名为空或过长")
+        raise DocumentError(422, "INVALID_FILE_CONTENT", "文件名为空或过长")
     return cleaned
 
 
@@ -51,9 +51,9 @@ def _validate_file(
     """Validate upload bytes against the declared suffix and OCR safety limits."""
     suffix = Path(filename).suffix.lower()
     if suffix not in SUPPORTED_SUFFIXES:
-        raise PersonalKnowledgeError(415, "UNSUPPORTED_FILE_TYPE", "当前不支持该文件类型")
+        raise DocumentError(415, "UNSUPPORTED_FILE_TYPE", "当前不支持该文件类型")
     if not data:
-        raise PersonalKnowledgeError(422, "INVALID_FILE_CONTENT", "文件内容为空")
+        raise DocumentError(422, "INVALID_FILE_CONTENT", "文件内容为空")
     try:
         if suffix == ".pdf" and not data.startswith(b"%PDF-"):
             raise ValueError("invalid PDF signature")
@@ -94,7 +94,7 @@ def _validate_file(
             except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
                 raise ValueError("invalid image content") from exc
     except (UnicodeDecodeError, ValueError, zipfile.BadZipFile) as exc:
-        raise PersonalKnowledgeError(422, "INVALID_FILE_CONTENT", "文件内容与声明类型不匹配或已经损坏") from exc
+        raise DocumentError(422, "INVALID_FILE_CONTENT", "文件内容与声明类型不匹配或已经损坏") from exc
     return suffix, MIME_TYPES[suffix]
 
 
@@ -103,5 +103,5 @@ def _storage_path(storage_key: str, *, storage_root: Path) -> Path:
     root = storage_root.resolve()
     target = (root / storage_key).resolve()
     if root != target and root not in target.parents:
-        raise PersonalKnowledgeError(500, "STORAGE_PATH_ERROR", "文件存储路径不安全")
+        raise DocumentError(500, "STORAGE_PATH_ERROR", "文件存储路径不安全")
     return target

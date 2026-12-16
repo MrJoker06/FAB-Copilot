@@ -161,6 +161,22 @@
       </section>
       <section id="documentsView" class="admin-view">
         <div class="admin-page-heading"><div><h1>SOP 与历史case 管理</h1><p>管理共享上传的资料及其部门可见范围</p></div><button id="refreshSharedDocuments" class="quiet-button" type="button">刷新</button></div>
+        <details id="portalSettings" class="admin-panel" hidden>
+          <summary>公司知识系统 <span id="portalSummary"></span></summary>
+          <form id="portalForm" hidden>
+            <div id="portalAddress" class="model-form-grid">
+              <label>入口名称<input name="title" required maxlength="60"></label>
+              <label>打开方式<select name="mode"><option value="iframe">优先内嵌</option><option value="link">独立打开</option></select></label>
+              <label>网页地址<input name="url" type="url" placeholder="https://…"></label>
+              <label>独立打开地址（可选）<input name="open_url" type="url" placeholder="留空沿用网页地址"></label>
+              <label class="report-enabled-field"><input name="enabled" type="checkbox">启用知识入口</label>
+            </div>
+            <fieldset><legend>可见部门</legend><div id="portalDepartments"></div></fieldset>
+            <p>仅管理网页入口。地址须经部署授权，助手检索权限和资料阅读权限单独校验。</p>
+            <button class="primary-button" type="submit">保存入口</button>
+          </form>
+          <p id="portalNotice" class="admin-notice" role="status" hidden></p>
+        </details>
         <p id="sharedDocumentsNotice" class="admin-notice" role="status" hidden></p>
         <div class="report-workbench">
           <section class="admin-panel"><div class="panel-heading"><div><h2>共享上传</h2><p id="sharedDocumentsCount"></p></div><label>资料区 <select data-doc-filter><option value="*">全部资料区</option></select></label></div>

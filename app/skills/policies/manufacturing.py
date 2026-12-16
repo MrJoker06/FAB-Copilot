@@ -471,7 +471,7 @@ REQUIREMENTS: dict[str, tuple[EvidenceRequirement, ...]] = {
                 "retrieval",
             ),
             acceptance_criteria=(
-                "至少一个 knowledge 或 personal 正式文档结果具有非低置信度。",
+                "至少一个 knowledge 正式文档结果具有非低置信度。",
                 "回答中的规范性要求必须逐项引用 reference_id。",
             ),
         ),

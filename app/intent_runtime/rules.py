@@ -248,7 +248,7 @@ _OPERATION_TARGET = re.compile(
 )
 _OBSERVED_STATE = re.compile(r"(?:下降|上升|暴跌|异常|故障|报警|漂移|不合格|超规|失控|\b(?:drop|decline|alarm|failure)\b)", re.IGNORECASE)
 _NEGATED_REQUEST = re.compile(r"^(?:请)?(?:不要|不用|无需|不必|别|不需要|不(?=查|解释|分析|读取|统计)|do not |don't )", re.IGNORECASE)
-_SOURCE_PREFERENCE = re.compile(r"(?:优先)?(?:参考|结合|依据|根据|使用).{0,12}?(?:个人知识库|工厂知识库|知识库|sop|规范|文档|历史案例)", re.IGNORECASE)
+_SOURCE_PREFERENCE = re.compile(r"(?:优先)?(?:参考|结合|依据|根据|使用).{0,12}?(?:工厂知识库|知识库|sop|规范|文档|历史案例)", re.IGNORECASE)
 
 
 def _active_request_text(normalized: str) -> str:

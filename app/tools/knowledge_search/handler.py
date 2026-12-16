@@ -12,18 +12,19 @@ from app.agent_runtime.tools.contracts import (
     ToolExecutionState,
     ToolResult,
     ToolStatus,
+    make_tool_error,
 )
 from app.knowledge.ranking import _metadata_rerank
 from app.knowledge.search_contracts import validate_factory_candidates
 from app.knowledge.search_query import search_terms
 from app.tools.knowledge_search.contracts import (
     KnowledgeSearchDataError,
+    KnowledgeSearchDenied,
     KnowledgeSearchInput,
     KnowledgeSearchPort,
     KnowledgeSearchSnapshot,
     KnowledgeSearchTimeoutError,
     copied_candidates,
-    knowledge_owner_id,
     knowledge_scope,
     prepare_search,
     validate_aliases,
@@ -49,10 +50,10 @@ def _source_error() -> KnowledgeSearchDataError:
 
 
 def _candidate(
-    value: dict[str, object], expected_owner: str | None, tenant_id: str, user_id: str
+    value: dict[str, object], tenant_id: str, user_id: str
 ) -> None:
     source_type = value.get("source_type")
-    if source_type not in {"personal", "knowledge", "case"}:
+    if source_type not in {"knowledge", "case"}:
         raise _source_error()
     reference_id = value.get("reference_id")
     if not isinstance(reference_id, str) or not reference_id.strip():
@@ -75,24 +76,7 @@ def _candidate(
         raise _source_error()
     if "user_id" in value and value["user_id"] != user_id:
         raise _source_error()
-    if source_type == "personal":
-        if expected_owner is None:
-            raise _source_error()
-        for key in ("process_steps", "equipment_ids", "tags"):
-            item = value.get(key, [])
-            if not isinstance(item, list) or any(
-                not isinstance(entry, str) for entry in item
-            ):
-                raise _source_error()
-        if not isinstance(value.get("title", ""), str):
-            raise _source_error()
-        if any(
-            value[key] != expected_owner
-            for key in ("owner_user_id", "owner_id", "knowledge_owner_id")
-            if key in value
-        ):
-            raise _source_error()
-    elif source_type == "knowledge":
+    if source_type == "knowledge":
         if any(
             value.get(key) is not None
             for key in ("owner_user_id", "owner_id", "knowledge_owner_id")
@@ -150,7 +134,7 @@ def _snapshot(
         return [], (), {"process_step": None, "equipment_id": None, "defect_type": None}
     try:
         snapshot = context.dependencies.port.fetch(query, context.principal)
-    except KnowledgeSearchTimeoutError:
+    except (KnowledgeSearchDenied, KnowledgeSearchTimeoutError):
         raise
     except KnowledgeSearchDataError:
         raise
@@ -158,18 +142,13 @@ def _snapshot(
         raise KnowledgeSearchDataError(
             "knowledge-search source is unavailable"
         ) from exc
-    expected_owner = (
-        knowledge_owner_id(context.principal, context.dependencies.default_tenant_id)
-        if "personal" in query.source_types
-        else None
-    )
     try:
         if (
             not isinstance(snapshot, KnowledgeSearchSnapshot)
             or snapshot.query != query
             or snapshot.tenant_id != context.principal.tenant_id
             or snapshot.user_id != context.principal.user_id
-            or snapshot.owner_user_id != expected_owner
+            or snapshot.owner_user_id is not None
             or (snapshot.candidates and not snapshot.sources)
             or any(
                 source.scope != knowledge_scope(context.principal)
@@ -185,7 +164,7 @@ def _snapshot(
             [row for row in rows if row.get("source_type") in {"knowledge", "case"}]
         )
         for row in rows:
-            _candidate(row, expected_owner, snapshot.tenant_id, snapshot.user_id)
+            _candidate(row, snapshot.tenant_id, snapshot.user_id)
         return rows, snapshot.sources, filters
     except KnowledgeSearchDataError:
         raise
@@ -197,7 +176,13 @@ def knowledge_search_handler(
     input_value: KnowledgeSearchInput,
     context: ToolExecutionContext[KnowledgeSearchDependencies],
 ) -> ToolResult[object]:
-    rows, sources, filters = _snapshot(input_value, context)
+    try:
+        rows, sources, filters = _snapshot(input_value, context)
+    except KnowledgeSearchDenied:
+        return ToolResult(
+            context.call_id, "search_knowledge", "1.0.0", ToolStatus.DENIED,
+            ToolExecutionState.NOT_STARTED, error=make_tool_error("POLICY_DENIED"),
+        )
     try:
         data = _metadata_rerank(
             deepcopy(rows), filters, input_value.limit, list(input_value.source_types)

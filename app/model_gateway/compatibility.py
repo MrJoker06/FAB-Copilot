@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import io
 import json
 import math
 import os
@@ -322,7 +324,22 @@ async def check_model_transport(
             checks.append({"name": "thinking_tool_roundtrip", "status": "passed"})
         if capabilities.get("native_multimodal"):
             try:
-                image = await send({"model": connection.model, "messages": [{"role": "user", "content": [{"type": "text", "text": "Identify the 16x16 black image. Reply exactly BLACK."}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAEElEQVR42mNgGAWjYBTAAAADEAAB1y2EYwAAAABJRU5ErkJggg=="}}]}], "max_tokens": 8, **standard_probe_options})
+                from PIL import Image
+
+                for color in ("RED", "BLUE"):
+                    image_bytes = io.BytesIO()
+                    Image.new("RGB", (96, 96), color.lower()).save(image_bytes, format="PNG")
+                    url = "data:image/png;base64," + base64.b64encode(image_bytes.getvalue()).decode("ascii")
+                    image = await send({
+                        "model": connection.model, "max_tokens": 12, **standard_probe_options,
+                        "messages": [{"role": "user", "content": [
+                            {"type": "text", "text": "Name the dominant color in one English word."},
+                            {"type": "image_url", "image_url": {"url": url}},
+                        ]}],
+                    })
+                    if image["content"].strip().strip(" .!。").upper() != color:
+                        raise ModelCompatibilityError(
+                            "模型不具备原生多模态能力（图片内容识别未通过）", False, "multimodal")
             except ModelCompatibilityError as exc:
                 if exc.category == "http" and exc.http_status in {400, 404, 415, 422}:
                     raise ModelCompatibilityError("模型不具备原生多模态能力（图片输入被模型拒绝）", False, "multimodal", exc.http_status) from exc
@@ -334,9 +351,7 @@ async def check_model_transport(
                         exc.http_status,
                     ) from exc
                 raise
-            if "BLACK" not in image["content"].upper():
-                raise ModelCompatibilityError("模型不具备原生多模态能力（图片内容识别未通过）", False, "multimodal")
-            checks.append({"name": "native_multimodal", "status": "passed"})
+            checks.append({"name": "native_multimodal", "status": "passed", "probe": "paired_colors_v1"})
     finally:
         if owned_client:
             await client.aclose()

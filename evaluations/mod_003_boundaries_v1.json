@@ -388,6 +388,21 @@
       "artifact_group": "application_bundle"
     },
     {
+      "path": "app/api/shift_board.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
+      "path": "app/api/chat_images.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
+      "path": "app/api/knowledge_portal.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
       "path": "app/api/report_directory.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
@@ -498,11 +513,6 @@
       "artifact_group": "application_bundle"
     },
     {
-      "path": "app/api/services/personal_job_events.py",
-      "primary_module": "application_bootstrap",
-      "artifact_group": "application_bundle"
-    },
-    {
       "path": "app/bootstrap/__init__.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
@@ -534,6 +544,11 @@
     },
     {
       "path": "app/bootstrap/default_tool_assembly.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
+      "path": "app/bootstrap/shift_chat.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
     },
@@ -653,6 +668,11 @@
       "artifact_group": "application_bundle"
     },
     {
+      "path": "app/bootstrap/skill_imports.py",
+      "primary_module": "application_bootstrap",
+      "artifact_group": "application_bundle"
+    },
+    {
       "path": "app/bootstrap/storage_identity_assembly.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
@@ -664,11 +684,6 @@
     },
     {
       "path": "app/bootstrap/tool_catalog.py",
-      "primary_module": "application_bootstrap",
-      "artifact_group": "application_bundle"
-    },
-    {
-      "path": "app/bootstrap/skill_imports.py",
       "primary_module": "application_bootstrap",
       "artifact_group": "application_bundle"
     },
@@ -699,6 +714,16 @@
     },
     {
       "path": "app/conversation/result_lifecycle.py",
+      "primary_module": "context_memory",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/conversation/images.py",
+      "primary_module": "context_memory",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/conversation/shift_messages.py",
       "primary_module": "context_memory",
       "artifact_group": "platform_core"
     },
@@ -1040,6 +1065,46 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/knowledge/document_contracts.py",
+      "primary_module": "knowledge",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/knowledge/document_reader.py",
+      "primary_module": "knowledge",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/knowledge/document_storage.py",
+      "primary_module": "knowledge",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/knowledge/extractors/__init__.py",
+      "primary_module": "knowledge",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/knowledge/extractors/image.py",
+      "primary_module": "knowledge",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/knowledge/extractors/office.py",
+      "primary_module": "knowledge",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/knowledge/extractors/pdf.py",
+      "primary_module": "knowledge",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/knowledge/extractors/text.py",
+      "primary_module": "knowledge",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/knowledge/shared_documents.py",
       "primary_module": "knowledge",
       "artifact_group": "platform_core"
@@ -1121,6 +1186,11 @@
     },
     {
       "path": "app/model_gateway/format_events.py",
+      "primary_module": "models",
+      "artifact_group": "platform_core"
+    },
+    {
+      "path": "app/model_gateway/vision.py",
       "primary_module": "models",
       "artifact_group": "platform_core"
     },
@@ -1210,76 +1280,6 @@
       "artifact_group": "enterprise_adapters"
     },
     {
-      "path": "app/personal_knowledge_runtime/__init__.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/personal_knowledge_runtime/contracts.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/personal_knowledge_runtime/documents.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/personal_knowledge_runtime/extractors/__init__.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/personal_knowledge_runtime/extractors/image.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/personal_knowledge_runtime/extractors/office.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/personal_knowledge_runtime/extractors/pdf.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/personal_knowledge_runtime/extractors/text.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/personal_knowledge_runtime/ingestion.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/personal_knowledge_runtime/jobs.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/personal_knowledge_runtime/metadata.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/personal_knowledge_runtime/search.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/personal_knowledge_runtime/service.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
-      "path": "app/personal_knowledge_runtime/storage.py",
-      "primary_module": "knowledge",
-      "artifact_group": "platform_core"
-    },
-    {
       "path": "app/planning_runtime/__init__.py",
       "primary_module": "orchestration",
       "artifact_group": "platform_core"
@@ -1365,12 +1365,12 @@
       "artifact_group": "platform_core"
     },
     {
-      "path": "app/skills/loader.py",
+      "path": "app/skills/import_package.py",
       "primary_module": "skills",
       "artifact_group": "platform_core"
     },
     {
-      "path": "app/skills/import_package.py",
+      "path": "app/skills/loader.py",
       "primary_module": "skills",
       "artifact_group": "platform_core"
     },
@@ -1570,6 +1570,11 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/tools/knowledge_search/http_backend.py",
+      "primary_module": "integrations",
+      "artifact_group": "enterprise_adapters"
+    },
+    {
       "path": "app/tools/knowledge_search/handler.py",
       "primary_module": "business_tools",
       "artifact_group": "platform_core"
@@ -1586,6 +1591,11 @@
     },
     {
       "path": "app/tools/lot_commonality/analysis.py",
+      "primary_module": "business_tools",
+      "artifact_group": "manufacturing_capability"
+    },
+    {
+      "path": "app/tools/shift_messages.py",
       "primary_module": "business_tools",
       "artifact_group": "manufacturing_capability"
     },
@@ -2896,64 +2906,6 @@
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
-      "source_file": "app/personal_knowledge_runtime/documents.py",
-      "imports": [],
-      "calls": [
-        "connection.execute",
-        "deps.db_session"
-      ],
-      "table_hints": [
-        "personal.personal_knowledge_fts",
-        "personal_knowledge_chunks",
-        "personal_knowledge_documents"
-      ],
-      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
-    },
-    {
-      "source_file": "app/personal_knowledge_runtime/ingestion.py",
-      "imports": [],
-      "calls": [
-        "connection.execute",
-        "db_session"
-      ],
-      "table_hints": [
-        "personal.personal_knowledge_chunks",
-        "personal.personal_knowledge_documents",
-        "personal.personal_knowledge_fts",
-        "personal.personal_knowledge_jobs",
-        "personal_knowledge_documents"
-      ],
-      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
-    },
-    {
-      "source_file": "app/personal_knowledge_runtime/jobs.py",
-      "imports": [],
-      "calls": [
-        "connection.execute",
-        "db_session"
-      ],
-      "table_hints": [
-        "personal.personal_knowledge_documents",
-        "personal.personal_knowledge_fts",
-        "personal.personal_knowledge_jobs",
-        "personal_knowledge_documents",
-        "personal_knowledge_jobs"
-      ],
-      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
-    },
-    {
-      "source_file": "app/personal_knowledge_runtime/search.py",
-      "imports": [],
-      "calls": [
-        "connection.execute",
-        "deps.db_session"
-      ],
-      "table_hints": [
-        "personal_knowledge_chunks"
-      ],
-      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
-    },
-    {
       "source_file": "app/telemetry/runtime_status.py",
       "imports": [],
       "calls": [
@@ -3328,38 +3280,6 @@
         "stores": "analysis_snapshots, result_store_meta, result_store_sessions, tool_result_snapshots",
         "init_effects": "Explicit independent SQLite store; no import-time IO. Host-controlled initialization (schema 1 is upgraded in place to 2 by adding analysis_snapshots), session retention, page-analysis expiry and transactional publication/revocation. Durable deletion intent and startup recovery are owned by the conversation use case.",
         "exit_task": "MOD-029 (retain result store)"
-      },
-      {
-        "source_file": "app/personal_knowledge_runtime/documents.py",
-        "owner": "knowledge",
-        "classification": "internal-store",
-        "stores": "knowledge.personal_knowledge_fts, personal_knowledge_chunks, personal_knowledge_documents",
-        "init_effects": "Injected/delegated connection lifecycle; concrete binding may retain global initialization/attach effects, not proven by AST.",
-        "exit_task": "MOD-027"
-      },
-      {
-        "source_file": "app/personal_knowledge_runtime/ingestion.py",
-        "owner": "knowledge",
-        "classification": "internal-store",
-        "stores": "knowledge.personal_knowledge_chunks, knowledge.personal_knowledge_documents, knowledge.personal_knowledge_fts, knowledge.personal_knowledge_jobs, personal_knowledge_documents",
-        "init_effects": "Uses or binds global db_session: its default connect may initialize missing stores and attach a main database plus four department databases (five total)",
-        "exit_task": "MOD-027"
-      },
-      {
-        "source_file": "app/personal_knowledge_runtime/jobs.py",
-        "owner": "knowledge",
-        "classification": "internal-store",
-        "stores": "knowledge.personal_knowledge_documents, knowledge.personal_knowledge_fts, knowledge.personal_knowledge_jobs, personal_knowledge_documents, personal_knowledge_jobs",
-        "init_effects": "Uses or binds global db_session: its default connect may initialize missing stores and attach a main database plus four department databases (five total)",
-        "exit_task": "MOD-027"
-      },
-      {
-        "source_file": "app/personal_knowledge_runtime/search.py",
-        "owner": "knowledge",
-        "classification": "internal-store",
-        "stores": "personal_knowledge_chunks",
-        "init_effects": "Injected/delegated connection lifecycle; concrete binding may retain global initialization/attach effects, not proven by AST.",
-        "exit_task": "MOD-027"
       },
       {
         "source_file": "app/telemetry/runtime_status.py",

@@ -167,17 +167,21 @@ def access_history(session_id):
         else:
             basis = "CASE WHEN json_valid(metadata_json) THEN json_extract(metadata_json,'$.access_basis') END"
         rows = db.execute(
-            f"SELECT role,{basis},CASE WHEN ({basis}) IS NULL THEN metadata_json END FROM chat_messages "
+            f"SELECT role,{basis},CASE WHEN ({basis}) IS NULL OR LOWER(metadata_json) LIKE '%personal%' "
+            "THEN metadata_json END, CASE WHEN UPPER(content) LIKE '%PERSONAL-%' THEN content END FROM chat_messages "
             "WHERE session_id=? ORDER BY message_id", (session_id,),
         ).fetchall()
     messages = []
     for row in rows:
         role, receipt, legacy = row[0], row[1], row[2]
         try:
-            meta = {"access_basis": json.loads(receipt)} if receipt else json.loads(legacy or "{}")
+            meta = (json.loads(legacy) if legacy
+                    else {"access_basis": json.loads(receipt)} if receipt else {})
         except (TypeError, ValueError):
             meta = {}
-        messages.append({"role": role, "metadata": meta if isinstance(meta, dict) else {}})
+        # Let the same citation check used by history rendering decide potential text matches.
+        messages.append({"role": role, "metadata": meta if isinstance(meta, dict) else {},
+                         **({"content": row[3]} if row[3] else {})})
     return messages
 
 
@@ -443,6 +447,10 @@ def append_message(
             ),
         )
         message_id = cursor.fetchone()[0]
+        if role == "user" and (metadata or {}).get("attachment_ids"):
+            from .images import bind_images
+
+            bind_images(connection, (tenant_id, owner_user_id), session_id, message_id, metadata["attachment_ids"])
         title = session["title"]
         if role == "user" and title == "新会话":
             title = content.strip().replace("\n", " ")[:50] or title

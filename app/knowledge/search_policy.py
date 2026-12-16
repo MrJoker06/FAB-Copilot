@@ -55,6 +55,17 @@ def infer_filters_from_aliases(
         ),
         None,
     )
+    # A confirmed defect alias may start with a short identifier after “设备”
+    # (e.g. CD 偏移). Only remove whole aliases for process inference. This
+    # never grants equipment access or supplies a missing asset owner.
+    if not inferred_step and inferred_defect and names.unresolved and len(names.processes) == 1:
+        remaining = query
+        for alias in defect_aliases.get(inferred_defect, ()):
+            pattern = r"\s*".join(re.escape(c) for c in alias if not c.isspace())
+            if pattern:
+                remaining = re.sub(pattern, " ", remaining, flags=re.I)
+        if remaining != query and not directory.recognize(remaining).unresolved:
+            inferred_step = names.processes[0]
     return {
         "process_step": inferred_step,
         "equipment_id": inferred_equipment,

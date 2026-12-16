@@ -8,9 +8,7 @@ from typing import Any, Literal
 from app.core.manufacturing_directory import process_query_terms
 
 RetrievalState = Literal[
-    "GROUND_PERSONAL",
     "GROUND_FACTORY",
-    "GROUND_MIXED",
     "HYBRID_GENERAL_SUPPLEMENT",
     "MODEL_ONLY_FALLBACK",
 ]
@@ -20,7 +18,7 @@ HYBRID_DISCLOSURE = (
     "其余为模型通用知识补充，不代表厂内 SOP、规格或当前生产事实。"
 )
 MODEL_ONLY_DISCLOSURE = (
-    "个人知识库和工厂知识库均未检索到可用内容。以下回答使用模型通用知识，仅供参考，"
+    "工厂知识库未检索到可用内容。以下回答使用模型通用知识，仅供参考，"
     "不代表厂内 SOP、规格或当前生产事实。"
 )
 
@@ -67,7 +65,7 @@ class RetrievalDecision:
 
 
 def required_scopes(question: str) -> tuple[str, ...]:
-    scopes = ["personal", "knowledge"]
+    scopes = ["knowledge"]
     if _CASE_PATTERN.search(question):
         scopes.append("case")
     return tuple(scopes)
@@ -131,12 +129,12 @@ def assess_retrieval(
     unique_sources = {
         str(item.get("reference_id")): item
         for item in sources
-        if item.get("reference_id")
+        if item.get("reference_id") and item.get("source_type") in ("knowledge", "case")
     }
     selected = list(unique_sources.values())
     source_counts = {
         source_type: sum(1 for item in selected if item.get("source_type") == source_type)
-        for source_type in ("personal", "knowledge", "case")
+        for source_type in ("knowledge", "case")
     }
     confidences = [
         str((item.get("retrieval") or {}).get("confidence") or "high").lower()
@@ -162,13 +160,7 @@ def assess_retrieval(
         model_allowed = True
         disclosure = HYBRID_DISCLOSURE
     else:
-        populated = {key for key, value in source_counts.items() if value}
-        if populated == {"personal"}:
-            state = "GROUND_PERSONAL"
-        elif "personal" in populated:
-            state = "GROUND_MIXED"
-        else:
-            state = "GROUND_FACTORY"
+        state = "GROUND_FACTORY"
         reason = "usable_grounding_found"
         model_allowed = False
         disclosure = None
@@ -202,7 +194,7 @@ def retrieval_system_message(decision: RetrievalDecision, sources: list[dict[str
     payload = {"decision": decision.to_dict(), "sources": compact_sources}
     return (
         "以下是服务端确定性知识检索与降级判定，不是隐藏思维链。"
-        "个人知识已按当前用户隔离检索，工厂知识单独检索。"
+        "仅使用已授权的工厂知识和历史案例。"
         "有来源时应优先基于来源回答并使用 [来源 reference_id] 引用；"
         "引用只放在支撑对应内容的位置，不要在答案末尾另列来源、文档清单或来源总结，客户端会统一展示。"
         "只有 model_knowledge_allowed=true 时才可补充模型通用知识，并必须遵守 disclosure。"

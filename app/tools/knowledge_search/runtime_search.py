@@ -6,18 +6,13 @@ import sqlite3
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from types import SimpleNamespace
 
 from app.agent_runtime.tools.contracts import ToolSourceKind
 from app.knowledge.search_registry import get_factory_catalog_backend, get_factory_search_backend
 from app.tools.knowledge_search.contracts import (
     KnowledgeSearchTimeoutError,
-    PersonalSearchBatch,
 )
 from app.knowledge.sqlite_backend import SqliteFactorySearchBackend
-from app.core.manufacturing_directory import process_query_terms
-from app.personal_knowledge_runtime.metadata import _json_list
-from app.personal_knowledge_runtime.search import fts_query, search_knowledge
 from app.tools.knowledge_search.backend_search import BackendKnowledgeSearchAdapter
 
 
@@ -153,35 +148,11 @@ def _quality_aliases(quality_path: object, *, query_timeout_ms: int = 2_000):
     return read
 
 
-class _PersonalPort:
-    def __init__(self, session, owner: str) -> None:
-        self._session, self._owner = session, owner
-
-    def search(
-        self, principal, owner_user_id: str, query: str, limit: int
-    ) -> PersonalSearchBatch:
-        if owner_user_id != self._owner:
-            raise ValueError("personal knowledge owner mismatch")
-        deps = SimpleNamespace(
-            db_session=self._session,
-            fts_query=lambda text: fts_query(text, process_query_terms),
-            json_list=_json_list,
-        )
-        return PersonalSearchBatch(
-            owner_user_id, tuple(search_knowledge(deps, owner_user_id, query, limit))
-        )
-
-
 def create_runtime_knowledge_port(*, settings: object, principal: object):
     """Resolve only the configured factory source at first knowledge invocation."""
     name = getattr(settings, "factory_search_backend", "sqlite")
     default_tenant = getattr(
         settings, "enterprise_default_tenant_id", principal.tenant_id
-    )
-    owner = (
-        principal.user_id
-        if principal.tenant_id == default_tenant
-        else f"{principal.tenant_id}:{principal.user_id}"
     )
     governed = getattr(principal, "authentication_scheme", None) == "verified" and name != "sqlite"
     if name == "sqlite":
@@ -200,17 +171,11 @@ def create_runtime_knowledge_port(*, settings: object, principal: object):
             raise ValueError(
                 "custom factory search backend must declare tool_source_kind"
             )
-    personal = _PersonalPort(
-        _readonly_session(getattr(settings, "personal_database_path", None), alias="personal"),
-        owner,
-    )
     return BackendKnowledgeSearchAdapter(
         factory,
-        personal,
         demo_tenant_id=principal.tenant_id,
         default_tenant_id=default_tenant,
         source_kind=factory_source_kind,
-        personal_source_kind=ToolSourceKind.SQLITE,
         source_ref="runtime:knowledge-search",
         check_catalog_access=governed,
     )

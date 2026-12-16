@@ -21,7 +21,7 @@ from app.tools.knowledge_search.handler import KnowledgeSearchDependencies, know
 KNOWLEDGE_SEARCH_DEFINITION = ToolDefinition(
     "search_knowledge",
     "1.0.0",
-    "检索当前用户个人知识、厂内知识与已验证历史案例",
+    "检索获准访问的厂内知识与已验证历史案例",
     KnowledgeSearchInput,
     validate_knowledge_search_output,
     title="知识与案例检索",

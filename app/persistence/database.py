@@ -81,11 +81,7 @@ def validate_layout(paths):
             sqlite3.connect(f"{history.resolve().as_uri()}?mode=ro", uri=True)
         ) as connection:
             existing = _tables(connection)
-            if any(
-                connection.execute(f'SELECT EXISTS(SELECT 1 FROM "{t}")').fetchone()[0]
-                for t in PERSONAL_TABLES
-                if t in existing
-            ):
+            if existing.intersection(PERSONAL_TABLES):
                 raise RuntimeError(
                     "RUNTIME_STORAGE_MIGRATION_REQUIRED: personal data still resides in the history database"
                 )
@@ -334,17 +330,9 @@ def _initialize_file(path: Path, departments: tuple[str, ...]) -> None:
         connection.execute(f"PRAGMA journal_mode={sqlite_journal_mode(path)}")
         for department in departments:
             if department == "knowledge" and len(departments) == 1:
-                # No data is migrated implicitly; obsolete empty tables only.
-                existing = _tables(connection)
-                if any(
-                    connection.execute(
-                        f'SELECT EXISTS(SELECT 1 FROM "{t}")'
-                    ).fetchone()[0]
-                    for t in PERSONAL_TABLES
-                    if t in existing
-                ):
+                # Retired tables belong to the old installation, even when empty.
+                if _tables(connection).intersection(PERSONAL_TABLES):
                     raise RuntimeError("RUNTIME_STORAGE_MIGRATION_REQUIRED")
-                _drop_personal(connection)
             connection.executescript(DEPARTMENT_SCHEMAS[department])
             if department == "knowledge":
                 migrate_knowledge(connection)
@@ -365,12 +353,12 @@ def _initialize_file(path: Path, departments: tuple[str, ...]) -> None:
 def initialize(path: Path | None = None) -> None:
     """Initialize application schemas only; never populate or attach business data."""
     if path is not None:
-        _initialize_file(path, ("knowledge", "agent", "personal"))
+        _initialize_file(path, ("knowledge", "agent"))
     else:
         paths = department_paths()
         validate_layout(paths)
-        for department, target in paths.items():
-            _initialize_file(target, (department,))
+        for department in ("knowledge", "agent"):
+            _initialize_file(paths[department], (department,))
 
 
 def connect(path: Path | None = None) -> sqlite3.Connection:
@@ -378,6 +366,7 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
         return _connect_single(path)
     paths = department_paths()
     validate_layout(paths)
+    paths = {kind: paths[kind] for kind in ("knowledge", "agent")}
     if any(not target.exists() for target in paths.values()):
         initialize()
     # A memory hub keeps the physical stores writable under their stable
@@ -387,6 +376,8 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
         for department, target in paths.items():
             connection.execute(f"ATTACH DATABASE ? AS {department}", (str(target),))
         for table, department in TABLE_DEPARTMENTS.items():
+            if department not in paths:
+                continue
             connection.execute(
                 f'CREATE TEMP VIEW "{table}" AS SELECT * FROM "{department}"."{table}"'
             )

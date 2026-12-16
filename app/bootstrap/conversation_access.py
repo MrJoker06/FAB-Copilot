@@ -12,7 +12,7 @@ from ..core.employee_directory import LoginProblem
 from ..core.identity import current_principal, refresh_principal
 from ..core.manufacturing_directory import directory_mode, manufacturing_directory
 from . import capability_catalog as catalog
-from .result_access_assembly import _access_claims, _sources_allowed
+from .result_access_assembly import _access_claims, _sources_allowed, retired_reference
 
 UNKNOWN = {"unverifiable": True}
 PLACEHOLDER = "此条内容需要原查询权限，当前已隐藏。"
@@ -48,6 +48,8 @@ def scoped_principal(principal, departments):
 
 def result_claims(metadata):
     """Only successful use contributes evidence. In old results require a provable data scope."""
+    if retired_reference(metadata):
+        return [UNKNOWN]
     basis = metadata.get("access_basis")
     if basis is not None:
         if (
@@ -124,6 +126,9 @@ def message_claims(messages):
     claims = []
     for i, item in enumerate(messages):
         meta = item.get("metadata") or {}
+        if retired_reference(item):
+            claims.append([UNKNOWN])
+            continue
         if item["role"] == "user" and "access_basis" not in meta:
             # A legacy question can inherit its immediately paired reply's evidence.
             nxt = messages[i + 1] if i + 1 < len(messages) else {}
@@ -144,6 +149,8 @@ def allowed(principal, claim, rules):
             return False
         subject = scoped_principal(principal, [dept]) if dept else principal
         if "tool" in claim:
+            if claim["tool"] in catalog.BOARD_TOOLS and dept != principal.main_department:
+                return False
             return (
                 "analyst" in subject.roles
                 and catalog.tool_allowed(claim["tool"], subject, rules)

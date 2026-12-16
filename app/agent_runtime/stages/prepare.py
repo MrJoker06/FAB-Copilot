@@ -76,7 +76,7 @@ async def prepare_immediate(
         result["knowledge_fallback"] = {"used": False, "reason": None, "disclosure": None}
         result["retrieval_decision"] = {
             "state": "NOT_APPLICABLE", "reason": None, "attempted_scopes": [], "attempts": [],
-            "selected_reference_ids": [], "source_counts": {"personal": 0, "knowledge": 0, "case": 0},
+            "selected_reference_ids": [], "source_counts": {"knowledge": 0, "case": 0},
             "rewritten_query": None, "assumptions": [], "model_knowledge_allowed": False,
             "disclosure": None,
         }

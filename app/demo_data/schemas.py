@@ -7,7 +7,6 @@ from ..persistence.department_schemas import (
     SCHEMA_VERSION as SCHEMA_VERSION,
     KNOWLEDGE_SCHEMA,
     AGENT_SCHEMA,
-    PERSONAL_SCHEMA,
     TABLE_DEPARTMENTS as APPLICATION_TABLES,
 )
 
@@ -589,7 +588,6 @@ DEPARTMENT_SCHEMAS = {
     "quality": QUALITY_SCHEMA,
     "knowledge": KNOWLEDGE_SCHEMA,
     "agent": AGENT_SCHEMA,
-    "personal": PERSONAL_SCHEMA,
 }
 
 
@@ -605,7 +603,7 @@ TABLE_DEPARTMENTS = {
     "defect_type_aliases": "quality",
     "defect_records": "quality",
     "wafer_maps": "quality",
-    **APPLICATION_TABLES,
+    **{name: db for name, db in APPLICATION_TABLES.items() if db != "personal"},
 }
 
 MIGRATION_ORDER = tuple(TABLE_DEPARTMENTS)

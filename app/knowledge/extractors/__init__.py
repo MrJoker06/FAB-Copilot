@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Callable
 
-from ..contracts import ExtractedSection, PersonalKnowledgeError
+from ..document_contracts import ExtractedSection, DocumentError
 from .image import extract_image
 from .office import extract_office
 from .pdf import extract_pdf
@@ -42,4 +42,4 @@ def extract_sections(
             max_rendered_pixels=max_rendered_pixels,
             extract_image_result=extract_image_result,
         )
-    raise PersonalKnowledgeError(415, "UNSUPPORTED_FILE_TYPE", "当前不支持该文件类型")
+    raise DocumentError(415, "UNSUPPORTED_FILE_TYPE", "当前不支持该文件类型")

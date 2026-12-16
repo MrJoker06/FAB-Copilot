@@ -184,6 +184,41 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS shift_messages (
+    id TEXT PRIMARY KEY, tenant TEXT NOT NULL, department TEXT NOT NULL,
+    kind TEXT NOT NULL, author TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+    next_step TEXT NOT NULL, equipment TEXT NOT NULL, lot TEXT NOT NULL,
+    observed TEXT NOT NULL, work_date TEXT NOT NULL, shift TEXT NOT NULL,
+    created TEXT NOT NULL, updated TEXT NOT NULL, status TEXT NOT NULL, assignee TEXT NOT NULL DEFAULT '',
+    version INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, expires TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_shift_messages_scope ON shift_messages(tenant,department,updated);
+CREATE TABLE IF NOT EXISTS shift_events (
+    id TEXT NOT NULL REFERENCES shift_messages(id), seq INTEGER NOT NULL,
+    tenant TEXT NOT NULL, actor TEXT NOT NULL, operation_id TEXT NOT NULL,
+    action TEXT NOT NULL, body TEXT NOT NULL, created TEXT NOT NULL, image_id TEXT,
+    PRIMARY KEY(id,seq), UNIQUE (tenant,actor,operation_id)
+);
+CREATE TABLE IF NOT EXISTS shift_reads (
+    id TEXT NOT NULL REFERENCES shift_messages(id), reader TEXT NOT NULL,
+    seq INTEGER NOT NULL, PRIMARY KEY(id,reader)
+);
+CREATE TABLE IF NOT EXISTS shift_images (
+    image_id TEXT PRIMARY KEY, id TEXT NOT NULL REFERENCES shift_messages(id),
+    mime TEXT NOT NULL, payload BYTEA NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chat_attachments (
+    attachment_id TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL, owner_user_id TEXT NOT NULL,
+    session_id TEXT REFERENCES chat_sessions(session_id) ON DELETE CASCADE,
+    message_id INTEGER REFERENCES chat_messages(message_id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL, mime TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_attachment_owner ON chat_attachments(tenant_id,owner_user_id,session_id);
+CREATE TABLE IF NOT EXISTS chat_attachment_data (
+    attachment_id TEXT PRIMARY KEY REFERENCES chat_attachments(attachment_id) ON DELETE CASCADE,
+    payload BYTEA NOT NULL
+);
 CREATE TABLE IF NOT EXISTS agent_runs (
     run_id TEXT PRIMARY KEY,
     session_id TEXT NOT NULL REFERENCES chat_sessions(session_id) ON DELETE CASCADE,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import weakref
 
@@ -14,13 +15,39 @@ def _verified(principal):
     return getattr(principal, "authentication_scheme", None) == "verified"
 
 
+# The retired service emitted PERSONAL-<chunk UUID>. Keep short legacy IDs in
+# structured references and citations, without matching ordinary hyphenated text.
+_PRIVATE_CITATION = re.compile(
+    r"(?:PERSONAL-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|"
+    r"[\[【]\s*(?:来源\s*[:：]?\s*)?PERSONAL-)",
+    re.IGNORECASE,
+)
+
+
+def retired_reference(value):
+    """Legacy personal locators override even a previously valid saved receipt."""
+    if isinstance(value, dict):
+        if value.get("source_type") == "personal":
+            return True
+        for name, item in value.items():
+            if name in {"reference_id", "reference_ids", "source_ref", "selected_reference_ids"}:
+                ids = item if isinstance(item, (list, tuple)) else (item,)
+                if any(isinstance(ref, str) and ref.strip().upper().startswith("PERSONAL-") for ref in ids):
+                    return True
+            if retired_reference(item):
+                return True
+        return False
+    if isinstance(value, (list, tuple)):
+        return any(retired_reference(item) for item in value)
+    return isinstance(value, str) and bool(_PRIVATE_CITATION.search(value))
+
+
 def _sources_allowed(principal, sources):
     from ..core.settings import get_settings
     from ..knowledge.search_contracts import factory_reference_allowed
     from ..knowledge.search_registry import get_factory_catalog_backend
-    from ..personal_knowledge_runtime.service import get_personal_chunk
 
-    if not isinstance(sources, list):
+    if not isinstance(sources, list) or retired_reference(sources):
         return False
     name = get_settings().factory_search_backend
     backend = None
@@ -29,10 +56,12 @@ def _sources_allowed(principal, sources):
             return False
         source_type = source.get("source_type")
         if source_type == "personal":
-            chunk = source.get("chunk_id")
-            if not isinstance(chunk, str) or not get_personal_chunk(chunk, principal.knowledge_owner_id):
-                return False
+            return False  # Retained historical references cannot be reauthorized.
+        elif source_type in {"knowledge", "case"} and name == "sqlite" and source.get("knowledge_source_id"):
+            return False
         elif source_type in {"knowledge", "case"} and name != "sqlite":
+            if not _tool_allowed(principal, "search_knowledge"):
+                return False
             if backend is None:
                 backend = get_factory_catalog_backend(name)
             if not factory_reference_allowed(backend, principal, source):
@@ -71,7 +100,7 @@ def _access_claims(result):
         if source.get("source_type") in {"knowledge", "case", "personal"}:
             yield {"source": {
                 key: source[key]
-                for key in ("source_type", "reference_id", "chunk_id", "case_id")
+                for key in ("source_type", "reference_id", "chunk_id", "case_id", "knowledge_source_id", "version")
                 if key in source
             }}
     yield from result.get("context_access") or ()
@@ -97,6 +126,8 @@ def history_access_claims(principal, messages):
 
 def saved_answer_allowed(principal, result):
     """Recheck persisted capability and citation access for verified callers."""
+    if retired_reference(result):
+        return False
     if not _verified(principal):
         if reference := result.get("duty_check_ref"):
             from .shift_checklist import ChecklistError, read_check
@@ -188,6 +219,8 @@ def make_result_access_run(session_id, run_id):
         )
 
     def authorize_snapshot(metadata, content):
+        if retired_reference(metadata) or retired_reference(content):
+            return False
         current = bindings.current_principal()
         tool = metadata.get("tool")
         try:

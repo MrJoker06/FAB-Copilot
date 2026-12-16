@@ -12,9 +12,11 @@
     const document = documentImpl;
     const navigator = navigatorImpl;
   function sourceNavigationAttributes(source) {
+    if (source.knowledge_source_id) {
+      return `data-governed-source="${escapeHtml(source.knowledge_source_id)}" data-version="${escapeHtml(source.version)}" data-reference="${escapeHtml(source.reference_id)}" data-kind="${escapeHtml(source.source_type)}" data-locator="${escapeHtml(source.case_id || source.chunk_id)}"`;
+    }
     const documentAttribute = source.document_id ? ` data-source-document-id="${escapeHtml(source.document_id)}"` : '';
     if (source.source_type === 'case' || source.case_id) return `data-case-id="${escapeHtml(source.case_id)}"${documentAttribute}`;
-    if (source.source_type === 'personal') return `data-personal-chunk="${escapeHtml(source.chunk_id)}"${documentAttribute}`;
     return `data-knowledge-chunk="${Number(source.chunk_id)}"${documentAttribute}`;
   }
 
@@ -193,6 +195,24 @@
     });
   }
 
+  function showImages(el, ids) {
+    if (!ids?.length || !el) return;
+    const strip = document.createElement('div');
+    strip.className = 'chat-images';
+    ids.forEach((id, index) => {
+      if (!/^img_[a-f0-9]{32}$/.test(id)) return;
+      const button = document.createElement('button');
+      button.type = 'button'; button.dataset.reuseImage = id;
+      button.title = '用此图追问';
+      const image = document.createElement('img');
+      image.alt = '图片 ' + (index+1) + ' · 点击追问';
+      image.src = '/api/chat/attachments/' + id + '?session_id=' + encodeURIComponent(deps.sessionId());
+      button.append(image);
+      strip.append(button);
+    });
+    el.append(strip);
+  }
+
   function addMessage(role, content, extra = {}) {
     const el = document.createElement('div');
     if (role === 'assistant') {
@@ -201,6 +221,7 @@
       el.className = 'message user';
       const attached = typeof extra.analysis_ref === 'string' ? `<div class="message-attachment"><span>附带共性分析 <code>${escapeHtml(extra.analysis_ref)}</code></span>${openAnalysisButton(extra.analysis_ref)}</div>` : '';
       el.innerHTML = `<div class="message-meta"><div class="message-label">我</div></div><div class="message-content">${escapeHtml(content).replace(/\n/g,'<br>')}</div>${attached}`;
+      showImages(el, extra.attachment_ids);
       bindOpenAnalysis(el);
     }
     $('#chatMessages').appendChild(el);
@@ -210,7 +231,7 @@
 
 
     return {
-      formatDuration, copyText, renderToolTrace, renderToolFailure, welcomeMarkup, sourceNavigationAttributes, sourceLink,
+      showImages, formatDuration, copyText, renderToolTrace, renderToolFailure, welcomeMarkup, sourceNavigationAttributes, sourceLink,
       sourceReferenceMap, renderSourcePanel, inlineMarkdown, markdownCells, renderMarkdown,
       renderAssistantInto, addMessage, renderAnalysisRefs,
     };

@@ -6,13 +6,13 @@
 
 ## 本地启动
 
-需要 Python 3.11 或以上。首次启动会初始化隔离的本地实例。浏览器访问 http://127.0.0.1:8888，管理页面在 `/admin`，健康检查在 `/api/health`。
+需要 Python 3.11 或以上。以下命令使用基础安装，可运行工作台、聊天图片和共享文字资料。首次启动会初始化隔离的本地实例。浏览器访问 http://127.0.0.1:8888，管理页面在 `/admin`，健康检查在 `/api/health`。
 
 **Windows（PowerShell）**
 
 ```powershell
 py -3 -m venv .venv-win
-.\.venv-win\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv-win\Scripts\python.exe -m pip install -r requirements-base.txt
 .\run.bat
 ```
 
@@ -20,9 +20,11 @@ py -3 -m venv .venv-win
 
 ```bash
 python3 -m venv .venv-linux
-.venv-linux/bin/python -m pip install -r requirements.txt
+.venv-linux/bin/python -m pip install -r requirements-base.txt
 bash run.sh
 ```
+
+共享资料含扫描件或图片文字时，可改用 `requirements.txt` 完整安装，或在基础环境中追加 `python -m pip install -r requirements-ocr.txt`。保留三个清单在同一目录。现有完整环境无需卸包。可设 `FAB_SHARED_OCR=off` 停用识别，无法完整提取的资料会提示失败。聊天图片由获准的视觉模型处理，不依赖 OCR。
 
 默认从当前 Git 提交建立源码快照。开发时给启动命令附加 `--source-mode worktree`，即可从工作树运行。首轮联调可附加 `--seed-days 3` 加快样例数据初始化，或用 `--port 8890` 避开已有实例。
 
@@ -33,6 +35,13 @@ bash run.sh
 开班检查、检查项追问和历史引用共用服务端配置 `FAB_DUTY_CHECKLIST_SOURCE`。未配置时开班检查显示来源不可用，其他页面可继续使用。正式环境需将此项设为已安装的 `fab_agent.shift_checklists` 提供方名称。
 
 仅在本地使用合成数据时，可在启动前设置该变量为 `gan`，读取同一批 GaN v2 模拟履历。旧数据不会自动转为 v2，请在独立空实例试用。`demo` 仅供查看固定样例。
+
+### 知识、聊天图片与交接
+
+- **升级前**，停服并备份原实例、文档、索引、数据库、模型配置和凭据。个人知识库已停用，旧接口通过认证后返回 410，含旧个人引用的会话受限只读。保留旧资料，不自动删除或转为共享。回退时成套恢复原程序和备份，避免新旧实例共写。
+- **SOP 与历史案例**可继续使用已有工厂知识与共享资料。由部署端设置 `FAB_KNOWLEDGE_PORTAL_ORIGINS` 允许的来源，管理员再设置知识页面、备用入口和部门。先验证登录、退出和换人隔离。无法嵌入时可独立打开。助手检索另需在后端注册受信的检索适配器、提供用户凭据签发机制、用 `FAB_FACTORY_SEARCH_BACKEND` 选择来源并授权 `search_knowledge`。
+- **聊天图片**仅在已核验的内部部署上启用。`FAB_CHAT_VISION_DEPLOYMENTS` 默认无授权。登记条目须与所选模型的 `model_id`、`provider_model`、`api_format`、`base_url` 完全匹配，提供正整数 `max_image_tokens` 上界并通过双图兼容性检查。仅支持回环或私网 IP 地址，需配置有效上下文窗口。图片只随获准的请求发送，不进入共享索引。
+- **留言板**默认关闭。启用工号身份后，按逗号在 `FAB_SHIFT_BOARD_DEPARTMENTS` 列出开放部门。主部门同事可回复、接手、交接和解决事项，开班页显示待跟进内容。确认使用东八区 08 时和 20 时交班后再设 `FAB_SHIFT_BOARD_SCHEDULE=day-night`。助手读取留言还需登记并授权 `list_shift_messages` 与 `get_shift_message`。
 
 ### 部署配置
 

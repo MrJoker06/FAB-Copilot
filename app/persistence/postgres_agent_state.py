@@ -13,6 +13,12 @@ SCHEMA = "agent"
 TABLES = (
     ("chat_sessions", ("session_id",)),
     ("chat_messages", ("message_id",)),
+    ("shift_messages", ("id",)),
+    ("shift_events", ("id", "seq")),
+    ("shift_reads", ("id", "reader")),
+    ("shift_images", ("image_id",)),
+    ("chat_attachments", ("attachment_id",)),
+    ("chat_attachment_data", ("attachment_id",)),
     ("agent_runs", ("run_id",)),
     ("agent_tool_events", ("tool_event_id",)),
     ("agent_execution_plans", ("run_id",)),
@@ -95,8 +101,9 @@ def initialize(dsn):
         versions = connection.execute("SELECT version FROM agent_state_version").fetchall()
         if versions and versions != [(SCHEMA_VERSION,)]:
             raise RuntimeError("Unsupported PostgreSQL Agent state schema")
+        # v1 additions are idempotent and also needed by existing installations.
+        connection.execute(schema_sql())
         if not versions:
-            connection.execute(schema_sql())
             connection.execute("INSERT INTO agent_state_version(version) VALUES (%s)", (SCHEMA_VERSION,))
         connection.execute(_REQUEST_LEASE_SCHEMA)
 

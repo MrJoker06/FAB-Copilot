@@ -4,7 +4,7 @@ import csv
 import re
 from pathlib import Path
 
-from ..contracts import ExtractedSection
+from ..document_contracts import ExtractedSection
 
 
 def text_sections(text: str, default_title: str, markdown: bool = False) -> list[ExtractedSection]:

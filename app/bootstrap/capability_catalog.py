@@ -19,6 +19,7 @@ from app.skills.contracts import SkillPackageError
 from app.skills.standard import inspect_skill
 from app.skills.versions import parse_version_requirement
 
+from ..tools.shift_messages import DEFINITIONS as BOARD_TOOLS, bind as bind_board
 from .tool_definitions import BUILTIN_TOOLS
 
 _DEFAULT_ENABLED = frozenset(name for name, tool in BUILTIN_TOOLS.items() if tool.default_enabled)
@@ -34,7 +35,7 @@ class InstalledTool:
 @lru_cache(maxsize=1)
 def plugin_tools():
     tools = {}
-    reserved = BUILTIN_TOOLS.keys() | {
+    reserved = BUILTIN_TOOLS.keys() | BOARD_TOOLS.keys() | {
         "submit_analysis",
         "read_tool_result",
         "query_manufacturing_data",
@@ -175,16 +176,29 @@ def workflow_for(manifest):
 
 
 def tool_allowed(name, principal, rules=None):
+    if name in BOARD_TOOLS:
+        from ..conversation.shift_messages import boards
+        if getattr(principal, "main_department", None) not in boards(principal):
+            return False
+        modules = (principal.main_department,)
+    else:
+        modules = capability_departments(principal)
     rules = policies() if rules is None else rules
     rule = rules.get(("tool", name))
     if rule is None:
         return name in _DEFAULT_ENABLED
-    return permitted(rule, capability_departments(principal))
+    return permitted(rule, modules)
 
 
 def installed_tools():
     """Installed implementations, independently of route selection and registration grants."""
-    return {**BUILTIN_TOOLS, **plugin_tools()}
+    def install(name):
+        def binding(settings, principal):
+            from .shift_chat import read_board
+            return bind_board(name, read_board)
+        return InstalledTool(BOARD_TOOLS[name], frozenset({"shift_board"}), binding)
+
+    return {**BUILTIN_TOOLS, **plugin_tools(), **{name: install(name) for name in BOARD_TOOLS}}
 
 
 def tool_version(name):

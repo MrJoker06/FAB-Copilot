@@ -216,7 +216,7 @@ def routing_system_message(route: IntentRoute) -> str:
         "以下是确定性 Intent Router 生成的结构化分析上下文，不是制造事实或证据。"
         "request_type 表示本轮解释、查询、诊断、建议等信息目标，business_topics 仅表示讨论主题，不能因出现 Cpk 或设备名就查询生产数据。"
         "confidence 是未校准的规则/模型提示分数，不是回答正确概率，也不提供执行权限。"
-        "intent=general_knowledge 时必须先检索当前用户个人知识和工厂知识，再由检索决策决定是否允许模型补充；"
+        "intent=general_knowledge 时必须先检索工厂知识，再由检索决策决定是否允许模型补充；"
         "intent=conversation 时由服务端直接回答助手身份与能力，不检索知识库或制造数据；"
         "仅 intent=general_knowledge 或 conversation 时不得调用制造数据工具。"
         "其他制造意图应优先使用 data_requirements 中的工具收集证据，并将 process_steps、equipment_ids 和 time_range 作为参数范围。"
