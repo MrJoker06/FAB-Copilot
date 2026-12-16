@@ -2,7 +2,7 @@
 ========
 B002 至 2026-12-16 身份认证 V2.1 本地候选，累计含 Tool 大结果卸载、员工登录与授权、Tool/Skill 目录、第一批装配整改和第二批制造资产目录。
 - Python 原版本范围保留。Windows 和 Linux/WSL 的 requirements.txt 改为引用 requirements-base.txt 与 requirements-ocr.txt。三份文件一起更新。基础包保留 python-multipart、Pillow、pypdf、python-docx、openpyxl。可选 OCR 包为 rapidocr>=3.9,<4、onnxruntime>=1.28,<2、pymupdf>=1.28,<2 及原传递依赖。按目标系统与 Python 版本准备同平台离线 wheel，不复制运行库。本轮新增的可选依赖单列如下。Node/npm 与平台不变。
-- 身份认证 V2.1 在 Windows、Linux/WSL 的 LDAPS 主机单独安装 requirements-ldap.txt，新增 ldap3 2.9.1（432192 字节）与其依赖 pyasn1 0.6.5（84807 字节）。两份通用 wheel 已用 Windows Python 3.11 离线安装。原基础、完整、OCR 清单与版本均未调整。无额外正式 Java 依赖，开发测试目录、SDK、LDIF、证书与账号不交付。
+- 身份认证 V2.1 在 Windows、Linux/WSL 的 LDAPS 主机单独安装 requirements-ldap.txt，新增 ldap3 2.9.1（432192 字节）与其依赖 pyasn1 0.6.5（84807 字节）。两份通用 wheel 已用 Windows Python 3.11 离线安装。原基础、完整、OCR 清单与版本均未调整。正式客户端、快速预览和模拟员工登录均无需 Java。开发用 Java 目录与专用入口已移除。仅开发测试清单改为引用同一 LDAP 清单，不随现场补丁安装。
 - run 强制手动认证，缺失或 off 停止。部署时配置 verified 和受信人员源，保留 FAB_INITIAL_SUPER_ADMIN_ID_NO 的原行为。浏览器非回环入口需提供单独的 HTTPS 证书和私钥绝对路径。管理权限按登录员工的 FAB 角色校验，旧固定令牌不可用。会话最长 8 小时，升级后需重新登录。
 - quick_start 仅本机独立演示，默认临时，可显式保留。应急凭据由运维独立初始化，不由补丁分发。没有新增业务表或模型配置迁移。配置、验收和回退见手册。
 - 累计存储变更包括员工登录、管理员、支援及审计。会话和独立结果库以现有 JSON 元数据登记授权依据。P4 在 capability_directory.db 中增加 Skill 导入和发布记录，发布文件位于相邻 skill-packages/。停服时配套备份。升级须沿用原模型运行库、本地模型能力配置、用户选择及凭据路径。
@@ -33,11 +33,11 @@ B002 至 2026-12-16 身份认证 V2.1 本地候选，累计含 Tool 大结果卸
 ==========
 内网基线编号 B002，现场记录见 docs/manual-update-guide.md。
 内网基线提交：2148281fc7134cfbab5a5cabd39ccfa42fcf2a2f
-开发分支：feat/launch-modes
-开发工作树起点：e8b7ef72f5db6ac2efce0773feebe71372f01330
-目标版本：源码提交 83dbccc771d793615efc0a043a9433ede6afb0bd（本地，现场未部署）
-累计补丁目标树：26f4751745ab723b8cb506911154e986c0436a35
-目标 app 目录树：f86942a46992f34aa90859971fbe78251ac27dd0
+开发分支：feat/pe-ee-duty-workspace
+开发工作树起点：88a6bfdb5e216e809bc7db372bc80bf09932927b
+目标版本：源码提交 f84a22ebe32474e36a314add026603858d3cceb6（现场未部署）
+累计补丁目标树：7a50e095adc776cc8036cc4cd2935877feebac9c
+目标 app 目录树：e6854e6c2844ba147abd10bf5b0a928c0fd4557c
 目标 frontend 目录树：11f2e5cb1cf9de837f986618bd1c9ee438fbdf50
 共 246 个交付文件，新增 63 个、修改 165 个、删除 13 个、重命名 5 个。
 此前已扩大模型登记和编辑的 JSON 导入区，编辑器与操作按钮独立排布。圆环新增最近请求的输入分类估算及输出、推理计量，按固定顺序显示四类估算用量及图标。此前已合并 Lot 聊天附件准备时的两次快照读取，执行前独立复核。无新增依赖或存储迁移。
@@ -57,7 +57,7 @@ GaN 值班 v2 新增复测、跨班设备工单和回看时间。开班、班次
 FAB-P0-1 在前一候选树 91a3eec 上更新 28 个交付路径，修正 Cpk 分组和机台范围、状态区间及页面显示。开发验收见 docs/reports/fab-p0-1-metrics.md。
 2026-12-14 修正 CP 别名与 Lot 证据问句的路由，制造总览改为按需加载。沿用上述依赖和配置。累计补丁目标树只含交付范围，按上批源码提交逐文件核对。
 
-本次从此前 5ca327e7 交付树筛选加入身份认证、启动改动及项目工作目录约定，再以 B002 为起点重新计算。正向与反向重放均已核对，产品验收与现场接入另记。
+本次从此前 26f47517 交付树筛选更新 9 个文件，移除测试目录专用分支、登录提示及预览网络例外，并注明 LDAP 安装范围。交付清单不变，仍以 B002 为起点直接比较。正向与反向重放均已核对，产品验收与现场接入另记。
 
 文件清单
 ========
@@ -400,7 +400,7 @@ index c433757971bcc3a6fed4787edef6959f34024b64..54c7777f958ee3693ad7a1c5b6794a52
  ## 实施与审查
 
 diff --git a/README.md b/README.md
-index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..50afc008dc8ad5b139c6af11634e2efeb9b9b43f 100644
+index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..91fea75638af8826f051289353465728b129609e 100644
 --- a/README.md
 +++ b/README.md
 @@ -1,6 +1,6 @@
@@ -455,7 +455,7 @@ index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..50afc008dc8ad5b139c6af11634e2efe
 +- 非回环监听必须设置 `FAB_HTTPS_CERT_FILE` 和 `FAB_HTTPS_KEY_FILE` 的绝对路径，使用服务进程可读的受保护证书链和私钥。只接受同源操作，不从代理头取得身份。若当前登录代码与源码快照不同，使用匹配的发布目录或显式指定 `--source-mode worktree` 运行当前源码，避免启动旧认证逻辑。
 +- 正式使用 LDAPS 时，在基础环境另装 `requirements-ldap.txt`。按 [.env.example](.env.example) 配置 verified、ldap、LDAPS 地址、独立 CA 绝对路径、搜索基准与只读账号，由部署环境单独注入绑定密码。登录名与规范工号可不同，字段需要现场确认。只有明确映射为 PE、EE 的可信岗位属性才提供相应开班权限。管理员由 FAB 授予。浏览器到正式站点须采用受信 HTTPS，开发回环站点仅用合成账号。
 +- `quick_start.bat` 或 `bash quick_start.sh` 在本机生成独立、一次性登录的演示超级管理员小满（MOCK014 / MFG），默认打开 PH 留言板。加 `--keep-data` 可在同一端口复用演示存储。退出后重新运行启动器进入。演示不继承正式模型、公司 RAG、业务数据与凭据。
-+- 如需多人手输模拟工号，请在独立实例显式设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时 `FAB_MOCK_EMPLOYEE_PASSWORD`，仅在本机回环地址登录。不要在正式实例切换到模拟身份。
++- 如需多人手输模拟工号，请在独立实例显式设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时 `FAB_MOCK_EMPLOYEE_PASSWORD`，仅在本机回环地址登录。模拟员工共用该临时密码，不会连接 LDAP。此模式和快速预览均无需 Java 或 LDAP 客户端。不要在正式实例切换到模拟身份。
 +- 应急管理由本机运维单独执行 `python run.py --recovery-init`，在终端设置独立应急密码。故障时执行 `python run.py --recovery`，用终端的一次性入口再输入应急密码。只提供本机诊断、独立审计、应急密码维护与退出。不会重置正式超级管理员、查询业务数据或自动修复数据库。限制 `runtime/recovery` 目录为运维账号专用。
 +
 +部署维护者用 `FAB_INITIAL_SUPER_ADMIN_ID_NO` 指定首位平台负责人的工号。本机可设为 `MOCK014`，其主部门是 MFG。当该实例的租户尚无超级管理员时，此人用本人账密登录并匹配到唯一、有效的人员记录后获任。之后由实名超级管理员在「我的权限 → 进入管理后台 → 人员与权限」查询全公司任一在职工号，选择「超级管理员」并保存。交接时先任命接手人，再撤下原负责人。部门业务准入、普通管理员管辖范围及支援仍使用七个开放部门。工程师在「我的权限」查看有效期与撤销记录。[P2 操作及验收](docs/reports/duty-employee-permissions-p2.md)
@@ -477,7 +477,32 @@ index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..50afc008dc8ad5b139c6af11634e2efe
  ```
 
  `MODEL_CONTEXT_TIMEOUT_MS` 的默认值为 15000，允许范围为 1000 至 60000 毫秒。用户开启 Thinking 时，只有主推理/答案循环会启用它；结构化上下文分类始终关闭 Thinking，并在该总时限（跨协议纠正与网络重试）到期后保守降级。审计只记录推理字符数、结束原因和 Thinking 策略，不记录 `reasoning_content` 正文。
-@@ -162,7 +180,7 @@ FTS5 trigram，输出启动位置，不创建实例、生成数据库或启动
+@@ -123,12 +141,14 @@ FAB_ADMIN_API_TOKEN=replace-with-a-long-random-admin-token
+
+ 模型连接优先读取 `FAB_MODEL_PROVIDER`、`FAB_MODEL_API_KEY`、`FAB_MODEL_BASE_URL` 和 `FAB_MODEL_NAME`。现有部署可继续使用 `DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL` 和 `DEEPSEEK_MODEL` 作为兼容回退；新配置应使用统一变量。凭据仅由服务端托管，不写入模型目录，也不会通过设置 API 或日志暴露。
+
++以下安装示例使用完整依赖和 LDAPS。先按上方说明配置目录与证书。无需 OCR 时将 `requirements.txt` 换成 `requirements-base.txt`。仅做本机模拟时省略 `-r requirements-ldap.txt`，按「选择启动入口」使用独立演示环境。
++
+ Windows（PowerShell）首次安装并启动：
+
+ ```powershell
+ cd D:\modern_agents\agents\experiment-parallel-platform
+ py -3 -m venv .venv-win
+-.\.venv-win\Scripts\python.exe -m pip install -r requirements.txt
++.\.venv-win\Scripts\python.exe -m pip install -r requirements.txt -r requirements-ldap.txt
+ .\run.bat
+ ```
+
+@@ -140,7 +160,7 @@ Linux / WSL 首次安装并启动：
+ ```bash
+ cd /path/to/experiment-parallel-platform
+ python3 -m venv .venv-linux
+-.venv-linux/bin/python -m pip install -r requirements.txt
++.venv-linux/bin/python -m pip install -r requirements.txt -r requirements-ldap.txt
+ bash run.sh
+ ```
+
+@@ -162,7 +182,7 @@ FTS5 trigram，输出启动位置，不创建实例、生成数据库或启动
  在调用脚本前设置 `FAB_PYTHON` 为该 Python 可执行文件的路径。
 
  `--port` / `PORT` 默认 8888，监听地址默认 `127.0.0.1`。启动时输出解释器、运行目录、
@@ -486,7 +511,13 @@ index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..50afc008dc8ad5b139c6af11634e2efe
  `--seed-days` 可用于独立验收环境。实例已有业务数据或历史资料时，启动器跳过生成。
  已有旧单库时，停服备份并按该实例配置源库和目标库路径，再通过 `python -m scripts.manage_databases migrate` 显式处理迁移。
  配置外部 Provider 时，启动器跳过模拟数据准备。直接启动 ASGI 应用只执行所选的存储初始化和任务恢复，演示数据可通过 `python -m app.demo_data.seed --startup` 准备。
-@@ -239,10 +257,10 @@ conda run -n fab-insight-agent python -m pip install -r requirements.txt
+@@ -234,15 +254,15 @@ POST /api/settings/model
+ 如独立环境缺少依赖：
+
+ ```bash
+-conda run -n fab-insight-agent python -m pip install -r requirements.txt
++conda run -n fab-insight-agent python -m pip install -r requirements.txt -r requirements-ldap.txt
+ ```
 
  ## 常用命令
 
@@ -499,7 +530,7 @@ index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..50afc008dc8ad5b139c6af11634e2efe
  ```
 
  安装测试依赖并运行快速质量门（非 `tests.system.*` Python、Node、静态 JS、RAG/OCR/Playbook 黄金集、Ready 性能基准与脱敏 Trace 回放）：
-@@ -353,7 +371,7 @@ Agent 在输出 `run_started` 后立即写入运行占位记录，计划生成
+@@ -353,7 +373,7 @@ Agent 在输出 `run_started` 后立即写入运行占位记录，计划生成
 
  个人知识库、权限隔离、上传处理，以及从 SQLite/FTS5、PostgreSQL/pgvector 到独立向量与全文检索集群的分级 RAG 方案，见 [个人知识库与分级 RAG 架构设计](docs/knowledge-base-rag-architecture.md)。当前网页可在“知识库”页面切换到“我的知识”，上传、查看处理进度、预览、下载、重试或删除个人文档。个人知识不共享；实现状态统一维护在 [RAG 与知识库 TODO](docs/todos/rag-knowledge.md)。
 
@@ -2335,10 +2366,10 @@ index bc661bf90924b3ec80515c1e1a37b5d2452d93e0..7e04780f4363c2b8fc61cbd66ea5a4e1
 +    return principal.user_id
 diff --git a/app/api/employee_login.py b/app/api/employee_login.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..2cf5639534a593d640305102fc3d9ee21fc525bf
+index 0000000000000000000000000000000000000000..e721cd864740e4c66b63f48df4be5b96cb1768c6
 --- /dev/null
 +++ b/app/api/employee_login.py
-@@ -0,0 +1,279 @@
+@@ -0,0 +1,278 @@
 +"""Employee sign-in and the HTTP boundary for full and isolated preview sessions."""
 +
 +from __future__ import annotations
@@ -2407,7 +2438,7 @@ index 0000000000000000000000000000000000000000..2cf5639534a593d640305102fc3d9ee2
 +    mock = settings.employee_login_mode == "local_mock"
 +    if (not mock and settings.employee_login_mode != "verified") or (mock and settings.require_verified_identity):
 +        raise LoginProblem(503, "EMPLOYEE_LOGIN_CONFIGURATION", "工号登录配置不可用，请联系管理员")
-+    if (mock or os.getenv("FAB_ISOLATED_MODE") == "ldap-test") and (
++    if mock and (
 +        not request.client
 +        or request.client.host not in _LOOPBACK
 +        or request.url.hostname not in _LOOPBACK
@@ -2544,8 +2575,7 @@ index 0000000000000000000000000000000000000000..2cf5639534a593d640305102fc3d9ee2
 +        label = {
 +            "preview": "本机演示 · 请使用启动器打开的一次性入口，失效后重新启动快速体验。",
 +            "local_mock": "本机模拟环境，请使用模拟工号和测试密码。",
-+            "verified": ("本机 LDAPS 验证 · 仅使用本次生成的模拟账号和密码。"
-+                         if os.getenv("FAB_ISOLATED_MODE") == "ldap-test" else "请使用本人的公司账号和密码。"),
++            "verified": "请使用本人的公司账号和密码。",
 +        }[mode]
 +        page = (frontend / "login.html").read_text(encoding="utf-8")
 +        headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
@@ -10507,11 +10537,11 @@ index 0000000000000000000000000000000000000000..1e7b9d68accff1a49e69dd3734a49a7c
 +        return NamedQuerySnapshot(query, tuple(records), source)
 diff --git a/app/demo_data/employee_directory.py b/app/demo_data/employee_directory.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..eab985d960a817568c3ca0ccc80e2c2c8cbc5031
+index 0000000000000000000000000000000000000000..9adf1c10f6e9f8c89c01d19f62e0f8099baca9b3
 --- /dev/null
 +++ b/app/demo_data/employee_directory.py
-@@ -0,0 +1,122 @@
-+"""Local LDAP simulation (bind and directory lookup), with an independent read-only duty source."""
+@@ -0,0 +1,121 @@
++"""Local mock employees with an independent read-only duty source. No LDAP connection."""
 +
 +from __future__ import annotations
 +
@@ -10524,7 +10554,6 @@ index 0000000000000000000000000000000000000000..eab985d960a817568c3ca0ccc80e2c2c
 +
 +from ..core.employee_directory import EmployeeSources
 +from ..persistence.personnel_directory import DutyRoleQuery, PersonnelQuery
-+
 +
 +# Directory identities. Membership alone grants no duty role.
 +EMPLOYEES = (
@@ -12027,38 +12056,26 @@ index 0000000000000000000000000000000000000000..8718792a0462edecb20701090f7e94d7
 +        }
 diff --git a/app/demo_data/isolated_network.py b/app/demo_data/isolated_network.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..a63a30084334ec84ecd72e93eecab11d43419132
+index 0000000000000000000000000000000000000000..02e5ec15ca5e83ed55b45a50cc021531cbd77db3
 --- /dev/null
 +++ b/app/demo_data/isolated_network.py
-@@ -0,0 +1,32 @@
-+"""Restrict Python clients in a dedicated synthetic web process to its LDAPS fixture."""
+@@ -0,0 +1,20 @@
++"""Block outbound Python connections in the isolated preview process."""
 +
 +import os
 +import socket
 +import sys
-+from urllib.parse import urlsplit
 +
 +
 +def restrict_outbound():
-+    ldap_port = None
-+    if os.environ["FAB_ISOLATED_MODE"] == "ldap-test":
-+        ldap_port = urlsplit(os.environ["FAB_LDAP_URI"]).port
-+
 +    def guard(event, args):
-+        if event == "socket.getaddrinfo":
-+            host, port = args[:2]
-+        elif event == "socket.connect":
++        if event == "socket.connect":
 +            address = args[1]
 +            # Windows asyncio implements its own wakeup pipe via socket.socketpair().
 +            if (os.name == "nt" and sys._getframe(1).f_code is getattr(socket.socketpair, "__code__", None)
 +                    and address[0] in {"127.0.0.1", "::1"}):
 +                return
-+            if not isinstance(address, tuple):
-+                raise PermissionError("本机演示不连接外部服务")
-+            host, port = address[:2]
-+        else:
-+            return
-+        if ldap_port and host in {"127.0.0.1", "::1", "localhost"} and str(port) == str(ldap_port):
++        elif event != "socket.getaddrinfo":
 +            return
 +        raise PermissionError("本机演示不连接外部服务")
 +
@@ -13879,7 +13896,7 @@ index 3aaa6dbb38fb1ef4fa18053d90afe9fe1239d6e4..562708a7120557f62a2b502d385ee927
 
  def resume_pending(*, storage_root: Path):
 diff --git a/app/main.py b/app/main.py
-index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..e3a268e3be07f660d7cb3a8245678b6d7067ee71 100644
+index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..dd58063f7757a7344e4e03d75839ebb99dfb63b0 100644
 --- a/app/main.py
 +++ b/app/main.py
 @@ -1,13 +1,14 @@
@@ -13982,7 +13999,7 @@ index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..e3a268e3be07f660d7cb3a8245678b6d
          to_thread=asyncio.to_thread,
          initialize_result_storage=initialize_result_storage,
          resume_shared_documents=resume_shared_documents,
-@@ -111,9 +118,23 @@ app = create_application(
+@@ -111,9 +118,22 @@ app = create_application(
      lifespan=lifespan,
      project_dir=PROJECT_DIR,
      frontend_static_dir=_FRONTEND_STATIC_DIR,
@@ -13992,22 +14009,21 @@ index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..e3a268e3be07f660d7cb3a8245678b6d
 +    ),
      request_audit_middleware=RequestAuditMiddleware,
  )
-+if os.environ.get("FAB_ISOLATED_MODE") in {"preview", "ldap-test"}:
++if os.environ.get("FAB_ISOLATED_MODE"):
++    if os.environ["FAB_ISOLATED_MODE"] != "preview":
++        raise RuntimeError("Unsupported FAB_ISOLATED_MODE")
 +    from .demo_data.isolated_network import restrict_outbound
 +
 +    restrict_outbound()
-+if (os.environ.get("FAB_PREVIEW_MODE") == "1" and os.environ.get("FAB_ISOLATED_MODE") == "preview"
-+        and get_settings().employee_login_mode == "local_mock"):
-+    # The isolated launcher provides a one-time ticket through its child
-+    # environment only.  Regular instances never create preview sources.
-+    from .demo_data.preview import preview_employee_sources
++    if os.environ.get("FAB_PREVIEW_MODE") == "1" and get_settings().employee_login_mode == "local_mock":
++        from .demo_data.preview import preview_employee_sources
 +
-+    app.state.preview_sources = preview_employee_sources()
++        app.state.preview_sources = preview_employee_sources()
 +app.add_exception_handler(LoginProblem, handle_access_problem)
 
 
  def error_payload(
-@@ -128,56 +149,33 @@ def error_payload(
+@@ -128,56 +148,33 @@ def error_payload(
      )
 
 
@@ -14081,7 +14097,7 @@ index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..e3a268e3be07f660d7cb3a8245678b6d
 
 
  _VERSIONED_PAGE_TEMPLATES = {
-@@ -213,15 +211,20 @@ def _register_bundles(*bundles) -> None:
+@@ -213,15 +210,20 @@ def _register_bundles(*bundles) -> None:
  _system_routes = system_router.create_router(_router_namespace)
  _enterprise_routes = enterprise_router.create_router(_router_namespace)
  _model_routes = models_router.create_router(_router_namespace)
@@ -14105,7 +14121,7 @@ index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..e3a268e3be07f660d7cb3a8245678b6d
  _register_bundles(
      _system_routes,
      _enterprise_routes,
-@@ -252,6 +255,6 @@ _include_domain_router(_session_routes.router)
+@@ -252,6 +254,6 @@ _include_domain_router(_session_routes.router)
  _publish_bundle(_session_routes)
 
 
@@ -22620,23 +22636,17 @@ index 2ff3f64f5ee0c4384ba66ac585b8bc24afbbfc03..f4f314b1db153412e81e9496a6f310d4
          "app/knowledge/search_contracts.py",
 diff --git a/fab_isolated.py b/fab_isolated.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..8165cbb42863cc4776b9415526e95329e8f857ed
+index 0000000000000000000000000000000000000000..cdb50e3b092815117695dfac70c618e46e26f610
 --- /dev/null
 +++ b/fab_isolated.py
-@@ -0,0 +1,132 @@
-+"""Build explicitly isolated environments for local FAB development modes.
-+
-+This module deliberately does not start an application.  Launchers and test
-+harnesses use it to ensure an isolated instance cannot inherit a workstation's
-+model credentials, project ``.env`` files, or application state.
-+"""
+@@ -0,0 +1,121 @@
++"""Keep the local preview separate from workstation credentials and application state."""
 +
 +from __future__ import annotations
 +
 +import os
 +from collections.abc import Mapping
 +from pathlib import Path
-+
 +
 +_PRESERVED = {
 +    "ALLUSERSPROFILE",
@@ -22690,14 +22700,9 @@ index 0000000000000000000000000000000000000000..8165cbb42863cc4776b9415526e95329
 +    mode: str,
 +    extra: Mapping[str, str] | None = None,
 +) -> dict[str, str]:
-+    """Return a clean environment whose mutable paths all live in *instance*.
-+
-+    ``mode`` is intentionally explicit.  Only ``preview`` and ``ldap-test``
-+    are accepted, so a caller cannot accidentally use this helper as a route
-+    into a regular workstation instance.
-+    """
-+    if mode not in {"preview", "ldap-test"}:
-+        raise ValueError("isolated mode must be preview or ldap-test")
++    """Return a preview environment whose mutable paths all live in *instance*."""
++    if mode != "preview":
++        raise ValueError("isolated mode must be preview")
 +    root = root.resolve()
 +    instance = instance.resolve()
 +    # Runtime instances normally live below the checkout's ignored ``runtime/``
@@ -28163,11 +28168,12 @@ index 0000000000000000000000000000000000000000..1a4afed011635c0b49ec24741c08aeeb
 +pillow>=12.3,<13
 diff --git a/requirements-ldap.txt b/requirements-ldap.txt
 new file mode 100644
-index 0000000000000000000000000000000000000000..8860221effc20f7369e978a5bf555179bda8d318
+index 0000000000000000000000000000000000000000..07b3818e1281161e77cbac7f0035d53087accfaa
 --- /dev/null
 +++ b/requirements-ldap.txt
-@@ -0,0 +1,3 @@
-+# Optional LDAPS client. Install alongside requirements-base.txt on LDAP hosts.
+@@ -0,0 +1,4 @@
++# Python LDAPS client for FAB servers using FAB_EMPLOYEE_PROVIDER=ldap.
++# Install alongside the base or full requirements. Local mock and preview do not need this file.
 +ldap3==2.9.1
 +pyasn1==0.6.5
 diff --git a/requirements-ocr.txt b/requirements-ocr.txt
@@ -28180,10 +28186,10 @@ index 0000000000000000000000000000000000000000..4c8b87d388cf9220bb65f04e67417fbb
 +onnxruntime>=1.28,<2
 +pymupdf>=1.28,<2
 diff --git a/requirements.txt b/requirements.txt
-index 0247a2cd9126cf732670436c50593546bc0be8b9..9c4c5f84610417ddbe4ad2e00a7d3d765fa3473f 100644
+index 0247a2cd9126cf732670436c50593546bc0be8b9..23657955b9095211422ad1eaed807abc2ae91da9 100644
 --- a/requirements.txt
 +++ b/requirements.txt
-@@ -1,12 +1,2 @@
+@@ -1,12 +1,3 @@
 -fastapi>=0.124,<1
 -uvicorn[standard]>=0.33,<1
 -httpx>=0.28,<1
@@ -28196,10 +28202,11 @@ index 0247a2cd9126cf732670436c50593546bc0be8b9..9c4c5f84610417ddbe4ad2e00a7d3d76
 -onnxruntime>=1.28,<2
 -pymupdf>=1.28,<2
 -pillow>=12.3,<13
++# For employee sign-in via LDAPS, install requirements-ldap.txt separately.
 +-r requirements-base.txt
 +-r requirements-ocr.txt
 diff --git a/run.py b/run.py
-index 761999f50342cdd7659de7518b9cd67efd38643d..5781c6041c4aed6243e6f335f9368a366a33b52f 100644
+index 761999f50342cdd7659de7518b9cd67efd38643d..afffbb79b718f360df883154f9fe88a3f926a558 100644
 --- a/run.py
 +++ b/run.py
 @@ -11,6 +11,7 @@ import re
@@ -28229,7 +28236,7 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..5781c6041c4aed6243e6f335f9368a36
      "requirements-test.txt",
      ".gitattributes",
      ".editorconfig",
-@@ -273,7 +275,52 @@ def _run_child(command: list[str], source: Path, environment: dict[str, str]) ->
+@@ -273,7 +275,55 @@ def _run_child(command: list[str], source: Path, environment: dict[str, str]) ->
              signal.signal(item, handler)
 
 
@@ -28252,6 +28259,9 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..5781c6041c4aed6243e6f335f9368a36
 +    from app.core.settings import get_settings
 +
 +    settings = get_settings()
++    if os.getenv("FAB_ISOLATED_MODE", "") not in {"", "preview"}:
++        print("Unsupported FAB_ISOLATED_MODE. Use quick_start for local preview.", file=sys.stderr)
++        return False
 +    if settings.employee_login_mode == "verified":
 +        try:
 +            configured_sources()
@@ -28282,7 +28292,7 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..5781c6041c4aed6243e6f335f9368a36
      if sys.version_info < (3, 11):
          print(
              "Python 3.11+ is required. Set FAB_PYTHON or create a project virtual environment.",
-@@ -288,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
+@@ -288,7 +338,7 @@ def main(argv: list[str] | None = None) -> int:
      parser.add_argument(
          "--source-mode", choices=("snapshot", "worktree"), default="snapshot"
      )
@@ -28291,7 +28301,7 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..5781c6041c4aed6243e6f335f9368a36
      args = parser.parse_args(argv)
      if not 1 <= args.port <= 65535 or args.seed_days <= 0 or not args.host:
          print("port, host and seed-days are invalid", file=sys.stderr)
-@@ -302,9 +349,6 @@ def main(argv: list[str] | None = None) -> int:
+@@ -302,9 +352,6 @@ def main(argv: list[str] | None = None) -> int:
          "pypdf",
          "docx",
          "openpyxl",
@@ -28301,7 +28311,7 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..5781c6041c4aed6243e6f335f9368a36
          "PIL",
      )
      missing = [name for name in required if importlib.util.find_spec(name) is None]
-@@ -321,7 +365,7 @@ def main(argv: list[str] | None = None) -> int:
+@@ -321,7 +368,7 @@ def main(argv: list[str] | None = None) -> int:
              connection.close()
      if missing:
          print(
@@ -28310,7 +28320,7 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..5781c6041c4aed6243e6f335f9368a36
              file=sys.stderr,
          )
          return 2
-@@ -358,6 +402,16 @@ def main(argv: list[str] | None = None) -> int:
+@@ -358,6 +405,16 @@ def main(argv: list[str] | None = None) -> int:
              )
          )
          return 0
@@ -28327,7 +28337,7 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..5781c6041c4aed6243e6f335f9368a36
      lock = InstanceLock(instance, instance.parent)
      if not lock.acquire():
          print(
-@@ -394,6 +448,16 @@ def main(argv: list[str] | None = None) -> int:
+@@ -394,6 +451,16 @@ def main(argv: list[str] | None = None) -> int:
          try:
              if args.source_mode == "snapshot":
                  source, identity = _snapshot(root, instance, commit)
@@ -28344,7 +28354,7 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..5781c6041c4aed6243e6f335f9368a36
              else:
                  instance.mkdir(parents=True, exist_ok=True)
                  source, identity = root, commit or "worktree"
-@@ -405,7 +469,6 @@ def main(argv: list[str] | None = None) -> int:
+@@ -405,7 +472,6 @@ def main(argv: list[str] | None = None) -> int:
              return 4
          for directory in (
              instance / "data" / "departments",
@@ -28352,7 +28362,7 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..5781c6041c4aed6243e6f335f9368a36
              instance / "logs" / "agent",
          ):
              directory.mkdir(parents=True, exist_ok=True)
-@@ -432,7 +495,7 @@ def main(argv: list[str] | None = None) -> int:
+@@ -432,7 +498,7 @@ def main(argv: list[str] | None = None) -> int:
          print(f"Runtime root: {instance}")
          print(f"Source mode: {args.source_mode}")
          print(f"Source root: {source}")
@@ -28361,7 +28371,7 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..5781c6041c4aed6243e6f335f9368a36
          result = _run_child(
              [
                  sys.executable,
-@@ -455,6 +518,8 @@ def main(argv: list[str] | None = None) -> int:
+@@ -455,6 +521,8 @@ def main(argv: list[str] | None = None) -> int:
                  "app.main:app",
                  "--host",
                  args.host,
