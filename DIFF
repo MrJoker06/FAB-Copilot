@@ -1,8 +1,10 @@
 依赖变更
 ========
-B002 至 2026-12-16 值班助手源码提交，累计含 Tool 大结果卸载、员工登录与授权、Tool/Skill 目录、第一批装配整改和第二批制造资产目录。
-- Python 原版本范围保留。Windows 和 Linux/WSL 的 requirements.txt 改为引用 requirements-base.txt 与 requirements-ocr.txt。三份文件一起更新。基础包保留 python-multipart、Pillow、pypdf、python-docx、openpyxl。可选 OCR 包为 rapidocr>=3.9,<4、onnxruntime>=1.28,<2、pymupdf>=1.28,<2 及原传递依赖。按目标系统与 Python 版本准备同平台离线 wheel，不复制运行库。无新增第三方包，Node/npm 与平台不变。
-- 可选配置 FAB_EMPLOYEE_LOGIN_MODE（默认 off）、FAB_INITIAL_SUPER_ADMIN_ID_NO（默认空）。local_mock 使用进程提供的测试密码，仅限本机。首位负责人可来自任一经过认证且人员表匹配的部门。之后由实名超级管理员任命，沿用现有角色表和会话库。公司认证与 Oracle 驱动待 P5。
+B002 至 2026-12-16 身份认证 V2.1 本地候选，累计含 Tool 大结果卸载、员工登录与授权、Tool/Skill 目录、第一批装配整改和第二批制造资产目录。
+- Python 原版本范围保留。Windows 和 Linux/WSL 的 requirements.txt 改为引用 requirements-base.txt 与 requirements-ocr.txt。三份文件一起更新。基础包保留 python-multipart、Pillow、pypdf、python-docx、openpyxl。可选 OCR 包为 rapidocr>=3.9,<4、onnxruntime>=1.28,<2、pymupdf>=1.28,<2 及原传递依赖。按目标系统与 Python 版本准备同平台离线 wheel，不复制运行库。本轮新增的可选依赖单列如下。Node/npm 与平台不变。
+- 身份认证 V2.1 在 Windows、Linux/WSL 的 LDAPS 主机单独安装 requirements-ldap.txt，新增 ldap3 2.9.1（432192 字节）与其依赖 pyasn1 0.6.5（84807 字节）。两份通用 wheel 已用 Windows Python 3.11 离线安装。原基础、完整、OCR 清单与版本均未调整。无额外正式 Java 依赖，开发测试目录、SDK、LDIF、证书与账号不交付。
+- run 强制手动认证，缺失或 off 停止。部署时配置 verified 和受信人员源，保留 FAB_INITIAL_SUPER_ADMIN_ID_NO 的原行为。浏览器非回环入口需提供单独的 HTTPS 证书和私钥绝对路径。管理权限按登录员工的 FAB 角色校验，旧固定令牌不可用。会话最长 8 小时，升级后需重新登录。
+- quick_start 仅本机独立演示，默认临时，可显式保留。应急凭据由运维独立初始化，不由补丁分发。没有新增业务表或模型配置迁移。配置、验收和回退见手册。
 - 累计存储变更包括员工登录、管理员、支援及审计。会话和独立结果库以现有 JSON 元数据登记授权依据。P4 在 capability_directory.db 中增加 Skill 导入和发布记录，发布文件位于相邻 skill-packages/。停服时配套备份。升级须沿用原模型运行库、本地模型能力配置、用户选择及凭据路径。
 - 此前新增可选环境变量 FAB_MANUFACTURING_DIRECTORY，Windows、Linux/WSL 均使用部署机可读的绝对 JSON 路径。目录由现场维护者另行提供，项目自带合成目录只供显式 demo/local_mock 和离线样例使用。沿用现有 SQLite 具名查询、依赖和数据库结构。
 - 此前新增可选 FAB_MOCK_PERSONNEL_DATABASE_PATH，仅显式 local_mock 使用。留空沿用内存 SQLite 测试数据；配置绝对路径时以只读方式查询现有测试库 employees(ID_NO, department, display_name)。不随包交付数据库，无需业务数据库迁移。
@@ -31,13 +33,13 @@ B002 至 2026-12-16 值班助手源码提交，累计含 Tool 大结果卸载、
 ==========
 内网基线编号 B002，现场记录见 docs/manual-update-guide.md。
 内网基线提交：2148281fc7134cfbab5a5cabd39ccfa42fcf2a2f
-开发分支：feat/pe-ee-duty-workspace
-开发工作树起点：34fc925a712cddfa0fec850e6571161bab0d15d7
-目标版本：d1e9c698d8c1b493774222d2742b9dac58eecc6a（开发分支源码提交，现场未部署）
-累计补丁目标树：5ca327e71c6159b18fdbef884d33df0a396df7e2
-目标 app 目录树：1fc3e85aa52dc07797c7d5693f692ad6d1473984
-目标 frontend 目录树：7d0a7143acf8e6e08ac804de72e31eb7a3f20452
-共 237 个交付文件，新增 54 个、修改 165 个、删除 13 个、重命名 5 个。
+开发分支：feat/launch-modes
+开发工作树起点：e8b7ef72f5db6ac2efce0773feebe71372f01330
+目标版本：源码提交 83dbccc771d793615efc0a043a9433ede6afb0bd（本地，现场未部署）
+累计补丁目标树：26f4751745ab723b8cb506911154e986c0436a35
+目标 app 目录树：f86942a46992f34aa90859971fbe78251ac27dd0
+目标 frontend 目录树：11f2e5cb1cf9de837f986618bd1c9ee438fbdf50
+共 246 个交付文件，新增 63 个、修改 165 个、删除 13 个、重命名 5 个。
 此前已扩大模型登记和编辑的 JSON 导入区，编辑器与操作按钮独立排布。圆环新增最近请求的输入分类估算及输出、推理计量，按固定顺序显示四类估算用量及图标。此前已合并 Lot 聊天附件准备时的两次快照读取，执行前独立复核。无新增依赖或存储迁移。
 第三、第四批收拢业务追问与数值核对、开班检查来源和能力说明，停止无计划时自动查总览。验收见 docs/reports/duty-runtime-cleanup.md。
 此前开发验收详见 docs/reports/model-api-format-and-context-ring.md。下方补丁已从 B002 独立严格重放到目标树，反向重放亦恢复完整 B002。现场版本仍为 B002。
@@ -55,7 +57,7 @@ GaN 值班 v2 新增复测、跨班设备工单和回看时间。开班、班次
 FAB-P0-1 在前一候选树 91a3eec 上更新 28 个交付路径，修正 Cpk 分组和机台范围、状态区间及页面显示。开发验收见 docs/reports/fab-p0-1-metrics.md。
 2026-12-14 修正 CP 别名与 Lot 证据问句的路由，制造总览改为按需加载。沿用上述依赖和配置。累计补丁目标树只含交付范围，按上批源码提交逐文件核对。
 
-本次按源码提交逐路径核对内容与模式，交付树与已验收的 5ca327e7 一致。正向与反向重放均已核对，产品验收与现场接入另记。
+本次从此前 5ca327e7 交付树筛选加入身份认证、启动改动及项目工作目录约定，再以 B002 为起点重新计算。正向与反向重放均已核对，产品验收与现场接入另记。
 
 文件清单
 ========
@@ -132,6 +134,7 @@ A  app/conversation/shift_messages.py
 A  app/core/cpk_readings.py
 A  app/core/employee_directory.py
 M  app/core/identity.py
+A  app/core/ldap_directory.py
 A  app/core/manufacturing_directory.py
 M  app/core/manufacturing_terms.py
 M  app/core/model_capabilities.py
@@ -146,7 +149,9 @@ A  app/demo_data/gan_history.py
 A  app/demo_data/gan_publish.py
 A  app/demo_data/gan_recipes.py
 A  app/demo_data/gan_shift.py
+A  app/demo_data/isolated_network.py
 A  app/demo_data/manufacturing_directory.json
+A  app/demo_data/preview.py
 M  app/demo_data/schemas.py
 M  app/demo_data/seed.py
 M  app/demo_data/shift_checklist.py
@@ -257,6 +262,8 @@ M  evaluations/mod_009_tool_sources_v1.json
 M  evaluations/mod_024_release_v1.json
 M  evaluations/module_boundaries_v1.json
 M  evaluations/portable_units_v1.json
+A  fab_isolated.py
+A  fab_recovery.py
 M  frontend/static/admin.css
 M  frontend/static/admin.html
 M  frontend/static/admin.js
@@ -289,7 +296,11 @@ M  frontend/static/thinking_control.js
 A  knowledge/GaN_cvd_recovery.md
 A  knowledge/GaN_epi_retest.md
 M  knowledge/catalog.json
+A  quick_start.bat
+A  quick_start.py
+A  quick_start.sh
 A  requirements-base.txt
+A  requirements-ldap.txt
 A  requirements-ocr.txt
 M  requirements.txt
 M  run.py
@@ -299,19 +310,34 @@ M  scripts/verify_module_release.py
 
 累计逐行补丁
 ============
-从固定 B002 直接比较到上述源码提交的交付路径，未包含测试服务、账号或数据文件。
+从固定 B002 直接比较到上述候选交付树，未包含测试服务、账号或数据文件。
 
 diff --git a/.env.example b/.env.example
-index 9c63f39e616ec8046487f7462ee59ba558d93a18..436e57dbac391b176061794a97c8ba529b145d6d 100644
+index 9c63f39e616ec8046487f7462ee59ba558d93a18..d25ff54420a872511948986a369fc4a0423890f3 100644
 --- a/.env.example
 +++ b/.env.example
-@@ -33,6 +33,21 @@ FAB_DEFAULT_USER_ID=local-user
+@@ -33,12 +33,41 @@ FAB_DEFAULT_USER_ID=local-user
  FAB_REQUIRE_IDENTITY=false
  # Enable only when an upstream ASGI authentication adapter supplies verified claims.
  FAB_REQUIRE_VERIFIED_IDENTITY=false
-+# Explicit local employee login. Set FAB_MOCK_EMPLOYEE_PASSWORD in the process
-+# environment for local_mock; use only a disposable test value on loopback.
-+FAB_EMPLOYEE_LOGIN_MODE=off
++# Standard launcher requires manual employee login. No anonymous or SSO fallback.
++# Install requirements-ldap.txt and provide the site settings through trusted deployment.
++# Inject FAB_LDAP_BIND_PASSWORD separately. Do not put secrets in this template.
++FAB_EMPLOYEE_LOGIN_MODE=verified
++FAB_EMPLOYEE_PROVIDER=ldap
++# FAB_LDAP_URI=
++# FAB_LDAP_CA_FILE=
++# FAB_LDAP_BASE_DN=
++# FAB_LDAP_BIND_DN=
++# FAB_LDAP_LOGIN_ATTRIBUTE=uid
++# FAB_LDAP_ID_ATTRIBUTE=employeeNumber
++# FAB_LDAP_NAME_ATTRIBUTE=displayName
++# FAB_LDAP_DEPARTMENT_ATTRIBUTE=ou
++# FAB_LDAP_DUTY_ATTRIBUTE=
++# Browser-facing HTTPS is separate from LDAPS. Both paths required outside loopback.
++# FAB_HTTPS_CERT_FILE=
++# FAB_HTTPS_KEY_FILE=
++# For explicit loopback-only local_mock use a disposable FAB_MOCK_EMPLOYEE_PASSWORD.
 +# Optional local_mock-only, read-only SQLite personnel database; use an absolute path.
 +# Table: employees(ID_NO TEXT, department TEXT, display_name TEXT).
 +# FAB_MOCK_PERSONNEL_DATABASE_PATH=
@@ -327,8 +353,14 @@ index 9c63f39e616ec8046487f7462ee59ba558d93a18..436e57dbac391b176061794a97c8ba52
  # Optional Agent-state PostgreSQL DSN. Empty keeps SQLite.
  FAB_AGENT_STATE_POSTGRESQL_DSN=
  FAB_MOCK_SEED=20260717
+ FAB_MOCK_VIRTUAL_LOTS=25000000
+ FAB_MOCK_CURSOR_SECRET=replace-with-a-long-random-secret
+-FAB_ADMIN_API_TOKEN=replace-with-a-long-random-admin-token
+ # Pre-publication probes; bounded to 1-60 seconds and 1024-65536 characters.
+ MODEL_COMPATIBILITY_TIMEOUT_SECONDS=12
+ MODEL_COMPATIBILITY_CONTEXT_CHARS=32768
 diff --git a/AGENTS.md b/AGENTS.md
-index c433757971bcc3a6fed4787edef6959f34024b64..6247946fbd236a3db23ad940837f17830ce74570 100644
+index c433757971bcc3a6fed4787edef6959f34024b64..54c7777f958ee3693ad7a1c5b6794a523f19ef64 100644
 --- a/AGENTS.md
 +++ b/AGENTS.md
 @@ -20,6 +20,7 @@ FAB-Agent 的产品重心是 PE / EE 值班工程师助手，后续优化优先
@@ -347,7 +379,15 @@ index c433757971bcc3a6fed4787edef6959f34024b64..6247946fbd236a3db23ad940837f1783
 
  ## 架构演进与数据处理原则
 
-@@ -78,6 +80,11 @@ git diff --check
+@@ -70,6 +72,7 @@ git diff --check
+
+ ## 环境、文件与交付
+
++- 日常开发直接使用 D 盘原项目目录，在该目录切换分支。不要自动创建额外 Git worktree。确实需要并行工作树时，先取得维护者明确确认，且仅允许落在 D 盘。当前工具无法满足目录要求时，继续使用原目录，不在 C 盘另建副本。
+ - 开发默认沿用用户已选的 WSL 环境，不在每轮重复询问终端。应用须保持原生 Windows 与 Linux/WSL 启动能力，解释器和依赖分别使用各平台环境。
+ - 当前启动入口是 `run.py`、`run.bat` 和 `run.sh`；后续可以调整，变更时同步启动说明并验证支持的平台。不能因当前在 WSL 开发而引入仅能在 WSL 启动的默认行为。
+ - 当前工作树的 Git 元数据若使用 WSL 路径，通过 WSL Git 操作；不要为了让原生 Git 可用而改写 `.git`。报告时明确实际解释器、平台和测试范围。
+@@ -78,6 +81,11 @@ git diff --check
  - 用户路径、模型/Tool 参数、外部响应与持久化输入在实际边界校验；报错与报告不得泄露凭据、内部连接信息或隐藏推理。
  - 制品按版本、成员清单、唯一归属与目标依赖锁验收；遵循用户要求，不新增自建 SHA-256 内容校验门。
  - 有授权时一个任务一个提交，明确暂存文件范围；提交前审阅实际 diff，推送后核实远程分支及工作树状态。未提交、未推送或 CI 状态缺失时如实说明，不自动关闭 Issue 或将暂缓任务标为完成。
@@ -360,7 +400,7 @@ index c433757971bcc3a6fed4787edef6959f34024b64..6247946fbd236a3db23ad940837f1783
  ## 实施与审查
 
 diff --git a/README.md b/README.md
-index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..c154be10ffa7bc3445a1821540c2501421158c11 100644
+index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..50afc008dc8ad5b139c6af11634e2efeb9b9b43f 100644
 --- a/README.md
 +++ b/README.md
 @@ -1,6 +1,6 @@
@@ -371,7 +411,12 @@ index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..c154be10ffa7bc3445a1821540c25014
 
  ## 值班工作区
 
-@@ -14,7 +14,7 @@
+@@ -10,11 +10,11 @@
+
+ 用户可在「SOP&历史case」上传资料；解析成功后立即向所有用户共享，失败资料保留状态与原因。管理员可编辑标题、类别、制程，停用或恢复共享；停用后正文和原文下载均不可用。上传资料单独保存在 `runtime/local/shared_documents/`，不写入公开展示目录，也不自动加入 RAG 索引。既有个人知识仍按原方式隔离。
+
+-完整应用通过 `/display_mock_data/` 提供公开静态展示资料；不要向该目录放置公司文档、凭据或真实业务数据。管理员首次保存前，报表目录读取 `catalog.json` 默认链接，之后以 `runtime/local/report_directory.json` 为准；Autosystem 地址仍在该 catalog 配置，当前为空。可通过 `FAB_REPORT_DIRECTORY_PATH`、`FAB_SHARED_DOCUMENTS_ROOT` 指定新功能的持久路径；启动器默认指向工作树根目录下的这些位置。模型目录、连接配置及凭据沿用原有机制。本轮不实现公司系统、LDAP 或生产权限接入，页面不额外显示「演示报表」标签。实现与验证见[工作区报告](docs/reports/pe-ee-duty-workspace.md)。
++完整应用通过 `/display_mock_data/` 提供静态展示资料。不要向该目录放置公司文档、凭据或真实业务数据。管理员首次保存前，报表目录读取 `catalog.json` 默认链接，之后以 `runtime/local/report_directory.json` 为准。可通过 `FAB_REPORT_DIRECTORY_PATH`、`FAB_SHARED_DOCUMENTS_ROOT` 指定持久路径。正式实例保留自己的模型登记和凭据。LDAPS 支持手动登录，公司目录、员工属性与岗位映射仍需现场验证。早期界面设计见[工作区报告](docs/reports/pe-ee-duty-workspace.md)。
 
  ## 已实现能力
 
@@ -400,11 +445,18 @@ index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..c154be10ffa7bc3445a1821540c25014
 
  SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据库文件位置、Journal、ATTACH/TEMP VIEW、FTS 与迁移行为不变。旧的根目录 Python 导入已退役。
 
-@@ -80,6 +82,14 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据
+@@ -80,6 +82,21 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据
 
  项目支持原生 Windows 和 Linux，WSL 也按 Linux 方式运行。需要 Python 3.11 或更高版本，依赖安装在各平台独立的虚拟环境中；无需为了启动 Windows 版本安装 WSL。
 
-+在独立本机实例验证员工登录时，设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时测试密码 `FAB_MOCK_EMPLOYEE_PASSWORD`，启动后访问 `/login`。例如用 `MOCK006` 登录应显示主部门 ET。默认模式为 `off`。双平台启动命令见[P1 登录验证](docs/reports/duty-employee-login-p1.md)。
++### 选择启动入口
++
++- `run.bat` 或 `bash run.sh` 启动完整服务。员工手输账号密码，工作台与 Admin 共用员工会话，最长 8 小时。离岗请主动退出。旧管理令牌不再用于后台登录。认证缺失、off 或认证源未就绪会阻止启动。`--check` 只检查基础运行条件。
++- 非回环监听必须设置 `FAB_HTTPS_CERT_FILE` 和 `FAB_HTTPS_KEY_FILE` 的绝对路径，使用服务进程可读的受保护证书链和私钥。只接受同源操作，不从代理头取得身份。若当前登录代码与源码快照不同，使用匹配的发布目录或显式指定 `--source-mode worktree` 运行当前源码，避免启动旧认证逻辑。
++- 正式使用 LDAPS 时，在基础环境另装 `requirements-ldap.txt`。按 [.env.example](.env.example) 配置 verified、ldap、LDAPS 地址、独立 CA 绝对路径、搜索基准与只读账号，由部署环境单独注入绑定密码。登录名与规范工号可不同，字段需要现场确认。只有明确映射为 PE、EE 的可信岗位属性才提供相应开班权限。管理员由 FAB 授予。浏览器到正式站点须采用受信 HTTPS，开发回环站点仅用合成账号。
++- `quick_start.bat` 或 `bash quick_start.sh` 在本机生成独立、一次性登录的演示超级管理员小满（MOCK014 / MFG），默认打开 PH 留言板。加 `--keep-data` 可在同一端口复用演示存储。退出后重新运行启动器进入。演示不继承正式模型、公司 RAG、业务数据与凭据。
++- 如需多人手输模拟工号，请在独立实例显式设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时 `FAB_MOCK_EMPLOYEE_PASSWORD`，仅在本机回环地址登录。不要在正式实例切换到模拟身份。
++- 应急管理由本机运维单独执行 `python run.py --recovery-init`，在终端设置独立应急密码。故障时执行 `python run.py --recovery`，用终端的一次性入口再输入应急密码。只提供本机诊断、独立审计、应急密码维护与退出。不会重置正式超级管理员、查询业务数据或自动修复数据库。限制 `runtime/recovery` 目录为运维账号专用。
 +
 +部署维护者用 `FAB_INITIAL_SUPER_ADMIN_ID_NO` 指定首位平台负责人的工号。本机可设为 `MOCK014`，其主部门是 MFG。当该实例的租户尚无超级管理员时，此人用本人账密登录并匹配到唯一、有效的人员记录后获任。之后由实名超级管理员在「我的权限 → 进入管理后台 → 人员与权限」查询全公司任一在职工号，选择「超级管理员」并保存。交接时先任命接手人，再撤下原负责人。部门业务准入、普通管理员管辖范围及支援仍使用七个开放部门。工程师在「我的权限」查看有效期与撤销记录。[P2 操作及验收](docs/reports/duty-employee-permissions-p2.md)
 +
@@ -415,7 +467,17 @@ index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..c154be10ffa7bc3445a1821540c25014
  模型配置读取项目根目录 `.env`，也兼容项目上两级目录的 `.env`；可用 `FAB_PROJECT_ENV_FILE` / `FAB_WORKSPACE_ENV_FILE` 指定。同名变量的优先级为：进程环境变量 > 项目 `.env` > 上两级目录 `.env`。未配置模型密钥也能启动页面、报表和本地规则分析；需要调用模型时再配置密钥。例如：
 
  ```dotenv
-@@ -162,7 +172,7 @@ FTS5 trigram，输出启动位置，不创建实例、生成数据库或启动
+@@ -114,7 +131,8 @@ FAB_REQUIRE_IDENTITY=false
+ FAB_MOCK_SEED=20260717
+ FAB_MOCK_VIRTUAL_LOTS=25000000
+ FAB_MOCK_CURSOR_SECRET=replace-with-a-long-random-secret
+-FAB_ADMIN_API_TOKEN=replace-with-a-long-random-admin-token
++FAB_EMPLOYEE_LOGIN_MODE=verified
++FAB_EMPLOYEE_PROVIDER=ldap
+ ```
+
+ `MODEL_CONTEXT_TIMEOUT_MS` 的默认值为 15000，允许范围为 1000 至 60000 毫秒。用户开启 Thinking 时，只有主推理/答案循环会启用它；结构化上下文分类始终关闭 Thinking，并在该总时限（跨协议纠正与网络重试）到期后保守降级。审计只记录推理字符数、结束原因和 Thinking 策略，不记录 `reasoning_content` 正文。
+@@ -162,7 +180,7 @@ FTS5 trigram，输出启动位置，不创建实例、生成数据库或启动
  在调用脚本前设置 `FAB_PYTHON` 为该 Python 可执行文件的路径。
 
  `--port` / `PORT` 默认 8888，监听地址默认 `127.0.0.1`。启动时输出解释器、运行目录、
@@ -424,7 +486,7 @@ index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..c154be10ffa7bc3445a1821540c25014
  `--seed-days` 可用于独立验收环境。实例已有业务数据或历史资料时，启动器跳过生成。
  已有旧单库时，停服备份并按该实例配置源库和目标库路径，再通过 `python -m scripts.manage_databases migrate` 显式处理迁移。
  配置外部 Provider 时，启动器跳过模拟数据准备。直接启动 ASGI 应用只执行所选的存储初始化和任务恢复，演示数据可通过 `python -m app.demo_data.seed --startup` 准备。
-@@ -239,10 +249,10 @@ conda run -n fab-insight-agent python -m pip install -r requirements.txt
+@@ -239,10 +257,10 @@ conda run -n fab-insight-agent python -m pip install -r requirements.txt
 
  ## 常用命令
 
@@ -437,6 +499,15 @@ index 274edf3083f17c6ec7ae3f73c5d868bbadb3cb04..c154be10ffa7bc3445a1821540c25014
  ```
 
  安装测试依赖并运行快速质量门（非 `tests.system.*` Python、Node、静态 JS、RAG/OCR/Playbook 黄金集、Ready 性能基准与脱敏 Trace 回放）：
+@@ -353,7 +371,7 @@ Agent 在输出 `run_started` 后立即写入运行占位记录，计划生成
+
+ 个人知识库、权限隔离、上传处理，以及从 SQLite/FTS5、PostgreSQL/pgvector 到独立向量与全文检索集群的分级 RAG 方案，见 [个人知识库与分级 RAG 架构设计](docs/knowledge-base-rag-architecture.md)。当前网页可在“知识库”页面切换到“我的知识”，上传、查看处理进度、预览、下载、重试或删除个人文档。个人知识不共享；实现状态统一维护在 [RAG 与知识库 TODO](docs/todos/rag-knowledge.md)。
+
+-当前样例尚未接入正式登录系统，个人知识所有者由服务端 `FAB_PERSONAL_KNOWLEDGE_USER_ID` 决定，客户端不能传入或修改所有者。配置 `FAB_PERSONAL_KNOWLEDGE_API_TOKEN` 后，个人知识接口必须携带对应 Bearer Token；留空时仅适合本机单用户开发。
++以上个人知识功能与下列接口清单仅记录早期设计。当前版本已停用个人文档入口，保留原有资料。访问工作台和管理端均使用员工会话，历史资料令牌不能用于登录。
+
+ 第一期上传接口：
+
 diff --git a/app/agent_runtime/assistant_capabilities.py b/app/agent_runtime/assistant_capabilities.py
 index db611d44caea7196c0f0554f4237054c5bb38ed1..d304623eb619a78dc626142748bd83410975a5ad 100644
 --- a/app/agent_runtime/assistant_capabilities.py
@@ -2228,10 +2299,10 @@ index 0000000000000000000000000000000000000000..7cf62c3ef81f80f3e823f46acd7e0faa
 +
 +    return router
 diff --git a/app/api/dependencies.py b/app/api/dependencies.py
-index bc661bf90924b3ec80515c1e1a37b5d2452d93e0..692b156d75ac12949602c7a004ab884892f110e5 100644
+index bc661bf90924b3ec80515c1e1a37b5d2452d93e0..7e04780f4363c2b8fc61cbd66ea5a4e1e951aa54 100644
 --- a/app/api/dependencies.py
 +++ b/app/api/dependencies.py
-@@ -15,17 +15,24 @@ class AuthenticationDependencies:
+@@ -15,20 +15,20 @@ class AuthenticationDependencies:
      compare_digest: Callable[[str, str], bool] = secrets.compare_digest
 
 
@@ -2246,44 +2317,58 @@ index bc661bf90924b3ec80515c1e1a37b5d2452d93e0..692b156d75ac12949602c7a004ab8848
      return deps.current_principal().knowledge_owner_id
 
 
- def current_admin(authorization: Annotated[str | None, Header()] = None, *, deps: AuthenticationDependencies) -> str:
+-def current_admin(authorization: Annotated[str | None, Header()] = None, *, deps: AuthenticationDependencies) -> str:
 -    configured_token = deps.get_settings().admin_api_token
-+    settings = deps.get_settings()
-+    if getattr(settings, "employee_login_mode", "off") != "off":
-+        principal = deps.current_principal()
-+        management = getattr(principal, "management", None)
-+        if management is None or management.role not in {"admin", "super_admin"}:
-+            raise deps.http_problem(403, "ADMIN_ACCESS_DENIED", "当前工号没有平台管理权限")
-+        return principal.user_id
-+    configured_token = settings.admin_api_token
-     if not configured_token:
-         raise deps.http_problem(503, "ADMIN_NOT_CONFIGURED", "管理端访问令牌尚未配置", False)
-     scheme, _, provided_token = (authorization or "").partition(" ")
+-    if not configured_token:
+-        raise deps.http_problem(503, "ADMIN_NOT_CONFIGURED", "管理端访问令牌尚未配置", False)
+-    scheme, _, provided_token = (authorization or "").partition(" ")
+-    if scheme.lower() != "bearer" or not deps.compare_digest(provided_token, configured_token):
+-        raise HTTPException(status_code=401, detail={"error_code": "ADMIN_AUTHENTICATION_REQUIRED", "message": "管理端访问令牌无效", "retryable": False}, headers={"WWW-Authenticate": "Bearer"})
+-    return "administrator"
++def current_admin(*, deps: AuthenticationDependencies) -> str:
++    principal = deps.current_principal()
++    management = getattr(principal, "management", None)
++    if principal.authentication_scheme != "verified" or management is None:
++        raise deps.http_problem(401, "ADMIN_AUTHENTICATION_REQUIRED", "请使用员工账号登录")
++    if management.role not in {"admin", "super_admin"}:
++        raise deps.http_problem(403, "ADMIN_ACCESS_DENIED", "当前工号没有平台管理权限")
++    return principal.user_id
 diff --git a/app/api/employee_login.py b/app/api/employee_login.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..5c40cc7ee9e5d3212cb25beee048b90edc1fdd06
+index 0000000000000000000000000000000000000000..2cf5639534a593d640305102fc3d9ee21fc525bf
 --- /dev/null
 +++ b/app/api/employee_login.py
-@@ -0,0 +1,231 @@
-+"""Employee sign-in and the HTTP boundary for the explicitly local employee mode."""
+@@ -0,0 +1,279 @@
++"""Employee sign-in and the HTTP boundary for full and isolated preview sessions."""
 +
 +from __future__ import annotations
 +
++import os
 +from dataclasses import replace
 +from pathlib import Path
 +
 +from fastapi import APIRouter, HTTPException, Request
-+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
++from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 +from pydantic import BaseModel, ConfigDict, Field, SecretStr
 +from starlette.concurrency import run_in_threadpool
 +
-+from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem, require_department_access
-+from ..core.identity import Principal, current_principal, live_identity, reset_principal, set_principal
++from ..core.employee_directory import (
++    OPEN_DEPARTMENTS,
++    LoginProblem,
++    configured_sources,
++    require_department_access,
++)
++from ..core.identity import (
++    Principal,
++    current_principal,
++    live_identity,
++    reset_principal,
++    set_principal,
++)
 +from ..core.identity_contracts import IdentityClaims
 +from ..persistence.employee_access import EmployeeAccess
 +from ..persistence.employee_sessions import SESSION_SECONDS, EmployeeSessions
 +from ..telemetry.audit import current_request_id
-+
 +
 +COOKIE = "fab_employee_session"
 +_LOOPBACK = {"127.0.0.1", "::1", "localhost"}
@@ -2319,17 +2404,14 @@ index 0000000000000000000000000000000000000000..5c40cc7ee9e5d3212cb25beee048b90e
 +
 +
 +def _check_request(request: Request, settings) -> None:
-+    if (
-+        settings.employee_login_mode != "local_mock"
-+        or settings.require_verified_identity
-+    ):
-+        raise LoginProblem(
-+            503, "EMPLOYEE_LOGIN_CONFIGURATION", "工号登录配置不可用，请联系管理员"
-+        )
-+    if (
++    mock = settings.employee_login_mode == "local_mock"
++    if (not mock and settings.employee_login_mode != "verified") or (mock and settings.require_verified_identity):
++        raise LoginProblem(503, "EMPLOYEE_LOGIN_CONFIGURATION", "工号登录配置不可用，请联系管理员")
++    if (mock or os.getenv("FAB_ISOLATED_MODE") == "ldap-test") and (
 +        not request.client
 +        or request.client.host not in _LOOPBACK
 +        or request.url.hostname not in _LOOPBACK
++        or any(key == "forwarded" or key.startswith("x-forwarded-") for key in request.headers)
 +    ):
 +        raise LoginProblem(403, "EMPLOYEE_MOCK_LOCAL_ONLY", "模拟登录仅供本机访问")
 +    if _IDENTITY_HEADERS.intersection(request.headers):
@@ -2358,9 +2440,26 @@ index 0000000000000000000000000000000000000000..5c40cc7ee9e5d3212cb25beee048b90e
 +    if path.startswith("/static/") or path == "/favicon.ico":
 +        await app(scope, receive, send)
 +        return
-+    request.state.employee_sources = sources_factory()
++    preview = getattr(request.app.state, "preview_sources", None)
++    verified = settings.employee_login_mode == "verified"
++    try:
++        sources = await run_in_threadpool(configured_sources) if verified else preview or sources_factory()
++    except LoginProblem as error:
++        await _problem(error)(scope, receive, send)
++        return
++    request.state.employee_sources = sources
++    request.state.preview = preview is not None and not verified
++    request.state.employee_mode = settings.employee_login_mode
++    realm = "verified:" if verified else ""
++    cookie_name = "fab_verified_session" if verified else COOKIE
++    if request.state.preview:
++        # A retained preview database may keep old rows, but a new launcher
++        # nonce gives every process its own session-hash realm.
++        realm = "preview:" + os.environ["FAB_PREVIEW_READY_NONCE"] + ":"
++        cookie_name = "fab_preview_" + settings.enterprise_default_tenant_id
++    request.state.cookie_name = cookie_name
 +    sessions = EmployeeSessions(
-+        settings.agent_database_path, settings.enterprise_default_tenant_id
++        settings.agent_database_path, settings.enterprise_default_tenant_id, realm=realm
 +    )
 +    request.state.employee_sessions = sessions
 +    access = EmployeeAccess(sessions.path, sessions.tenant)
@@ -2369,7 +2468,7 @@ index 0000000000000000000000000000000000000000..5c40cc7ee9e5d3212cb25beee048b90e
 +    if path in _PUBLIC:
 +        await app(scope, receive, send)
 +        return
-+    cookie = request.cookies.get(COOKIE, "")
++    cookie = request.cookies.get(request.state.cookie_name, "")
 +
 +    def resolve():
 +        employee_id, department = sessions.resolve(cookie, request.state.employee_sources.department)
@@ -2383,12 +2482,20 @@ index 0000000000000000000000000000000000000000..5c40cc7ee9e5d3212cb25beee048b90e
 +            modules = tuple(sorted(OPEN_DEPARTMENTS, key=lambda d: (d != department, d)))
 +        else:
 +            modules = (department,)
-+        claims = IdentityClaims(sessions.tenant, employee_id, authentication_scheme="verified", modules=modules)
++        # Re-read the duty assignment even when the session's directory cache is fresh.
++        jobs = sources.duty_roles(employee_id, department)
++        claims = IdentityClaims(
++            sessions.tenant, employee_id, roles=("analyst", *(jobs or ())),
++            authentication_scheme="verified", modules=modules,
++        )
 +        return replace(
 +            Principal.from_claims(claims),
 +            support_departments=support,
 +            management=management,
 +            main_department=department,
++            duty_department=("PH" if request.state.preview else department) if jobs else None,
++            isolated_preview=request.state.preview,
++            duty_lookup_failed=jobs is None,
 +        )
 +
 +    try:
@@ -2433,8 +2540,20 @@ index 0000000000000000000000000000000000000000..5c40cc7ee9e5d3212cb25beee048b90e
 +        require_mode(request)
 +        if frontend is None or not (frontend / "login.html").is_file():
 +            raise HTTPException(404, "Frontend is not installed")
-+        return FileResponse(
-+            frontend / "login.html", headers={"Cache-Control": "no-store"}
++        mode = "preview" if request.state.preview else request.state.employee_mode
++        label = {
++            "preview": "本机演示 · 请使用启动器打开的一次性入口，失效后重新启动快速体验。",
++            "local_mock": "本机模拟环境，请使用模拟工号和测试密码。",
++            "verified": ("本机 LDAPS 验证 · 仅使用本次生成的模拟账号和密码。"
++                         if os.getenv("FAB_ISOLATED_MODE") == "ldap-test" else "请使用本人的公司账号和密码。"),
++        }[mode]
++        page = (frontend / "login.html").read_text(encoding="utf-8")
++        headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
++        if request.state.preview:
++            headers["X-FAB-Preview-Nonce"] = os.environ.get("FAB_PREVIEW_READY_NONCE", "")
++        return HTMLResponse(
++            page.replace("__LOGIN_MODE__", mode).replace("__LOGIN_HINT__", label),
++            headers=headers,
 +        )
 +
 +    @router.post("/api/auth/login")
@@ -2452,17 +2571,20 @@ index 0000000000000000000000000000000000000000..5c40cc7ee9e5d3212cb25beee048b90e
 +                employee_id, department, request.state.initial_super_admin_id
 +            )
 +            cookie = sessions.issue(
-+                employee_id, department, checked_at, request.cookies.get(COOKIE, "")
++                employee_id, department, checked_at, request.cookies.get(request.state.cookie_name, "")
 +            )
 +        except LoginProblem as error:
 +            return _problem(error)
 +        request.state.employee_id = employee_id
++        profile = {"id_no": employee_id, "main_department": department}
++        if sources.lookup_name:
++            profile["display_name"] = sources.display_name(employee_id)
 +        response = JSONResponse(
-+            {"id_no": employee_id, "main_department": department},
++            profile,
 +            headers={"Cache-Control": "no-store"},
 +        )
 +        response.set_cookie(
-+            COOKIE,
++            request.state.cookie_name,
 +            cookie,
 +            max_age=SESSION_SECONDS,
 +            httponly=True,
@@ -2484,10 +2606,10 @@ index 0000000000000000000000000000000000000000..5c40cc7ee9e5d3212cb25beee048b90e
 +    @router.post("/api/auth/logout", status_code=204)
 +    def logout(request: Request):
 +        require_mode(request)
-+        request.state.employee_sessions.revoke(request.cookies.get(COOKIE, ""))
++        request.state.employee_sessions.revoke(request.cookies.get(request.state.cookie_name, ""))
 +        response = Response(status_code=204, headers={"Cache-Control": "no-store"})
 +        response.delete_cookie(
-+            COOKIE,
++            request.state.cookie_name,
 +            path="/",
 +            httponly=True,
 +            secure=request.url.scheme == "https",
@@ -2498,10 +2620,10 @@ index 0000000000000000000000000000000000000000..5c40cc7ee9e5d3212cb25beee048b90e
 +    return router
 diff --git a/app/api/employee_permissions.py b/app/api/employee_permissions.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..aa6af22bf1f82ac34cfa6bd932cc2aa6dc589119
+index 0000000000000000000000000000000000000000..52efd15d278106b3cae4e384bc450affc03cc727
 --- /dev/null
 +++ b/app/api/employee_permissions.py
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,125 @@
 +"""Personal permission summaries and scoped employee administration."""
 +
 +from typing import Annotated, Literal
@@ -2511,6 +2633,7 @@ index 0000000000000000000000000000000000000000..aa6af22bf1f82ac34cfa6bd932cc2aa6
 +from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 +
 +from ..core.employee_directory import LoginProblem, require_department_access
++from ..core.shift_schedule import allowed_roles
 +from ..core.identity import current_principal
 +from ..core.identity_contracts import IDENTITY_PATTERN
 +from ..persistence.employee_access import ResourceAdministration
@@ -2523,7 +2646,7 @@ index 0000000000000000000000000000000000000000..aa6af22bf1f82ac34cfa6bd932cc2aa6
 +    if user is None:
 +        user = current_principal()
 +    if user.management is None:
-+        return None  # The separate shared-token demo has already authenticated.
++        return None  # Only isolated route fixtures may lack an employee management scope.
 +    user.management.require(())
 +    return ResourceAdministration(user.user_id, user.tenant_id, user.management)
 +
@@ -2560,6 +2683,7 @@ index 0000000000000000000000000000000000000000..aa6af22bf1f82ac34cfa6bd932cc2aa6
 +        user = current_principal()
 +        profile = request.state.employee_access.profile(user.user_id, user.main_department)
 +        profile["display_name"] = request.state.employee_sources.display_name(user.user_id)
++        profile["duty_roles"] = None if user.duty_lookup_failed else list(allowed_roles(user))
 +        return JSONResponse(
 +            profile,
 +            headers={"Cache-Control": "no-store"},
@@ -3531,7 +3655,7 @@ index 8128f01896c9b2245df92011962c6d8f8bbab263..da1da631b62b1781751d756c526c9989
              "historical_case": historical_case,
              "rag_search": rag_search,
 diff --git a/app/api/routers/reports.py b/app/api/routers/reports.py
-index 5ab5cba5d92b8bf1bdcd2bf77c784e592991237b..55b2fff0c990ef43d928c5e6cc284ed481ae957c 100644
+index 5ab5cba5d92b8bf1bdcd2bf77c784e592991237b..67f3e0dc0d37ee4a51be2f6be1493851fcd865a8 100644
 --- a/app/api/routers/reports.py
 +++ b/app/api/routers/reports.py
 @@ -3,10 +3,11 @@ from __future__ import annotations
@@ -3548,7 +3672,7 @@ index 5ab5cba5d92b8bf1bdcd2bf77c784e592991237b..55b2fff0c990ef43d928c5e6cc284ed4
  from .runtime import NamespaceProvider, RouterBundle
 
 
-@@ -28,23 +29,34 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
+@@ -28,23 +29,32 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
              raise HTTPException(status_code=400, detail=str(exc)) from exc
 
      def duty_checklist(
@@ -3560,13 +3684,14 @@ index 5ab5cba5d92b8bf1bdcd2bf77c784e592991237b..55b2fff0c990ef43d928c5e6cc284ed4
      ) -> dict:
 +        response.headers["Cache-Control"] = "private, no-store"
          principal = deps()["current_principal"]()
-         roles = shift_checklist.allowed_roles(principal)
-         if not roles:
-             raise deps()["http_problem"](403, "CAPABILITY_DENIED", "当前身份无权查看开班检查", False)
+-        roles = shift_checklist.allowed_roles(principal)
+-        if not roles:
+-            raise deps()["http_problem"](403, "CAPABILITY_DENIED", "当前身份无权查看开班检查", False)
          try:
++            roles = shift_checklist.allowed_roles(principal)
              result = shift_checklist.checklist(
 -                principal, role or roles[0], work_date or datetime.now(shift_checklist.SHIFT_TZ).date(), shift,
-+                principal, role or roles[0], work_date or datetime.now(SHIFT_TZ).date(), shift, as_of=as_of,
++                principal, role or (roles[0] if roles else None), work_date or datetime.now(SHIFT_TZ).date(), shift, as_of=as_of,
              )
          except shift_checklist.ChecklistError as exc:
 -            raise deps()["http_problem"](exc.status, exc.code, str(exc), False) from None
@@ -4687,10 +4812,10 @@ index b51b32ff0150890e439eac78ed24bbd3988f1d66..00000000000000000000000000000000
 -    return await asyncio.to_thread(list_personal_job_snapshots, owner_user_id)
 diff --git a/app/api/shift_board.py b/app/api/shift_board.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..e6a25903e9969e8beafa0c29888c81fb40f4fbef
+index 0000000000000000000000000000000000000000..666e47ccbfa9ba27e1a8635e1a7aeeaf1e47450d
 --- /dev/null
 +++ b/app/api/shift_board.py
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,112 @@
 +"""Explicit employee actions on the department handover board."""
 +from datetime import date, datetime
 +from typing import Annotated, Literal
@@ -4745,7 +4870,10 @@ index 0000000000000000000000000000000000000000..e6a25903e9969e8beafa0c29888c81fb
 +    def access():
 +        user = current_principal()
 +        areas = board.boards(user)
-+        return {"departments": areas, "current": user.main_department if user.main_department in areas else "",
++        current = user.main_department if user.main_department in areas else ""
++        if getattr(user, "isolated_preview", False) and user.duty_department in areas:
++            current = user.duty_department
++        return {"departments": areas, "current": current,
 +                "managed": [d for d in areas if user.management.covers([d])],
 +                "actor": user.user_id if areas else ""}
 +
@@ -7568,11 +7696,12 @@ index 0000000000000000000000000000000000000000..5cc117745448788c416e8ac1140f091d
 +    return result
 diff --git a/app/bootstrap/shift_checklist.py b/app/bootstrap/shift_checklist.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..0f2d22788dc1299901776b21e0bdf3a325087e7e
+index 0000000000000000000000000000000000000000..51950c19486d5a27e58922f828ec9307d3bc2910
 --- /dev/null
 +++ b/app/bootstrap/shift_checklist.py
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,79 @@
 +"""Resolve the deployment-selected checklist reader on the server."""
++from dataclasses import replace
 +from datetime import date, datetime
 +from importlib.metadata import entry_points
 +import os
@@ -7581,10 +7710,20 @@ index 0000000000000000000000000000000000000000..0f2d22788dc1299901776b21e0bdf3a3
 +
 +
 +def checklist(principal, role, work_date, shift, *, as_of=None, selection=None):
-+    if role not in allowed_roles(principal):
++    jobs = allowed_roles(principal)
++    if not jobs and getattr(principal, "main_department", None):
++        raise ChecklistError(403, "DUTY_ROLE_UNASSIGNED", "主部门尚未分配开班岗位")
++    if role not in jobs:
 +        raise ChecklistError(403, "CAPABILITY_DENIED", "当前身份无权查看该岗位的开班检查")
 +    if shift not in {"day", "night"} or not 2000 <= work_date.year < 2100:
 +        raise ChecklistError(422, "VALIDATION_ERROR", "无效的班次或日期")
++    department = getattr(principal, "duty_department", None)
++    if department:
++        if (department not in principal.modules
++                or (department != principal.main_department and not principal.isolated_preview)):
++            raise ChecklistError(403, "CAPABILITY_DENIED", "当前岗位不适用于该部门")
++        # A support grant or administrator scope does not confer a second duty assignment.
++        principal = replace(principal, modules=(department,), support_departments=())
 +    name = os.getenv("FAB_DUTY_CHECKLIST_SOURCE", "").strip()
 +    if not name:
 +        raise ChecklistError(503, "SOURCE_UNAVAILABLE", "尚未配置开班检查来源。")
@@ -8972,20 +9111,22 @@ index 0000000000000000000000000000000000000000..8f9842d316aad25e070b8da11c505969
 +    return scoped_capability_reading, None
 diff --git a/app/core/employee_directory.py b/app/core/employee_directory.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..651d412bbb1601ae2efbdbb2e592122ab734636e
+index 0000000000000000000000000000000000000000..fb45482cee0d10eb9657d708d1bdb07b2590b183
 --- /dev/null
 +++ b/app/core/employee_directory.py
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,166 @@
 +"""Server-side employee admission. The personnel table supplies no credentials."""
 +
 +from __future__ import annotations
 +
 +import logging
++import os
 +from collections.abc import Callable
 +from dataclasses import dataclass
++from functools import lru_cache
++from importlib.metadata import entry_points
 +
 +from .identity_contracts import valid_identifier
-+
 +
 +OPEN_DEPARTMENTS = frozenset({"EPI", "PH", "ET", "TF", "DF", "WET", "CP"})
 +
@@ -9061,13 +9202,28 @@ index 0000000000000000000000000000000000000000..651d412bbb1601ae2efbdbb2e592122a
 +    department: Callable[[str], str]
 +    lookup_name: Callable[[str], str | None] | None = None
 +
++    # The duty view can restrict the employee, never extend directory membership.
++    shift_roles: Callable[[str, str], tuple[str, ...]] | None = None
++    check_ready: Callable[[], bool] | None = None
++
++    def duty_roles(self, employee_id: str, department: str) -> tuple[str, ...] | None:
++        """An empty assignment differs from a failed lookup. Neither grants access."""
++        try:
++            jobs = self.shift_roles(employee_id, department) if self.shift_roles else ()
++            if not isinstance(jobs, tuple) or not set(jobs) <= {"PE", "EE"}:
++                raise ValueError
++            return tuple(dict.fromkeys(jobs))
++        except Exception:  # noqa: BLE001 - third-party duty providers must fail closed without logging their payloads
++            logging.getLogger(__name__).warning("Employee duty assignment unavailable")
++            return None
++
 +    def display_name(self, employee_id: str) -> str | None:
 +        """Optional presentation data, resolved only for the signed-in employee."""
 +        if self.lookup_name is None:
 +            return None
 +        try:
 +            name = self.lookup_name(employee_id)
-+        except Exception:
++        except Exception:  # noqa: BLE001 - optional provider output must not expose personnel data in logs
 +            logging.getLogger(__name__).warning("Employee display name lookup unavailable")
 +            return None
 +        if isinstance(name, str) and name.strip():
@@ -9076,11 +9232,11 @@ index 0000000000000000000000000000000000000000..651d412bbb1601ae2efbdbb2e592122a
 +
 +    def authenticate(self, submitted_id: str, password: str) -> str:
 +        mismatch = LoginProblem(401, "EMPLOYEE_CREDENTIALS_INVALID", "工号或密码不正确")
-+        if not valid_identifier(submitted_id) or not password:
++        if not valid_identifier(submitted_id) or not password.strip():
 +            raise mismatch
 +        try:
 +            verified_id = self.verify(submitted_id, password)
-+        except Exception:
++        except Exception:  # noqa: BLE001 - never propagate a verifier's credential-bearing exception
 +            raise LoginProblem(
 +                503, "EMPLOYEE_AUTH_UNAVAILABLE", "账号认证暂不可用，请稍后重试"
 +            ) from None
@@ -9091,8 +9247,42 @@ index 0000000000000000000000000000000000000000..651d412bbb1601ae2efbdbb2e592122a
 +                503, "EMPLOYEE_AUTH_UNAVAILABLE", "认证服务返回的工号无效，请联系管理员"
 +            )
 +        return verified_id
++
++
++@lru_cache(maxsize=1)
++def verified_sources(name: str) -> EmployeeSources:
++    """Resolve one operator-installed verifier and personnel reader. Never use demo as fallback."""
++    try:
++        if not valid_identifier(name) or name.lower() in {"off", "demo", "local_mock"}:
++            raise ValueError
++        if name == "ldap":
++            from .ldap_directory import Directory
++
++            directory = Directory()
++            sources = EmployeeSources(
++                directory.verify, directory.department, directory.display_name,
++                directory.duties if directory.job else None, directory.ready,
++            )
++        else:
++            (provider,) = entry_points(group="fab_agent.employee_sources", name=name)
++            if provider.module.startswith("app.demo_data"):
++                raise ValueError
++            sources = provider.load()()
++        if not isinstance(sources, EmployeeSources) or not all(
++            callable(item) for item in (sources.verify, sources.department, sources.check_ready)
++        ) or any(item is not None and not callable(item) for item in (sources.lookup_name, sources.shift_roles)):
++            raise ValueError
++        if getattr(sources.verify, "__module__", "").startswith("app.demo_data") or sources.check_ready() is not True:
++            raise ValueError
++        return sources
++    except Exception:  # noqa: BLE001 - installed providers can raise vendor-specific configuration errors
++        raise LoginProblem(503, "EMPLOYEE_AUTH_UNAVAILABLE", "正式认证或人员源未就绪，请检查 FAB_EMPLOYEE_PROVIDER") from None
++
++
++def configured_sources() -> EmployeeSources:
++    return verified_sources(os.getenv("FAB_EMPLOYEE_PROVIDER", "").strip())
 diff --git a/app/core/identity.py b/app/core/identity.py
-index 609177ea5905224239b4984152ab47da1c32c2ee..f2a35bde09add07fee91367627b1796808a71bc7 100644
+index 609177ea5905224239b4984152ab47da1c32c2ee..d2ad7bb70a894c909159fae25aa2bf07b74dd35a 100644
 --- a/app/core/identity.py
 +++ b/app/core/identity.py
 @@ -1,7 +1,10 @@
@@ -9136,7 +9326,7 @@ index 609177ea5905224239b4984152ab47da1c32c2ee..f2a35bde09add07fee91367627b17968
 
 
  @dataclass(frozen=True)
-@@ -30,6 +51,10 @@ class Principal:
+@@ -30,6 +51,14 @@ class Principal:
      authentication_scheme: str = "demo"
 
      modules: tuple[str, ...] = ()  # Populated only by a trusted identity provider.
@@ -9144,10 +9334,14 @@ index 609177ea5905224239b4984152ab47da1c32c2ee..f2a35bde09add07fee91367627b17968
 +    management: ManagementScope | None = None
 +    # The personnel record can name a department outside the enabled business modules.
 +    main_department: str | None = None
++    # An employee job is local to its department, independent of support/management.
++    duty_department: str | None = None
++    duty_lookup_failed: bool = False
++    isolated_preview: bool = False
 
      @classmethod
      def from_claims(cls, claims: IdentityClaims) -> "Principal":
-@@ -91,15 +116,25 @@ def _valid_identifier(value: str) -> bool:
+@@ -91,15 +120,25 @@ def _valid_identifier(value: str) -> bool:
  class PrincipalContextMiddleware:
      """Resolve demo claims or consume verified claims from a server-side ASGI adapter."""
 
@@ -9175,6 +9369,166 @@ index 609177ea5905224239b4984152ab47da1c32c2ee..f2a35bde09add07fee91367627b17968
          try:
              if getattr(settings, "require_verified_identity", False):
                  claims = scope.get(VERIFIED_IDENTITY_SCOPE_KEY)
+diff --git a/app/core/ldap_directory.py b/app/core/ldap_directory.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..f498a3ad91c6001ed80abbbefbcf4cb47fae9a09
+--- /dev/null
++++ b/app/core/ldap_directory.py
+@@ -0,0 +1,154 @@
++"""Optional, read-only LDAPS employee provider. Never creates application roles."""
++
++from __future__ import annotations
++
++import os
++import re
++import ssl
++from contextlib import contextmanager
++from pathlib import Path
++from urllib.parse import urlsplit
++
++from ldap3 import BASE, NONE, SIMPLE, Connection, Server, Tls
++from ldap3.core.exceptions import LDAPException
++from ldap3.utils.conv import escape_filter_chars
++from ldap3.utils.dn import parse_dn
++
++from .identity_contracts import valid_identifier
++
++
++def _attribute(name: str, default: str) -> str:
++    value = os.getenv("FAB_LDAP_" + name + "_ATTRIBUTE", default).strip()
++    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]*", value):
++        raise ValueError("Invalid LDAP attribute")
++    return value
++
++
++class Directory:
++    """Use separate TLS connections for read-only lookup and employee bind."""
++
++    def __init__(self):
++        endpoint = urlsplit(os.environ["FAB_LDAP_URI"])
++        if (endpoint.scheme != "ldaps" or not endpoint.hostname or endpoint.username is not None
++                or endpoint.path not in ("", "/") or endpoint.query or endpoint.fragment
++                or endpoint.port == 0):
++            raise ValueError("Expected LDAPS server URI")
++        ca = Path(os.environ["FAB_LDAP_CA_FILE"])
++        if not ca.is_absolute() or not ca.is_file():
++            raise ValueError("Missing LDAP trust bundle")
++        self.server = Server(
++            endpoint.hostname, port=endpoint.port or 636, use_ssl=True,
++            tls=Tls(validate=ssl.CERT_REQUIRED, ca_certs_file=str(ca), sni=endpoint.hostname),
++            connect_timeout=4, get_info=NONE,
++        )
++        self.base = os.environ["FAB_LDAP_BASE_DN"].strip()
++        self.reader = os.environ["FAB_LDAP_BIND_DN"].strip()
++        self._password = os.environ["FAB_LDAP_BIND_PASSWORD"]
++        if not self._password or not parse_dn(self.reader) or not parse_dn(self.base):
++            raise ValueError("Missing directory configuration")
++        self.login = _attribute("LOGIN", "uid")
++        self.id_no = _attribute("ID", "employeeNumber")
++        self.name = _attribute("NAME", "displayName")
++        self.home = _attribute("DEPARTMENT", "ou")
++        self.job = _attribute("DUTY", "") if os.getenv("FAB_LDAP_DUTY_ATTRIBUTE") else None
++
++    def _connection(self, dn, password):
++        return Connection(
++            self.server, user=dn, password=password, authentication=SIMPLE,
++            auto_referrals=False, read_only=True, receive_timeout=5, check_names=False,
++        )
++
++    @contextmanager
++    def _read(self):
++        connection = self._connection(self.reader, self._password)
++        try:
++            if not connection.bind():
++                raise ConnectionError("Directory reader unavailable")
++            yield connection
++        finally:
++            connection.unbind()
++
++    def ready(self):
++        with self._read() as reader:
++            return bool(reader.search(self.base, "(objectClass=*)", BASE, attributes=["1.1"]))
++
++    @staticmethod
++    def _single(entry, attribute, *, optional=False):
++        values = entry.entry_raw_attributes.get(attribute, [])
++        if not values and optional:
++            return ""
++        if len(values) != 1:
++            raise ValueError("Missing or ambiguous directory attribute")
++        return values[0].decode("utf-8").strip()
++
++    def _lookup(self, attribute, value, fields):
++        with self._read() as reader:
++            reader.search(
++                self.base, f"({attribute}={escape_filter_chars(value)})",
++                attributes=list(dict.fromkeys([self.id_no, *fields])), size_limit=2, time_limit=4,
++            )
++            if reader.result["result"] != 0 or any(r["type"] != "searchResEntry" for r in reader.response):
++                raise ConnectionError("Incomplete employee search")
++            if not reader.entries:
++                return None
++            entry, = reader.entries
++            return entry
++
++    def verify(self, login, password):
++        if not password:
++            return None
++        account = self._lookup(self.login, login, [])
++        if account is None:
++            return None
++        connection = self._connection(account.entry_dn, password)
++        try:
++            if not connection.bind():
++                if connection.result and connection.result["result"] == 49:
++                    return None
++                raise ConnectionError("Employee bind failed")
++        finally:
++            connection.unbind()
++        employee = self._single(account, self.id_no)
++        if not valid_identifier(employee):
++            raise ValueError("Invalid employee number")
++        # A duplicate or reassigned ID must not inherit another employee's grants.
++        canonical = self._lookup(self.id_no, employee, [])
++        if canonical is None or canonical.entry_dn != account.entry_dn:
++            raise ValueError("Employee mapping changed")
++        return employee
++
++    def _employee(self, employee, fields):
++        from .employee_directory import LoginProblem
++
++        try:
++            entry = self._lookup(self.id_no, employee, fields)
++            if entry is None:
++                raise LoginProblem(403, "EMPLOYEE_NOT_LISTED", "未找到有效员工记录")
++            if self._single(entry, self.id_no) != employee:
++                raise ValueError("Inconsistent directory result")
++            return entry
++        except (LDAPException, OSError, ValueError, TypeError, KeyError):
++            raise LoginProblem(503, "PERSONNEL_UNAVAILABLE", "人员目录暂不可用") from None
++
++    def department(self, employee):
++        from .employee_directory import LoginProblem, personnel_department
++
++        entry = self._employee(employee, [self.home])
++        try:
++            return personnel_department([(self._single(entry, self.home),)])
++        except ValueError:
++            raise LoginProblem(403, "EMPLOYEE_DIRECTORY_CONFLICT", "无法确认唯一主部门") from None
++
++    def display_name(self, employee):
++        return self._single(self._employee(employee, [self.name]), self.name, optional=True)
++
++    def duties(self, employee, department):
++        if not self.job:
++            return ()
++        entry = self._employee(employee, [self.home, self.job])
++        if self._single(entry, self.home).upper() != department:
++            raise ValueError("Department changed")
++        duty = self._single(entry, self.job, optional=True).upper()
++        if duty and duty not in ("PE", "EE"):
++            raise ValueError("Unknown duty")
++        return (duty,) if duty else ()
 diff --git a/app/core/manufacturing_directory.py b/app/core/manufacturing_directory.py
 new file mode 100644
 index 0000000000000000000000000000000000000000..dad78a6f67895e414eae961f93707893db870fe5
@@ -9750,7 +10104,7 @@ index d7a6761fe1af9b6412c5a2e916cf461e681319cb..5180ab9d0aa460e0ab447df0daf0835e
      return False, "missing"
 
 diff --git a/app/core/settings.py b/app/core/settings.py
-index 3898a13e6fa9e5aee7da3e92143b9f72cb9033a8..d00c89b0bf620fb02fd3b89ead28b436fd24245b 100644
+index 3898a13e6fa9e5aee7da3e92143b9f72cb9033a8..0de672b096b53b120ad684612b6736ee140d46cb 100644
 --- a/app/core/settings.py
 +++ b/app/core/settings.py
 @@ -42,7 +42,7 @@ MODEL_API_NAMES = {
@@ -9781,7 +10135,15 @@ index 3898a13e6fa9e5aee7da3e92143b9f72cb9033a8..d00c89b0bf620fb02fd3b89ead28b436
 
 
  @dataclass(frozen=True)
-@@ -108,6 +113,8 @@ class Settings:
+@@ -100,7 +105,6 @@ class Settings:
+     enterprise_mock_seed: int
+     enterprise_mock_virtual_lots: int
+     enterprise_mock_cursor_secret: str
+-    admin_api_token: str
+     # Opt-in chat-template compatibility mode (``FAB_CHAT_TEMPLATE_COMPAT``);
+     # defaulted so explicitly constructed settings snapshots stay valid.
+     chat_template_compat: str | None = None
+@@ -108,6 +112,8 @@ class Settings:
      personal_database_path: Path | None = None
      require_verified_identity: bool = False
      agent_state_postgresql_dsn: str = ""
@@ -9790,7 +10152,7 @@ index 3898a13e6fa9e5aee7da3e92143b9f72cb9033a8..d00c89b0bf620fb02fd3b89ead28b436
 
 
  def get_settings() -> Settings:
-@@ -193,6 +200,8 @@ def get_settings() -> Settings:
+@@ -193,12 +199,13 @@ def get_settings() -> Settings:
          ).strip() or "local-user",
          enterprise_require_identity=os.getenv("FAB_REQUIRE_IDENTITY", "false").strip().lower() in {"1", "true", "yes", "on"},
          require_verified_identity=os.getenv("FAB_REQUIRE_VERIFIED_IDENTITY", "false").strip().lower() in {"1", "true", "yes", "on"},
@@ -9799,12 +10161,18 @@ index 3898a13e6fa9e5aee7da3e92143b9f72cb9033a8..d00c89b0bf620fb02fd3b89ead28b436
          agent_state_postgresql_dsn=os.getenv("FAB_AGENT_STATE_POSTGRESQL_DSN", "").strip(),
          enterprise_mock_seed=int(os.getenv("FAB_MOCK_SEED", "20260717")),
          enterprise_mock_virtual_lots=max(100_000, int(os.getenv("FAB_MOCK_VIRTUAL_LOTS", "25000000"))),
+         enterprise_mock_cursor_secret=os.getenv("FAB_MOCK_CURSOR_SECRET", "fab-insight-local-demo-secret").strip()
+         or "fab-insight-local-demo-secret",
+-        admin_api_token=os.getenv("FAB_ADMIN_API_TOKEN", "").strip(),
+         chat_template_compat=os.getenv("FAB_CHAT_TEMPLATE_COMPAT", "").strip() or None,
+         tool_result_database_path=runtime_path("FAB_TOOL_RESULT_DATABASE_PATH", "tool_results.db") if os.getenv("FAB_TOOL_RESULT_DATABASE_PATH") else agent_path.with_name("tool_results.db"),
+         personal_database_path=runtime_path("FAB_PERSONAL_DATABASE_PATH", "personal_knowledge.db") if os.getenv("FAB_PERSONAL_DATABASE_PATH") else agent_path.with_name("personal_knowledge.db"),
 diff --git a/app/core/shift_schedule.py b/app/core/shift_schedule.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..aa68b300ff39c6c0612f0d293870e6abb181ce83
+index 0000000000000000000000000000000000000000..2783c58cda41be778ba3a71479436eabcecd1a6f
 --- /dev/null
 +++ b/app/core/shift_schedule.py
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,30 @@
 +"""Shift identity and windows used by the checklist and shift data sources."""
 +
 +from datetime import datetime, time, timedelta, timezone
@@ -9823,6 +10191,8 @@ index 0000000000000000000000000000000000000000..aa68b300ff39c6c0612f0d293870e6ab
 +
 +
 +def allowed_roles(principal):
++    if getattr(principal, "duty_lookup_failed", False):
++        raise ChecklistError(503, "DUTY_ROLE_UNAVAILABLE", "岗位查询暂不可用，请稍后重试")
 +    if getattr(principal, "authentication_scheme", "") != "verified":
 +        return ROLES
 +    roles = {role.upper() for role in principal.roles}
@@ -10137,11 +10507,11 @@ index 0000000000000000000000000000000000000000..1e7b9d68accff1a49e69dd3734a49a7c
 +        return NamedQuerySnapshot(query, tuple(records), source)
 diff --git a/app/demo_data/employee_directory.py b/app/demo_data/employee_directory.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..2cb52f57539e2ef783e670eca94e159ccdcc7047
+index 0000000000000000000000000000000000000000..eab985d960a817568c3ca0ccc80e2c2c8cbc5031
 --- /dev/null
 +++ b/app/demo_data/employee_directory.py
-@@ -0,0 +1,97 @@
-+"""Offline credentials and a separate, synthetic personnel table for P1."""
+@@ -0,0 +1,122 @@
++"""Local LDAP simulation (bind and directory lookup), with an independent read-only duty source."""
 +
 +from __future__ import annotations
 +
@@ -10153,10 +10523,10 @@ index 0000000000000000000000000000000000000000..2cb52f57539e2ef783e670eca94e159c
 +from pathlib import Path
 +
 +from ..core.employee_directory import EmployeeSources
-+from ..persistence.personnel_directory import PersonnelQuery
++from ..persistence.personnel_directory import DutyRoleQuery, PersonnelQuery
 +
 +
-+# PE and EE fixtures for the enabled business departments.
++# Directory identities. Membership alone grants no duty role.
 +EMPLOYEES = (
 +    ("EPI", "MOCK001", "MOCK002"),
 +    ("PH", "MOCK003", "MOCK004"),
@@ -10165,6 +10535,16 @@ index 0000000000000000000000000000000000000000..2cb52f57539e2ef783e670eca94e159c
 +    ("DF", "MOCK009", "MOCK010"),
 +    ("WET", "MOCK011", "MOCK012"),
 +    ("CP", "MOCK015", "MOCK016"),
++)
++# Separate synthetic SQL view. No inferred role from ID, directory order or admin grants.
++_DUTY_ROWS = (
++    ("MOCK001", "EPI", "PE"), ("MOCK002", "EPI", "EE"),
++    ("MOCK003", "PH", "PE"), ("MOCK004", "PH", "EE"),
++    ("MOCK005", "ET", "PE"), ("MOCK006", "ET", "EE"),
++    ("MOCK007", "TF", "PE"), ("MOCK008", "TF", "EE"),
++    ("MOCK009", "DF", "PE"), ("MOCK010", "DF", "EE"),
++    ("MOCK011", "WET", "PE"), ("MOCK012", "WET", "EE"),
++    ("MOCK015", "CP", "PE"), ("MOCK016", "CP", "EE"),
 +)
 +# Seed display names for the isolated local personnel database.
 +_DISPLAY_NAMES = {
@@ -10219,11 +10599,21 @@ index 0000000000000000000000000000000000000000..2cb52f57539e2ef783e670eca94e159c
 +
 +
 +@contextmanager
++def mock_duty_table():
++    with closing(sqlite3.connect(":memory:")) as connection:
++        connection.execute("CREATE TABLE DUTY_ROLES (ID_NO TEXT, DEPARTMENT TEXT, DUTY_ROLE TEXT)")
++        connection.executemany("INSERT INTO DUTY_ROLES VALUES (?, ?, ?)", _DUTY_ROWS)
++        connection.execute("PRAGMA query_only=ON")
++        yield connection
++
++
++@contextmanager
 +def configured_mock_personnel_database(path: str):
 +    database = Path(path)
 +    if not database.is_absolute():
 +        raise ValueError("The local personnel database path must be absolute")
 +    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as connection:
++        connection.execute("PRAGMA query_only=ON")
 +        yield connection
 +
 +
@@ -10235,8 +10625,13 @@ index 0000000000000000000000000000000000000000..2cb52f57539e2ef783e670eca94e159c
 +    personnel = PersonnelQuery(
 +        connection_factory, "employees", "department", name_column="display_name"
 +    )
++    duty_path = os.environ.get("FAB_MOCK_DUTY_DATABASE_PATH", "").strip()
++    # Never attach the built-in assignments to a different local directory.
++    jobs = None if database else DutyRoleQuery(mock_duty_table)
++    if duty_path:
++        jobs = DutyRoleQuery(partial(configured_mock_personnel_database, duty_path))
 +    return EmployeeSources(
-+        verify_mock_credentials, personnel, lookup_name=personnel.display_name
++        verify_mock_credentials, personnel, lookup_name=personnel.display_name, shift_roles=jobs
 +    )
 diff --git a/app/demo_data/gan_history.py b/app/demo_data/gan_history.py
 new file mode 100644
@@ -11630,6 +12025,44 @@ index 0000000000000000000000000000000000000000..8718792a0462edecb20701090f7e94d7
 +            "window": {"start": _local(start), "end": _local(end)},
 +            "checks": checks,
 +        }
+diff --git a/app/demo_data/isolated_network.py b/app/demo_data/isolated_network.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..a63a30084334ec84ecd72e93eecab11d43419132
+--- /dev/null
++++ b/app/demo_data/isolated_network.py
+@@ -0,0 +1,32 @@
++"""Restrict Python clients in a dedicated synthetic web process to its LDAPS fixture."""
++
++import os
++import socket
++import sys
++from urllib.parse import urlsplit
++
++
++def restrict_outbound():
++    ldap_port = None
++    if os.environ["FAB_ISOLATED_MODE"] == "ldap-test":
++        ldap_port = urlsplit(os.environ["FAB_LDAP_URI"]).port
++
++    def guard(event, args):
++        if event == "socket.getaddrinfo":
++            host, port = args[:2]
++        elif event == "socket.connect":
++            address = args[1]
++            # Windows asyncio implements its own wakeup pipe via socket.socketpair().
++            if (os.name == "nt" and sys._getframe(1).f_code is getattr(socket.socketpair, "__code__", None)
++                    and address[0] in {"127.0.0.1", "::1"}):
++                return
++            if not isinstance(address, tuple):
++                raise PermissionError("本机演示不连接外部服务")
++            host, port = address[:2]
++        else:
++            return
++        if ldap_port and host in {"127.0.0.1", "::1", "localhost"} and str(port) == str(ldap_port):
++            return
++        raise PermissionError("本机演示不连接外部服务")
++
++    sys.addaudithook(guard)
 diff --git a/app/demo_data/manufacturing_directory.json b/app/demo_data/manufacturing_directory.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..9d392980186a9159c2fc4b31f8e186f24f93cfb7
@@ -11911,6 +12344,81 @@ index 0000000000000000000000000000000000000000..9d392980186a9159c2fc4b31f8e186f2
 +    }
 +  ]
 +}
+diff --git a/app/demo_data/preview.py b/app/demo_data/preview.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..e49e971e66c43e011e702002de1f071c8f262c89
+--- /dev/null
++++ b/app/demo_data/preview.py
+@@ -0,0 +1,69 @@
++"""One-time, loopback-only credentials for the isolated local preview."""
++
++from __future__ import annotations
++
++import os
++import secrets
++import threading
++import time
++
++from ..core.employee_directory import EmployeeSources
++from .employee_directory import mock_employee_sources
++
++
++PREVIEW_EMPLOYEE_ID = "MOCK014"
++
++
++class PreviewCredential:
++    """Allow the launcher's ticket exactly once without persisting it."""
++
++    def __init__(self, ticket: str, expires_at: float):
++        if len(ticket) < 32:
++            raise ValueError("preview ticket is missing or too short")
++        self._ticket = ticket
++        self._expires_at = expires_at
++        self._used = False
++        self._lock = threading.Lock()
++
++    def verify(self, employee_id: str, password: str) -> str | None:
++        with self._lock:
++            if self._used:
++                return None
++            if time.time() >= self._expires_at:
++                return None
++            if employee_id != PREVIEW_EMPLOYEE_ID:
++                return None
++            if not secrets.compare_digest(password, self._ticket):
++                return None
++            self._used = True
++            return PREVIEW_EMPLOYEE_ID
++
++
++def preview_employee_sources(
++    ticket: str | None = None, expires_at: float | None = None
++) -> EmployeeSources:
++    """Return only the preview administrator identity and no reusable password."""
++    raw_expiry = os.environ.get("FAB_PREVIEW_TICKET_EXPIRES_AT", "")
++    try:
++        expiry = float(raw_expiry) if expires_at is None else expires_at
++    except ValueError as error:
++        raise ValueError("preview ticket expiry is invalid") from error
++    if expiry <= time.time():
++        raise ValueError("preview ticket is expired")
++    credential = PreviewCredential(ticket or os.environ.get("FAB_PREVIEW_TICKET", ""), expiry)
++    base = mock_employee_sources()
++
++    def preview_roles(employee_id: str, department: str) -> tuple[str, ...]:
++        if employee_id == PREVIEW_EMPLOYEE_ID:
++            # The employee's personnel department remains MFG.  The preview
++            # request layer selects PH as its demo duty context.
++            return ("PE", "EE")
++        return base.duty_roles(employee_id, department) or ()
++
++    return EmployeeSources(
++        credential.verify,
++        base.department,
++        lookup_name=base.lookup_name,
++        shift_roles=preview_roles,
++        check_ready=lambda: True,
++    )
 diff --git a/app/demo_data/schemas.py b/app/demo_data/schemas.py
 index 3fa974030c5540adc914b41c39b7903b664201e0..ca8709f3e441289ac4addfd3d4c587f6ff7c4029 100644
 --- a/app/demo_data/schemas.py
@@ -13371,47 +13879,71 @@ index 3aaa6dbb38fb1ef4fa18053d90afe9fe1239d6e4..562708a7120557f62a2b502d385ee927
 
  def resume_pending(*, storage_root: Path):
 diff --git a/app/main.py b/app/main.py
-index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..e3a260a773dd82d45bfbb639f3b2f198ecf166cf 100644
+index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..e3a268e3be07f660d7cb3a8245678b6d7067ee71 100644
 --- a/app/main.py
 +++ b/app/main.py
-@@ -3,9 +3,10 @@ from __future__ import annotations
+@@ -1,13 +1,14 @@
+ from __future__ import annotations
+
  import asyncio
++import os
  import secrets
  from contextlib import asynccontextmanager
 +from functools import partial
  from typing import Annotated
 
 -from fastapi import FastAPI, Header, HTTPException, Request
-+from fastapi import Depends, FastAPI, Header, HTTPException, Request
++from fastapi import Depends, FastAPI, Header, HTTPException
  from fastapi.exceptions import RequestValidationError
- from fastapi.responses import JSONResponse
+-from fastapi.responses import JSONResponse
 
-@@ -22,7 +23,7 @@ from .api.dependencies import (
+ from .api.application import (
+     ApplicationDependencies,
+@@ -15,6 +16,10 @@ from .api.application import (
+     frontend_static_directory,
+     lifespan_for,
+ )
++from .api.capability_directory import (
++    create_router as create_capability_directory_router,
++)
++from .api.chat_images import create_router as create_chat_images_router
+ from .api.dependencies import (
+     AuthenticationDependencies,
+ )
+@@ -22,22 +27,27 @@ from .api.dependencies import (
      current_admin as _current_admin,
  )
  from .api.dependencies import (
 -    current_personal_user as _current_personal_user,
 +    current_document_user as _current_document_user,
++)
++from .api.employee_login import create_router as create_employee_login_router
++from .api.employee_login import employee_access, handle_access_problem
++from .api.employee_permissions import (
++    create_router as create_employee_permissions_router,
  )
  from .api.errors import (
      ErrorDependencies,
-@@ -35,9 +36,14 @@ from .api.errors import (
-     handlers as _error_handlers,
+     http_problem,
+ )
+ from .api.errors import (
+-    error_payload as _error_payload,
++    document_problem as _document_problem,
+ )
+ from .api.errors import (
+-    handlers as _error_handlers,
++    error_payload as _error_payload,
  )
  from .api.errors import (
 -    personal_problem as _personal_problem,
-+    document_problem as _document_problem,
++    handlers as _error_handlers,
  )
- from .api.capability_directory import create_router as create_capability_directory_router
-+from .api.employee_login import create_router as create_employee_login_router, employee_access, handle_access_problem
-+from .api.employee_permissions import create_router as create_employee_permissions_router
-+from .api.shift_board import create_router as create_board_router
-+from .api.chat_images import create_router as create_chat_images_router
+-from .api.capability_directory import create_router as create_capability_directory_router
 +from .api.knowledge_portal import create_router as create_knowledge_portal_router
  from .api.report_directory import create_router as create_report_directory_router
  from .api.routers.shared_documents import (
      create_router as create_shared_documents_router,
-@@ -48,7 +54,7 @@ from .api.runtime_dependencies import (
+@@ -48,7 +58,7 @@ from .api.runtime_dependencies import (
      RUNTIME_DEPENDENCIES,
      ChatService,
      ChatStreamService,
@@ -13420,7 +13952,7 @@ index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..e3a260a773dd82d45bfbb639f3b2f198
      PrincipalContextMiddleware,
      RequestAuditMiddleware,
      admin_router,
-@@ -64,16 +70,15 @@ from .api.runtime_dependencies import (
+@@ -64,16 +74,16 @@ from .api.runtime_dependencies import (
      lot_commonality_router,
      models_router,
      monitor_router,
@@ -13433,13 +13965,14 @@ index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..e3a260a773dd82d45bfbb639f3b2f198
      system_router,
  )
  from .api.services.history import LiveHistoryReader
++from .api.shift_board import create_router as create_board_router
 +from .core.employee_directory import LoginProblem
  from .demo_data.database import initialize as initialize_demo_storage
 +from .demo_data.employee_directory import mock_employee_sources
  from .persistence.database import initialize as initialize_application_storage
 
  # Route and service factories obtain this module namespace on every call. Publish
-@@ -91,9 +96,6 @@ def _application_dependencies() -> ApplicationDependencies:
+@@ -91,9 +101,6 @@ def _application_dependencies() -> ApplicationDependencies:
          ),
          recover_interrupted_executions=recover_interrupted_executions,
          ensure_model_catalog=ensure_model_catalog,
@@ -13449,7 +13982,7 @@ index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..e3a260a773dd82d45bfbb639f3b2f198
          to_thread=asyncio.to_thread,
          initialize_result_storage=initialize_result_storage,
          resume_shared_documents=resume_shared_documents,
-@@ -111,9 +113,12 @@ app = create_application(
+@@ -111,9 +118,23 @@ app = create_application(
      lifespan=lifespan,
      project_dir=PROJECT_DIR,
      frontend_static_dir=_FRONTEND_STATIC_DIR,
@@ -13459,73 +13992,96 @@ index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..e3a260a773dd82d45bfbb639f3b2f198
 +    ),
      request_audit_middleware=RequestAuditMiddleware,
  )
++if os.environ.get("FAB_ISOLATED_MODE") in {"preview", "ldap-test"}:
++    from .demo_data.isolated_network import restrict_outbound
++
++    restrict_outbound()
++if (os.environ.get("FAB_PREVIEW_MODE") == "1" and os.environ.get("FAB_ISOLATED_MODE") == "preview"
++        and get_settings().employee_login_mode == "local_mock"):
++    # The isolated launcher provides a one-time ticket through its child
++    # environment only.  Regular instances never create preview sources.
++    from .demo_data.preview import preview_employee_sources
++
++    app.state.preview_sources = preview_employee_sources()
 +app.add_exception_handler(LoginProblem, handle_access_problem)
 
 
  def error_payload(
-@@ -129,35 +134,35 @@ def error_payload(
+@@ -128,56 +149,33 @@ def error_payload(
+     )
 
 
- @app.exception_handler(HTTPException)
+-@app.exception_handler(HTTPException)
 -async def handle_http_error(_: Request, exc: HTTPException) -> JSONResponse:
-+async def handle_http_error(request: Request, exc: HTTPException) -> JSONResponse:
-     handler, _, _ = _error_handlers(
-         ErrorDependencies(current_request_id=current_request_id, emit=emit)
-     )
+-    handler, _, _ = _error_handlers(
+-        ErrorDependencies(current_request_id=current_request_id, emit=emit)
+-    )
 -    return await handler(_, exc)
-+    return await handler(request, exc)
++handle_http_error, handle_validation_error, handle_unexpected_error = _error_handlers(
++    ErrorDependencies(current_request_id=lambda: current_request_id(), emit=lambda *a, **kw: emit(*a, **kw))
++)
++app.add_exception_handler(HTTPException, handle_http_error)
++app.add_exception_handler(RequestValidationError, handle_validation_error)
++app.add_exception_handler(Exception, handle_unexpected_error)
 
 
- @app.exception_handler(RequestValidationError)
- async def handle_validation_error(
+-@app.exception_handler(RequestValidationError)
+-async def handle_validation_error(
 -    _: Request, exc: RequestValidationError
-+    request: Request, exc: RequestValidationError
- ) -> JSONResponse:
-     _, handler, _ = _error_handlers(
-         ErrorDependencies(current_request_id=current_request_id, emit=emit)
-     )
+-) -> JSONResponse:
+-    _, handler, _ = _error_handlers(
+-        ErrorDependencies(current_request_id=current_request_id, emit=emit)
+-    )
 -    return await handler(_, exc)
-+    return await handler(request, exc)
++def _authentication_dependencies():
++    return AuthenticationDependencies(get_settings, current_principal, http_problem, secrets.compare_digest)
 
 
- @app.exception_handler(Exception)
+-@app.exception_handler(Exception)
 -async def handle_unexpected_error(_: Request, exc: Exception) -> JSONResponse:
-+async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
-     _, _, handler = _error_handlers(
-         ErrorDependencies(current_request_id=current_request_id, emit=emit)
-     )
+-    _, _, handler = _error_handlers(
+-        ErrorDependencies(current_request_id=current_request_id, emit=emit)
+-    )
 -    return await handler(_, exc)
-+    return await handler(request, exc)
++def current_document_user(authorization: Annotated[str | None, Header()] = None) -> str:
++    return _current_document_user(authorization, deps=_authentication_dependencies())
 
 
 -def current_personal_user(
-+def current_document_user(
-     authorization: Annotated[str | None, Header()] = None,
- ) -> str:
+-    authorization: Annotated[str | None, Header()] = None,
+-) -> str:
 -    return _current_personal_user(
-+    return _current_document_user(
-         authorization,
-         deps=AuthenticationDependencies(
-             get_settings, current_principal, http_problem, secrets.compare_digest
-@@ -176,8 +181,15 @@ def current_admin(
-     )
+-        authorization,
+-        deps=AuthenticationDependencies(
+-            get_settings, current_principal, http_problem, secrets.compare_digest
+-        ),
+-    )
++def current_admin() -> str:
++    return _current_admin(deps=_authentication_dependencies())
+
+
+-def current_admin(
+-    authorization: Annotated[str | None, Header()] = None,
+-) -> str:
+-    return _current_admin(
+-        authorization,
+-        deps=AuthenticationDependencies(
+-            get_settings, current_principal, http_problem, secrets.compare_digest
+-        ),
+-    )
++def document_problem(exc: DocumentError) -> HTTPException:
++    return _document_problem(exc)
 
 
 -def personal_problem(exc: PersonalKnowledgeError) -> HTTPException:
 -    return _personal_problem(exc)
-+def document_problem(exc: DocumentError) -> HTTPException:
-+    return _document_problem(exc)
-+
-+
 +def platform_admin(actor: Annotated[str, Depends(current_admin)]) -> str:
-+    management = getattr(current_principal(), "management", None)
-+    if management is not None:
-+        management.require_super()
++    current_principal().management.require_super()
 +    return actor
 
 
  _VERSIONED_PAGE_TEMPLATES = {
-@@ -213,15 +225,20 @@ def _register_bundles(*bundles) -> None:
+@@ -213,15 +211,20 @@ def _register_bundles(*bundles) -> None:
  _system_routes = system_router.create_router(_router_namespace)
  _enterprise_routes = enterprise_router.create_router(_router_namespace)
  _model_routes = models_router.create_router(_router_namespace)
@@ -13549,7 +14105,7 @@ index c8fcab1bf325c63fe52d9d89bcf8318d09e08a6f..e3a260a773dd82d45bfbb639f3b2f198
  _register_bundles(
      _system_routes,
      _enterprise_routes,
-@@ -252,6 +269,6 @@ _include_domain_router(_session_routes.router)
+@@ -252,6 +255,6 @@ _include_domain_router(_session_routes.router)
  _publish_bundle(_session_routes)
 
 
@@ -15514,10 +16070,10 @@ index 0000000000000000000000000000000000000000..b33d40709bc7347968a8de33a5d55f54
 +            return result
 diff --git a/app/persistence/employee_sessions.py b/app/persistence/employee_sessions.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..a7d4d314f43caa77941ca5a7c6eaa1dbfd5fdf5e
+index 0000000000000000000000000000000000000000..7646b57570bf58f8285d1a68d84a19263a4c9237
 --- /dev/null
 +++ b/app/persistence/employee_sessions.py
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,110 @@
 +"""Revocable local employee logins in the instance's application state database."""
 +
 +from __future__ import annotations
@@ -15539,10 +16095,10 @@ index 0000000000000000000000000000000000000000..a7d4d314f43caa77941ca5a7c6eaa1db
 +_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 +
 +
-+def _token_key(token: str) -> str:
++def _token_key(token: str, realm: str) -> str:
 +    if not _TOKEN.fullmatch(token):
 +        raise login_required()
-+    return hashlib.blake2s(token.encode("ascii")).hexdigest()
++    return hashlib.blake2s((realm + token).encode("utf-8")).hexdigest()
 +
 +
 +@dataclass(frozen=True)
@@ -15550,6 +16106,7 @@ index 0000000000000000000000000000000000000000..a7d4d314f43caa77941ca5a7c6eaa1db
 +    path: Path
 +    tenant: str
 +    clock: Callable[[], float] = time.time
++    realm: str = ""
 +
 +    def issue(
 +        self, employee_id: str, department: str, checked_at: float, previous: str
@@ -15563,13 +16120,13 @@ index 0000000000000000000000000000000000000000..a7d4d314f43caa77941ca5a7c6eaa1db
 +            if _TOKEN.fullmatch(previous):
 +                db.execute(
 +                    "DELETE FROM employee_login_sessions WHERE token_key=? AND tenant=?",
-+                    (_token_key(previous), self.tenant),
++                    (_token_key(previous, self.realm), self.tenant),
 +                )
 +            db.execute(
 +                "INSERT INTO employee_login_sessions (token_key, tenant, id_no, department, checked_at, expires_at) "
 +                "VALUES (?, ?, ?, ?, ?, ?)",
 +                (
-+                    _token_key(token),
++                    _token_key(token, self.realm),
 +                    self.tenant,
 +                    employee_id,
 +                    department,
@@ -15583,7 +16140,7 @@ index 0000000000000000000000000000000000000000..a7d4d314f43caa77941ca5a7c6eaa1db
 +    def resolve(
 +        self, token: str, department_for: Callable[[str], str]
 +    ) -> tuple[str, str]:
-+        key = _token_key(token)
++        key = _token_key(token, self.realm)
 +        now = self.clock()
 +        with db_session(self.path) as db:
 +            row = db.execute(
@@ -15624,7 +16181,7 @@ index 0000000000000000000000000000000000000000..a7d4d314f43caa77941ca5a7c6eaa1db
 +            with db_session(self.path) as db:
 +                db.execute(
 +                    "DELETE FROM employee_login_sessions WHERE token_key=? AND tenant=?",
-+                    (_token_key(token), self.tenant),
++                    (_token_key(token, self.realm), self.tenant),
 +                )
 +                db.commit()
 diff --git a/app/persistence/execution_store.py b/app/persistence/execution_store.py
@@ -15688,10 +16245,10 @@ index f07f6ee56cfd204d59c92277b2e4e56c6935f57a..aff1148b6b7676b23c07e9a757f2a385
          finalize_execution(self.run_id, "interrupted" if interrupted else "error", reason)
 diff --git a/app/persistence/personnel_directory.py b/app/persistence/personnel_directory.py
 new file mode 100644
-index 0000000000000000000000000000000000000000..739a74273f5ac26cefda58ac5776088b7d66748d
+index 0000000000000000000000000000000000000000..db6fb27233d1aefdb7712d36e7bedae24dd3775f
 --- /dev/null
 +++ b/app/persistence/personnel_directory.py
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,83 @@
 +"""Read personnel data through Oracle-compatible, named-bind queries."""
 +
 +from __future__ import annotations
@@ -15746,6 +16303,35 @@ index 0000000000000000000000000000000000000000..739a74273f5ac26cefda58ac5776088b
 +                503, "PERSONNEL_UNAVAILABLE", "人员查询暂不可用，请稍后重试"
 +            ) from None
 +        return personnel_department(rows)
++
++
++
++class DutyRoleQuery:
++    """Read the employee's home-department assignment from a deployment-owned view."""
++
++    def __init__(self, connection_factory):
++        self.connection_factory = connection_factory
++
++    def __call__(self, employee_id: str, department: str) -> tuple[str, ...]:
++        with self.connection_factory() as connection, closing(connection.cursor()) as cursor:
++            cursor.execute(
++                "SELECT DISTINCT ID_NO, DEPARTMENT, DUTY_ROLE FROM DUTY_ROLES "
++                "WHERE ID_NO = :id_no AND DEPARTMENT = :department",
++                {"id_no": employee_id, "department": department},
++            )
++            rows = cursor.fetchmany(2)
++        if not rows:
++            return ()
++        # A conflicting view must not silently grant both jobs or a different department.
++        (row,) = rows
++        if row[0] != employee_id or row[1] != department:
++            raise ValueError("Inconsistent duty assignment")
++        role = row[2]
++        if role is None or (isinstance(role, str) and not role.strip()):
++            return ()
++        if role not in ("PE", "EE"):
++            raise ValueError("Invalid duty assignment")
++        return (role,)
 diff --git a/app/persistence/postgres_agent_state.py b/app/persistence/postgres_agent_state.py
 index d4d851b607441b4c08c9bfc36ab75e6583f5f5c2..5cdcb645ae13143daf5660131b322f7652b635cb 100644
 --- a/app/persistence/postgres_agent_state.py
@@ -20610,7 +21196,7 @@ index 956795c3aba88bc4572401c27c3a1d67cc65e4ee..d79f5bb4745d8823120d0d727f7beeac
 -<body><header><a href="/?view=reports">← 返回基础报表</a><span>PE / EE 值班工作台</span></header><main><h1>在制批次报表</h1><p>WIP、Hold 与批次流转 · 2026-11-17</p><div class="table-wrap"><table><caption>LOT-017 · Hold</caption><thead><tr><th scope="col">批次</th><th scope="col">制程</th><th scope="col">设备</th><th scope="col">状态</th><th scope="col">更新时间</th></tr></thead><tbody><tr><td>LOT-015</td><td>LITHO</td><td>LITHO-02</td><td>完成</td><td>2026-11-17 08:30</td></tr><tr><td>LOT-016</td><td>CVD</td><td>CVD-02</td><td>运行</td><td>2026-11-17 09:20</td></tr><tr><td>LOT-017</td><td>LITHO</td><td>LITHO-02</td><td>Hold · 待工程复核</td><td>2026-11-17 10:00</td></tr></tbody></table></div></main></body></html>
 +<body><header><a href="/?view=reports">← 返回基础报表</a><span>PE / EE 值班工作台</span></header><main><h1>在制批次报表</h1><p>WIP、Hold 与批次流转 · 2026-11-17</p><div class="table-wrap"><table><caption>LOT-017 · Hold</caption><thead><tr><th scope="col">批次</th><th scope="col">制程</th><th scope="col">设备</th><th scope="col">状态</th><th scope="col">更新时间</th></tr></thead><tbody><tr><td>LOT-015</td><td>LITHO</td><td>LITHO-02</td><td>完成</td><td>2026-11-17 08:30</td></tr><tr><td>LOT-016</td><td>CVD</td><td>CVD-02</td><td>运行</td><td>2026-11-17 09:20</td></tr><tr><td>LOT-017</td><td>LITHO</td><td>LITHO-02</td><td>Hold · 待工程复核</td><td>2026-11-17 10:00</td></tr></tbody></table></div><p>上表为 2026-11-17 的独立示例。<a href="/?view=checklist">到开班检查按班次查看生产记录</a></p></main></body></html>
 diff --git a/evaluations/mod_003_boundaries_v1.json b/evaluations/mod_003_boundaries_v1.json
-index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a0625245b 100644
+index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..2ebf05b36bce302d308b5b990e282124bdd06215 100644
 --- a/evaluations/mod_003_boundaries_v1.json
 +++ b/evaluations/mod_003_boundaries_v1.json
 @@ -372,11 +372,36 @@
@@ -20747,7 +21333,19 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "path": "app/core/identity.py",
        "primary_module": "integrations",
-@@ -717,6 +782,11 @@
+@@ -707,6 +772,11 @@
+       "primary_module": "core_contracts_configuration",
+       "artifact_group": "platform_core"
+     },
++    {
++      "path": "app/core/ldap_directory.py",
++      "primary_module": "core_contracts_configuration",
++      "artifact_group": "platform_core"
++    },
+     {
+       "path": "app/core/local_model_config.py",
+       "primary_module": "core_contracts_configuration",
+@@ -717,6 +787,11 @@
        "primary_module": "core_contracts_configuration",
        "artifact_group": "platform_core"
      },
@@ -20759,7 +21357,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "path": "app/core/manufacturing_terms.py",
        "primary_module": "core_contracts_configuration",
-@@ -749,6 +819,11 @@
+@@ -749,6 +824,11 @@
        "reason": "configuration loading remains coupled to application assembly pending compatibility consumer migration. Retained at MOD-015 closeout (015e): Settings/get_settings remain the public configuration anchor patched through the run_agent live namespace and named by REF-027 exceptions; separating configuration loading from application assembly belongs to the MOD-027 minimal complete application.",
        "exit_task": "MOD-027"
      },
@@ -20771,12 +21369,22 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "path": "app/core/sqlite_support.py",
        "primary_module": "core_contracts_configuration",
-@@ -779,6 +854,36 @@
+@@ -779,6 +859,46 @@
        "primary_module": "simulation",
        "artifact_group": "simulation_fixtures"
      },
 +    {
 +      "path": "app/demo_data/department_alarms.py",
++      "primary_module": "simulation",
++      "artifact_group": "simulation_fixtures"
++    },
++    {
++      "path": "app/demo_data/isolated_network.py",
++      "primary_module": "simulation",
++      "artifact_group": "simulation_fixtures"
++    },
++    {
++      "path": "app/demo_data/preview.py",
 +      "primary_module": "simulation",
 +      "artifact_group": "simulation_fixtures"
 +    },
@@ -20808,7 +21416,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "path": "app/demo_data/schemas.py",
        "primary_module": "simulation",
-@@ -959,6 +1064,46 @@
+@@ -959,6 +1079,46 @@
        "primary_module": "knowledge",
        "artifact_group": "platform_core"
      },
@@ -20855,7 +21463,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "path": "app/knowledge/shared_documents.py",
        "primary_module": "knowledge",
-@@ -1024,11 +1169,31 @@
+@@ -1024,11 +1184,31 @@
        "primary_module": "models",
        "artifact_group": "platform_core"
      },
@@ -20887,7 +21495,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "path": "app/model_gateway/gateway.py",
        "primary_module": "models",
-@@ -1075,99 +1240,44 @@
+@@ -1075,99 +1255,44 @@
        "artifact_group": "enterprise_adapters"
      },
      {
@@ -21001,7 +21609,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      },
      {
        "path": "app/planning_runtime/__init__.py",
-@@ -1254,6 +1364,11 @@
+@@ -1254,6 +1379,11 @@
        "primary_module": "skills",
        "artifact_group": "platform_core"
      },
@@ -21013,7 +21621,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "path": "app/skills/loader.py",
        "primary_module": "skills",
-@@ -1279,6 +1394,11 @@
+@@ -1279,6 +1409,11 @@
        "primary_module": "manufacturing_domain",
        "artifact_group": "manufacturing_capability"
      },
@@ -21025,7 +21633,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "path": "app/skills/policies/manufacturing.py",
        "primary_module": "manufacturing_domain",
-@@ -1414,6 +1534,11 @@
+@@ -1414,6 +1549,11 @@
        "primary_module": "integrations",
        "artifact_group": "enterprise_adapters"
      },
@@ -21037,7 +21645,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "path": "app/tools/equipment_health/summary.py",
        "primary_module": "business_tools",
-@@ -1444,6 +1569,11 @@
+@@ -1444,6 +1584,11 @@
        "primary_module": "business_tools",
        "artifact_group": "platform_core"
      },
@@ -21049,7 +21657,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "path": "app/tools/knowledge_search/handler.py",
        "primary_module": "business_tools",
-@@ -1464,6 +1594,11 @@
+@@ -1464,6 +1609,11 @@
        "primary_module": "business_tools",
        "artifact_group": "manufacturing_capability"
      },
@@ -21061,7 +21669,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "path": "app/tools/lot_commonality/binding.py",
        "primary_module": "business_tools",
-@@ -1764,6 +1899,11 @@
+@@ -1764,6 +1914,11 @@
        "reason": "isolated ZIP validation currently duplicates package anchors/shared pure vocabulary",
        "unique_owner": "application_bundle"
      },
@@ -21073,7 +21681,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "path": "app/core/manufacturing_terms.py",
        "reason": "isolated ZIP validation currently duplicates package anchors/shared pure vocabulary",
-@@ -1943,11 +2083,6 @@
+@@ -1943,11 +2098,6 @@
        "symbol": "app.agent_runtime.service.TOOLS",
        "kind": "import"
      },
@@ -21085,7 +21693,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "file": "tests/system/test_model_governance.py",
        "symbol": "app.agent_runtime.service",
-@@ -2332,16 +2467,6 @@
+@@ -2332,16 +2482,6 @@
        "file": "tests/test_stream_diagnostics.py",
        "symbol": "app.agent_runtime.service",
        "kind": "import"
@@ -21102,7 +21710,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      }
    ],
    "database_candidates": [
-@@ -2354,20 +2479,11 @@
+@@ -2354,20 +2494,11 @@
        "table_hints": [],
        "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
      },
@@ -21126,7 +21734,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
        "calls": [],
        "table_hints": [],
        "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
-@@ -2412,6 +2528,21 @@
+@@ -2412,6 +2543,21 @@
        ],
        "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
      },
@@ -21148,7 +21756,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "source_file": "app/bootstrap/storage_identity_assembly.py",
        "imports": [],
-@@ -2422,6 +2553,18 @@
+@@ -2422,6 +2568,18 @@
        "table_hints": [],
        "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
      },
@@ -21167,7 +21775,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "source_file": "app/conversation/result_lifecycle.py",
        "imports": [],
-@@ -2442,6 +2585,7 @@
+@@ -2442,6 +2600,7 @@
        "calls": [
          "connection.execute",
          "connection.executemany",
@@ -21175,7 +21783,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
          "db_session"
        ],
        "table_hints": [
-@@ -2458,6 +2602,20 @@
+@@ -2458,6 +2617,20 @@
        ],
        "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
      },
@@ -21196,7 +21804,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "source_file": "app/core/sqlite_support.py",
        "imports": [
-@@ -2494,11 +2652,9 @@
+@@ -2494,11 +2667,9 @@
          "lots",
          "manufacturing.lots",
          "manufacturing.process_runs",
@@ -21209,7 +21817,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
          "quality.wafer_maps",
          "schema_migrations",
          "sensor_readings",
-@@ -2508,6 +2664,87 @@
+@@ -2508,6 +2679,88 @@
        ],
        "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
      },
@@ -21224,6 +21832,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
 +        "sqlite3.connect"
 +      ],
 +      "table_hints": [
++        "DUTY_ROLES",
 +        "employees"
 +      ],
 +      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
@@ -21297,7 +21906,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "source_file": "app/demo_data/seed.py",
        "imports": [
-@@ -2517,18 +2754,30 @@
+@@ -2517,18 +2770,30 @@
          "connection.execute",
          "connection.executemany",
          "db_session",
@@ -21333,7 +21942,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
        "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
      },
      {
-@@ -2609,6 +2858,37 @@
+@@ -2609,6 +2874,37 @@
        ],
        "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
      },
@@ -21371,7 +21980,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "source_file": "app/persistence/execution_store.py",
        "imports": [
-@@ -2650,6 +2930,15 @@
+@@ -2650,6 +2946,17 @@
        ],
        "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
      },
@@ -21381,13 +21990,15 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
 +      "calls": [
 +        "cursor.execute"
 +      ],
-+      "table_hints": [],
++      "table_hints": [
++        "DUTY_ROLES"
++      ],
 +      "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
 +    },
      {
        "source_file": "app/persistence/postgres_agent_state.py",
        "imports": [],
-@@ -2683,64 +2972,6 @@
+@@ -2683,64 +2990,6 @@
        ],
        "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
      },
@@ -21452,7 +22063,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
      {
        "source_file": "app/telemetry/runtime_status.py",
        "imports": [],
-@@ -2779,8 +3010,10 @@
+@@ -2779,8 +3028,10 @@
        "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
      },
      {
@@ -21465,7 +22076,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
        "calls": [
          "connection.execute"
        ],
-@@ -2810,7 +3043,9 @@
+@@ -2810,7 +3061,9 @@
          "connection.execute",
          "sqlite3.connect"
        ],
@@ -21476,7 +22087,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
        "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
      },
      {
-@@ -2925,14 +3160,6 @@
+@@ -2925,14 +3178,6 @@
          "init_effects": "Lifespan invokes the configured initializer and resumes persisted jobs. External providers use the application-state initializer; automatic demo seeding is owned by the launcher.",
          "exit_task": "MOD-027"
        },
@@ -21491,7 +22102,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
        {
          "source_file": "app/api/routers/shared_documents.py",
          "owner": "application_bootstrap",
-@@ -2957,6 +3184,22 @@
+@@ -2957,6 +3202,22 @@
          "init_effects": "Uses or binds global db_session: its default connect may initialize missing stores and attach a main database plus four department databases (five total)",
          "exit_task": "MOD-027"
        },
@@ -21514,7 +22125,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
        {
          "source_file": "app/bootstrap/storage_identity_assembly.py",
          "owner": "application_bootstrap",
-@@ -2965,6 +3208,14 @@
+@@ -2965,6 +3226,14 @@
          "init_effects": "Composition root binds the storage/identity Port session factory and defect-alias reader to global db_session/get_active_defect_aliases at call time: the default connect may initialize missing stores and attach a main database plus four department databases (five total); installs nothing at import",
          "exit_task": "MOD-027"
        },
@@ -21529,7 +22140,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
        {
          "source_file": "app/conversation/result_lifecycle.py",
          "owner": "context_memory",
-@@ -2981,6 +3232,14 @@
+@@ -2981,6 +3250,14 @@
          "init_effects": "Calls the injected storage/identity Port session factory; the default binding (app.bootstrap.storage_identity_assembly) resolves global db_session at call time: its default connect may initialize missing stores and attach a main database plus four department databases (five total)",
          "exit_task": "MOD-027"
        },
@@ -21544,7 +22155,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
        {
          "source_file": "app/core/sqlite_support.py",
          "owner": "core_contracts_configuration",
-@@ -2995,7 +3254,39 @@
+@@ -2995,7 +3272,39 @@
          "classification": "demo-init",
          "stores": "local synthetic demo databases",
          "exit_task": "MOD-027",
@@ -21555,8 +22166,8 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
 +        "source_file": "app/demo_data/employee_directory.py",
 +        "owner": "simulation",
 +        "classification": "demo-init",
-+        "stores": "in-memory synthetic employee directory",
-+        "init_effects": "Each explicit mock lookup builds an isolated fixture table and switches the connection to query-only.",
++        "stores": "synthetic employee directory and independent duty assignments",
++        "init_effects": "Explicit local mocks create isolated query-only fixtures or open configured SQLite files read-only.",
 +        "exit_task": "P5"
 +      },
 +      {
@@ -21585,7 +22196,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
        },
        {
          "source_file": "app/demo_data/seed.py",
-@@ -3009,7 +3300,7 @@
+@@ -3009,7 +3318,7 @@
          "source_file": "app/knowledge/shared_documents.py",
          "owner": "knowledge",
          "classification": "internal-store",
@@ -21594,7 +22205,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
          "init_effects": "Creates only the injected shared-document store on explicit read/upload/manage access. Recovers processing rows on startup only if its database already exists; retains disabled originals, uses fixed bound SQL and never initializes business or model databases.",
          "exit_task": "PE/EE duty workspace (retain store)"
        },
-@@ -3053,6 +3344,22 @@
+@@ -3053,6 +3362,22 @@
          "init_effects": "application schemas only; no manufacturing schema, fixtures or legacy business migration",
          "exit_task": "MOD-027"
        },
@@ -21617,7 +22228,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
        {
          "source_file": "app/persistence/execution_store.py",
          "owner": "persistence",
-@@ -3069,6 +3376,14 @@
+@@ -3069,6 +3394,14 @@
          "exit_task": "MOD-027",
          "init_effects": "explicit application schema/migrations or SQLite connection setup; no simulation data"
        },
@@ -21625,14 +22236,14 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
 +        "source_file": "app/persistence/personnel_directory.py",
 +        "owner": "persistence",
 +        "classification": "business-read",
-+        "stores": "read-only employee main department by ID_NO",
-+        "init_effects": "One bound SELECT through the configured connection. No personnel writes; P1 uses an offline fixture.",
++        "stores": "read-only employee department and name by ID_NO, independent DUTY_ROLES view by ID_NO and department",
++        "init_effects": "Bound SELECTs only. No personnel or assignment writes. Local tests use synthetic fixtures.",
 +        "exit_task": "P5"
 +      },
        {
          "source_file": "app/persistence/postgres_agent_state.py",
          "owner": "persistence",
-@@ -3085,38 +3400,6 @@
+@@ -3085,38 +3418,6 @@
          "init_effects": "Explicit independent SQLite store; no import-time IO. Host-controlled initialization (schema 1 is upgraded in place to 2 by adding analysis_snapshots), session retention, page-analysis expiry and transactional publication/revocation. Durable deletion intent and startup recovery are owned by the conversation use case.",
          "exit_task": "MOD-029 (retain result store)"
        },
@@ -21671,7 +22282,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
        {
          "source_file": "app/telemetry/runtime_status.py",
          "owner": "observability",
-@@ -3129,25 +3412,25 @@
+@@ -3129,25 +3430,25 @@
          "source_file": "app/tools/capability_trend/sqlite_source.py",
          "owner": "integrations",
          "classification": "business-read",
@@ -21704,7 +22315,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
        },
        {
          "source_file": "app/tools/knowledge_search/runtime_search.py",
-@@ -3185,15 +3468,15 @@
+@@ -3185,15 +3486,15 @@
          "source_file": "app/tools/operational_reports/reports.py",
          "owner": "integrations",
          "classification": "business-read",
@@ -21723,7 +22334,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
          "init_effects": "Explicit per-kind SQLite URI mode=ro adapter; opens only the selected supplied store, sets query_only, and never initializes, migrates, seeds, attaches, or falls back.",
          "exit_task": "MOD-009 conformance (retain adapter)"
        },
-@@ -3201,8 +3484,8 @@
+@@ -3201,8 +3502,8 @@
          "source_file": "app/tools/process_diagnostics/reports.py",
          "owner": "integrations",
          "classification": "business-read",
@@ -21734,7 +22345,7 @@ index 6ef6438579db3358b1d90e6009c54ba0e8c789ae..da77ffd2b3714251e481d458cc62429a
          "exit_task": "MOD-027"
        },
        {
-@@ -3220,14 +3503,6 @@
+@@ -3220,14 +3521,6 @@
          "stores": "lots, process_runs",
          "init_effects": "Fixed legacy Tool read operations, relocated without changing SQL or data semantics; db_session retains existing lifecycle and configuration behavior.",
          "exit_task": "MOD-027"
@@ -22007,6 +22618,636 @@ index 2ff3f64f5ee0c4384ba66ac585b8bc24afbbfc03..f4f314b1db153412e81e9496a6f310d4
          "app/core/manufacturing_terms.py",
          "app/knowledge/__init__.py",
          "app/knowledge/search_contracts.py",
+diff --git a/fab_isolated.py b/fab_isolated.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..8165cbb42863cc4776b9415526e95329e8f857ed
+--- /dev/null
++++ b/fab_isolated.py
+@@ -0,0 +1,132 @@
++"""Build explicitly isolated environments for local FAB development modes.
++
++This module deliberately does not start an application.  Launchers and test
++harnesses use it to ensure an isolated instance cannot inherit a workstation's
++model credentials, project ``.env`` files, or application state.
++"""
++
++from __future__ import annotations
++
++import os
++from collections.abc import Mapping
++from pathlib import Path
++
++
++_PRESERVED = {
++    "ALLUSERSPROFILE",
++    "APPDATA",
++    "COMSPEC",
++    "CONDA_EXE",
++    "CONDA_PREFIX",
++    "HOME",
++    "HOMEDRIVE",
++    "HOMEPATH",
++    "LANG",
++    "LOCALAPPDATA",
++    "PATH",
++    "PATHEXT",
++    "SYSTEMDRIVE",
++    "SYSTEMROOT",
++    "TEMP",
++    "TERM",
++    "TMP",
++    "USERPROFILE",
++    "VIRTUAL_ENV",
++    "WINDIR",
++}
++_BLOCKED_PREFIXES = (
++    "ANTHROPIC_",
++    "AZURE_",
++    "DEEPSEEK_",
++    "FAB_",
++    "GOOGLE_",
++    "OLLAMA_",
++    "OPENAI_",
++    "QWEN_",
++    "VLLM_",
++)
++
++
++def _clean_parent_environment() -> dict[str, str]:
++    """Keep process essentials and discard application or model configuration."""
++    return {
++        key: value
++        for key, value in os.environ.items()
++        if key.upper() in _PRESERVED
++        and not key.upper().startswith(_BLOCKED_PREFIXES)
++    }
++
++
++def isolated_environment(
++    root: Path,
++    instance: Path,
++    *,
++    mode: str,
++    extra: Mapping[str, str] | None = None,
++) -> dict[str, str]:
++    """Return a clean environment whose mutable paths all live in *instance*.
++
++    ``mode`` is intentionally explicit.  Only ``preview`` and ``ldap-test``
++    are accepted, so a caller cannot accidentally use this helper as a route
++    into a regular workstation instance.
++    """
++    if mode not in {"preview", "ldap-test"}:
++        raise ValueError("isolated mode must be preview or ldap-test")
++    root = root.resolve()
++    instance = instance.resolve()
++    # Runtime instances normally live below the checkout's ignored ``runtime/``
++    # folder.  Reject only a source root or an ancestor of it.
++    if instance == root or instance in root.parents:
++        raise ValueError("isolated instance must not overlap the project source")
++
++    config = instance / "config"
++    state = instance / "state"
++    departments = instance / "data" / "departments"
++    data = instance / "data"
++    for directory in (config, state, departments, data / "personal_knowledge", instance / "logs"):
++        directory.mkdir(parents=True, exist_ok=True)
++
++    env = _clean_parent_environment()
++    env.update(
++        {
++            "PYTHONDONTWRITEBYTECODE": "1",
++            "FAB_ISOLATED_ROOT": str(instance),
++            "FAB_ISOLATED_MODE": mode,
++            # These files intentionally do not exist.  settings.py therefore
++            # cannot inherit either project or workspace credentials.
++            "FAB_PROJECT_ENV_FILE": str(config / "no-project.env"),
++            "FAB_WORKSPACE_ENV_FILE": str(config / "no-workspace.env"),
++            "FAB_INSTANCE_ROOT": str(instance),
++            "FAB_INSTANCE_ID": instance.name,
++            "FAB_DATABASE_PATH": str(data / "fab_history.db"),
++            "FAB_DATABASE_DIR": str(departments),
++            "FAB_MANUFACTURING_DATABASE_PATH": str(departments / "manufacturing_operations.db"),
++            "FAB_EQUIPMENT_DATABASE_PATH": str(departments / "equipment_engineering.db"),
++            "FAB_QUALITY_DATABASE_PATH": str(departments / "yield_quality.db"),
++            "FAB_KNOWLEDGE_DATABASE_PATH": str(departments / "process_knowledge.db"),
++            "FAB_RUNTIME_DATABASE_DIR": str(state),
++            "FAB_AGENT_DATABASE_PATH": str(state / "ai_operations.db"),
++            "FAB_PERSONAL_DATABASE_PATH": str(state / "personal_knowledge.db"),
++            "FAB_TOOL_RESULT_DATABASE_PATH": str(state / "tool_results.db"),
++            "FAB_PERSONAL_KNOWLEDGE_STORAGE_PATH": str(data / "personal_knowledge"),
++            "FAB_REPORT_DIRECTORY_PATH": str(config / "report_directory.json"),
++            "FAB_SHARED_DOCUMENTS_ROOT": str(data / "shared_documents"),
++            "FAB_MODEL_CREDENTIALS_PATH": str(config / "model_credentials.json"),
++            "FAB_LOCAL_MODELS_PATH": str(config / "local_models.json"),
++            "FAB_MODEL_PROVIDER": "preview",
++            "FAB_MODEL_BASE_URL": "http://127.0.0.1:9",
++            "FAB_MODEL_API_KEY": "",
++            "FAB_DATA_PROVIDER": "synthetic",
++            "FAB_FACTORY_SEARCH_BACKEND": "sqlite",
++            "FAB_SHARED_OCR": "off",
++            "FAB_DEFAULT_TENANT_ID": "preview-fab",
++            "FAB_DEFAULT_USER_ID": "MOCK014",
++            "FAB_ENTERPRISE_MODE": "true",
++            "FAB_REQUIRE_VERIFIED_IDENTITY": "false",
++            "AGENT_LOG_PATH": str(instance / "logs" / "agent_events.jsonl"),
++            "AGENT_RUN_LOG_DIR": str(instance / "logs" / "agent"),
++        }
++    )
++    if extra:
++        env.update({key: str(value) for key, value in extra.items()})
++    return env
+diff --git a/fab_recovery.py b/fab_recovery.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..7dffe3b09c78af2534de07fec5379210a2f830ac
+--- /dev/null
++++ b/fab_recovery.py
+@@ -0,0 +1,486 @@
++"""Local-only break-glass console, independent of the FAB application state.
++
++This module deliberately has no imports from :mod:`app`.  It only owns its
++own credential, audit file, and short-lived in-memory sessions.  It cannot
++inspect business data, change FAB roles, or bring the normal application up.
++"""
++
++from __future__ import annotations
++
++import argparse
++import base64
++import getpass
++import hashlib
++import hmac
++import json
++import os
++import secrets
++import sys
++import threading
++import time
++from collections.abc import Callable
++from dataclasses import dataclass, field
++from http import HTTPStatus
++from http.cookies import CookieError, SimpleCookie
++from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
++from pathlib import Path
++from urllib.parse import parse_qs, urlsplit
++
++_PBKDF2_ROUNDS = 600_000
++_SESSION_SECONDS = 15 * 60
++_LAUNCH_SECONDS = 5 * 60
++_LOCKOUT_SECONDS = 15 * 60
++_MAX_FAILURES = 5
++_MAX_BODY = 4096
++_COOKIE = "fab_recovery_session"
++_BOOTSTRAP_COOKIE = "fab_recovery_bootstrap"
++_CREDENTIAL_FILE = "credentials.json"
++_AUDIT_FILE = "audit.jsonl"
++
++
++class RecoveryError(ValueError):
++    """A request that must fail without revealing recovery state."""
++
++
++def _hash_password(password: str, salt: bytes) -> str:
++    return base64.b64encode(
++        hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _PBKDF2_ROUNDS)
++    ).decode("ascii")
++
++
++def _validate_password(password: str) -> None:
++    if len(password) < 12:
++        raise RecoveryError("应急密码至少需要 12 个字符")
++
++
++def _write_private(path: Path, content: str) -> None:
++    path.parent.mkdir(parents=True, exist_ok=True)
++    temporary = path.with_suffix(path.suffix + ".tmp")
++    temporary.write_text(content, encoding="utf-8")
++    try:
++        os.chmod(temporary, 0o600)
++    except OSError:
++        pass
++    temporary.replace(path)
++
++
++def _credentials_path(directory: Path) -> Path:
++    return directory / _CREDENTIAL_FILE
++
++
++def initialize(directory: Path, password: str, *, current_password: str | None = None) -> None:
++    """Create or rotate the local recovery credential.
++
++    Rotation requires the previous credential.  No account is created silently
++    by ``--recovery`` so a normal application outage cannot create authority.
++    """
++    _validate_password(password)
++    path = _credentials_path(directory)
++    if path.exists() and (current_password is None or not verify_password(directory, current_password)):
++        raise RecoveryError("现有应急凭据验证失败")
++    salt = secrets.token_bytes(16)
++    _write_private(
++        path,
++        json.dumps(
++            {"version": 1, "salt": base64.b64encode(salt).decode("ascii"), "hash": _hash_password(password, salt)},
++            ensure_ascii=False,
++            separators=(",", ":"),
++        )
++        + "\n",
++    )
++
++
++def configured(directory: Path) -> bool:
++    return _credentials_path(directory).is_file()
++
++
++def verify_password(directory: Path, password: str) -> bool:
++    try:
++        value = json.loads(_credentials_path(directory).read_text(encoding="utf-8"))
++        salt = base64.b64decode(value["salt"], validate=True)
++        stored = value["hash"]
++    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
++        return False
++    return hmac.compare_digest(_hash_password(password, salt), stored)
++
++
++def _audit(directory: Path, action: str, outcome: str) -> None:
++    entry = {"at": int(time.time()), "action": action, "outcome": outcome}
++    path = directory / _AUDIT_FILE
++    path.parent.mkdir(parents=True, exist_ok=True)
++    with path.open("a", encoding="utf-8", newline="\n") as output:
++        output.write(json.dumps(entry, separators=(",", ":")) + "\n")
++    try:
++        os.chmod(path, 0o600)
++    except OSError:
++        pass
++
++
++@dataclass
++class RecoveryState:
++    directory: Path
++    clock: Callable[[], float] = time.time
++    sessions: dict[str, float] = field(default_factory=dict)
++    launches: dict[str, float] = field(default_factory=dict)
++    bootstraps: dict[str, float] = field(default_factory=dict)
++    failures: int = 0
++    locked_until: float = 0.0
++    lock: threading.Lock = field(default_factory=threading.Lock)
++
++    def create_launch(self) -> str:
++        token = secrets.token_urlsafe(32)
++        with self.lock:
++            self.launches[token] = self.clock() + _LAUNCH_SECONDS
++        return token
++
++    def exchange_launch(self, token: str) -> str | None:
++        with self.lock:
++            expires = self.launches.pop(token, 0.0)
++            if expires <= self.clock():
++                _audit(self.directory, "launch", "expired")
++                return None
++            bootstrap = secrets.token_urlsafe(32)
++            self.bootstraps[bootstrap] = self.clock() + _LAUNCH_SECONDS
++            _audit(self.directory, "launch", "login_required")
++            return bootstrap
++
++    def login(self, bootstrap: str, password: str) -> str:
++        with self.lock:
++            now = self.clock()
++            expires = self.bootstraps.get(bootstrap, 0.0)
++            if expires <= now:
++                self.bootstraps.pop(bootstrap, None)
++                _audit(self.directory, "login", "bootstrap_expired")
++                raise RecoveryError("本机引导已过期，请重新启动应急入口")
++            if self.locked_until > now:
++                _audit(self.directory, "login", "locked")
++                raise RecoveryError("应急账户暂时锁定")
++            if not verify_password(self.directory, password):
++                self.failures += 1
++                if self.failures >= _MAX_FAILURES:
++                    self.locked_until = now + _LOCKOUT_SECONDS
++                    self.failures = 0
++                _audit(self.directory, "login", "denied")
++                raise RecoveryError("应急密码无效")
++            self.bootstraps.pop(bootstrap, None)
++            self.failures = 0
++            session = secrets.token_urlsafe(32)
++            self.sessions[session] = now + _SESSION_SECONDS
++            _audit(self.directory, "login", "ok")
++            return session
++
++    def active(self, session: str) -> bool:
++        with self.lock:
++            expires = self.sessions.get(session, 0.0)
++            if expires <= self.clock():
++                self.sessions.pop(session, None)
++                return False
++            return True
++
++    def logout(self, session: str) -> None:
++        with self.lock:
++            self.sessions.pop(session, None)
++        _audit(self.directory, "logout", "ok")
++
++    def change_password(self, current: str, new: str) -> None:
++        with self.lock:
++            now = self.clock()
++            if self.locked_until > now:
++                _audit(self.directory, "password_change", "locked")
++                raise RecoveryError("应急账户暂时锁定")
++            if not verify_password(self.directory, current):
++                self.failures += 1
++                if self.failures >= _MAX_FAILURES:
++                    self.locked_until = now + _LOCKOUT_SECONDS
++                    self.failures = 0
++                _audit(self.directory, "password_change", "denied")
++                raise RecoveryError("当前应急密码无效")
++            initialize(self.directory, new, current_password=current)
++            self.failures = 0
++            # A credential rotation ends every recovery browser session.
++            self.sessions.clear()
++            self.bootstraps.clear()
++        _audit(self.directory, "password_change", "ok")
++
++
++def _named_cookie(header: str | None, name: str) -> str:
++    cookie = SimpleCookie()
++    try:
++        cookie.load(header or "")
++    except (CookieError, ValueError):
++        return ""
++    value = cookie.get(name)
++    return value.value if value else ""
++
++
++def _html(title: str, body: str) -> bytes:
++    return (
++        "<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\">"
++        f"<title>{title}</title><body><main><h1>{title}</h1>{body}</main></body></html>"
++    ).encode()
++
++
++def handler_factory(state: RecoveryState):
++    class RecoveryHandler(BaseHTTPRequestHandler):
++        server_version = "FAB-Recovery"
++        sys_version = ""
++
++        def log_message(self, format: str, *args) -> None:
++            return
++
++        def _valid_request(self) -> bool:
++            client = self.client_address[0]
++            host = self.headers.get("Host", "").lower()
++            expected = f"127.0.0.1:{self.server.server_port}"
++            forwarded = any(key.lower() == "forwarded" or key.lower().startswith("x-forwarded-") for key in self.headers)
++            return client == "127.0.0.1" and host == expected and len(self.headers.get_all("Host", [])) == 1 and not forwarded
++
++        def _reject(self, status: HTTPStatus = HTTPStatus.FORBIDDEN) -> None:
++            self.send_response(status)
++            self.send_header("Cache-Control", "no-store")
++            self.send_header("Content-Length", "0")
++            self.end_headers()
++
++        def _send(self, status: HTTPStatus, payload: bytes, *, content_type: str = "text/html; charset=utf-8", cookie: str | None = None, location: str | None = None) -> None:
++            self.send_response(status)
++            self.send_header("Content-Type", content_type)
++            self.send_header("Cache-Control", "no-store")
++            self.send_header("X-Content-Type-Options", "nosniff")
++            self.send_header("X-Frame-Options", "DENY")
++            self.send_header("Referrer-Policy", "no-referrer")
++            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'")
++            if cookie:
++                self.send_header("Set-Cookie", cookie)
++            if location:
++                self.send_header("Location", location)
++            self.send_header("Content-Length", str(len(payload)))
++            self.end_headers()
++            if payload:
++                self.wfile.write(payload)
++
++        def _session(self) -> str | None:
++            value = _named_cookie(self.headers.get("Cookie"), _COOKIE)
++            return value if state.active(value) else None
++
++        def _bootstrap(self) -> str:
++            return _named_cookie(self.headers.get("Cookie"), _BOOTSTRAP_COOKIE)
++
++        def _origin_ok(self) -> bool:
++            origin = self.headers.get("Origin")
++            return origin == f"http://127.0.0.1:{self.server.server_port}"
++
++        def _body(self) -> bytes | None:
++            supplied = self.headers.get("Content-Length")
++            if supplied is None:
++                self._reject(HTTPStatus.LENGTH_REQUIRED)
++                return None
++            try:
++                length = int(supplied)
++            except ValueError:
++                self._reject(HTTPStatus.BAD_REQUEST)
++                return None
++            if length < 0:
++                self._reject(HTTPStatus.BAD_REQUEST)
++                return None
++            if length > _MAX_BODY:
++                self._reject(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
++                return None
++            return self.rfile.read(length)
++
++        def _diagnostics(self) -> dict:
++            recent: list[dict] = []
++            try:
++                lines = (state.directory / _AUDIT_FILE).read_text(encoding="utf-8").splitlines()
++                for line in lines[-10:]:
++                    item = json.loads(line)
++                    if isinstance(item, dict) and set(item).issubset({"at", "action", "outcome"}):
++                        recent.append(item)
++            except (OSError, ValueError, TypeError, json.JSONDecodeError):
++                recent = []
++            return {
++                "status": "recovery-console",
++                "listener": f"127.0.0.1:{self.server.server_port}",
++                "python": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
++                "credential": "configured",
++                "normal_fab": "unprobed",
++                "ldap": "unprobed",
++                "personnel_permissions": "unprobed",
++                "business_data": "unavailable",
++                "recent_audit": recent,
++            }
++
++        def do_GET(self) -> None:
++            if not self._valid_request():
++                self._reject()
++                return
++            parsed = urlsplit(self.path)
++            if parsed.path == "/launch":
++                token = (parse_qs(parsed.query).get("ticket") or [""])[0]
++                bootstrap = state.exchange_launch(token)
++                if not bootstrap:
++                    self._send(HTTPStatus.GONE, _html("恢复入口已失效", "<p>请从本机启动窗口重新打开入口。</p>"))
++                    return
++                cookie = f"{_BOOTSTRAP_COOKIE}={bootstrap}; HttpOnly; SameSite=Strict; Path=/; Max-Age={_LAUNCH_SECONDS}"
++                self._send(HTTPStatus.SEE_OTHER, b"", cookie=cookie, location="/login")
++                return
++            if parsed.path == "/login":
++                if not self._bootstrap():
++                    self._reject(HTTPStatus.UNAUTHORIZED)
++                    return
++                self._send(
++                    HTTPStatus.OK,
++                    _html("FAB 本机应急恢复登录", "<p>请输入独立应急账号密码。此页面不能访问正式人员或业务数据。</p><form method=\"post\" action=\"/login\"><label>应急密码 <input name=\"password\" type=\"password\" required autofocus></label><button>登录</button></form>"),
++                )
++                return
++            if parsed.path == "/health":
++                if not self._session():
++                    self._reject(HTTPStatus.UNAUTHORIZED)
++                    return
++                self._send(HTTPStatus.OK, json.dumps(self._diagnostics(), ensure_ascii=False).encode("utf-8"), content_type="application/json")
++                return
++            if parsed.path == "/diagnostics":
++                if not self._session():
++                    self._reject(HTTPStatus.UNAUTHORIZED)
++                    return
++                details = self._diagnostics()
++                entries = "".join(f"<li>{item['at']} · {item['action']} · {item['outcome']}</li>" for item in details["recent_audit"])
++                self._send(HTTPStatus.OK, _html("应急诊断", f"<p>Python {details['python']}。正常 FAB、LDAP、人员权限和业务数据库状态均为未探测。</p><p>本机凭据已配置，监听地址为 {details['listener']}。</p><h2>近期应急审计</h2><ul>{entries or '<li>暂无记录</li>'}</ul>"))
++                return
++            if parsed.path != "/" or not self._session():
++                self._reject(HTTPStatus.UNAUTHORIZED)
++                return
++            self._send(
++                HTTPStatus.OK,
++                _html("FAB 本机应急恢复", "<p>仅用于本机诊断及应急密码维护。业务数据、人员权限和正式超级管理员不可在此修改。</p><p><a href=\"/diagnostics\">查看脱敏诊断</a></p><form method=\"post\" action=\"/password\"><label>当前密码 <input name=\"current\" type=\"password\" required></label><label>新密码 <input name=\"new\" type=\"password\" required></label><button>更新应急密码</button></form><form method=\"post\" action=\"/logout\"><button>退出</button></form>"),
++            )
++
++        def do_POST(self) -> None:
++            if not self._valid_request() or not self._origin_ok():
++                self._reject(HTTPStatus.FORBIDDEN)
++                return
++            raw = self._body()
++            if raw is None:
++                return
++            values = parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True)
++            if self.path == "/login":
++                try:
++                    session = state.login(self._bootstrap(), (values.get("password") or [""])[0])
++                except RecoveryError as error:
++                    self._send(HTTPStatus.UNAUTHORIZED, _html("登录失败", f"<p>{error}</p>"))
++                    return
++                self._send(
++                    HTTPStatus.SEE_OTHER,
++                    b"",
++                    cookie=f"{_COOKIE}={session}; HttpOnly; SameSite=Strict; Path=/; Max-Age={_SESSION_SECONDS}",
++                    location="/",
++                )
++                return
++            if not self._session():
++                self._reject(HTTPStatus.UNAUTHORIZED)
++                return
++            if self.path == "/logout":
++                state.logout(_named_cookie(self.headers.get("Cookie"), _COOKIE))
++                self._send(HTTPStatus.SEE_OTHER, b"", cookie=f"{_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0", location="/")
++                return
++            if self.path == "/password":
++                try:
++                    state.change_password((values.get("current") or [""])[0], (values.get("new") or [""])[0])
++                except RecoveryError as error:
++                    self._send(HTTPStatus.BAD_REQUEST, _html("无法更新密码", f"<p>{error}</p>"))
++                    return
++                self._send(
++                    HTTPStatus.OK,
++                    _html("应急密码已更新", "<p>凭据已更新。请从本机启动窗口重新打开一次性入口。</p>"),
++                    cookie=f"{_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
++                )
++                return
++            self._reject(HTTPStatus.NOT_FOUND)
++
++    return RecoveryHandler
++
++
++@dataclass
++class RecoveryServer:
++    state: RecoveryState
++    httpd: ThreadingHTTPServer
++    thread: threading.Thread
++
++    @property
++    def url(self) -> str:
++        return f"http://127.0.0.1:{self.httpd.server_port}"
++
++    def close(self) -> None:
++        self.httpd.shutdown()
++        self.thread.join(timeout=5)
++        self.httpd.server_close()
++
++
++def start_server(directory: Path, *, port: int = 0) -> RecoveryServer:
++    if not configured(directory):
++        raise RecoveryError("尚未初始化本机应急账号，请先运行 --recovery-init")
++    state = RecoveryState(directory)
++    httpd = ThreadingHTTPServer(("127.0.0.1", port), handler_factory(state))
++    thread = threading.Thread(target=httpd.serve_forever, name="fab-recovery", daemon=True)
++    thread.start()
++    return RecoveryServer(state, httpd, thread)
++
++
++def _prompt_initialization(directory: Path) -> int:
++    existing = configured(directory)
++    try:
++        current = getpass.getpass("当前应急密码: ") if existing else None
++        password = getpass.getpass("设置应急密码: ")
++        repeated = getpass.getpass("再次输入应急密码: ")
++    except (EOFError, KeyboardInterrupt):
++        return 2
++    if password != repeated:
++        print("两次输入不一致", file=sys.stderr)
++        return 2
++    try:
++        initialize(directory, password, current_password=current)
++    except RecoveryError as error:
++        print(str(error), file=sys.stderr)
++        return 2
++    _audit(directory, "initialize", "rotated" if existing else "created")
++    print(f"本机应急账号已初始化: {directory}")
++    return 0
++
++
++def main(argv: list[str] | None = None) -> int:
++    parser = argparse.ArgumentParser(add_help=False)
++    parser.add_argument("--recovery", action="store_true")
++    parser.add_argument("--recovery-init", action="store_true")
++    parser.add_argument(
++        "--recovery-dir",
++        type=Path,
++        default=Path(__file__).resolve().parent / "runtime" / "recovery",
++    )
++    parser.add_argument("--recovery-port", type=int, default=0)
++    args, _ = parser.parse_known_args(argv)
++    if args.recovery and args.recovery_init:
++        print("只能选择一种应急操作", file=sys.stderr)
++        return 2
++    directory = args.recovery_dir.resolve()
++    if args.recovery_init:
++        return _prompt_initialization(directory)
++    if not args.recovery:
++        return -1
++    try:
++        server = start_server(directory, port=args.recovery_port)
++    except (RecoveryError, OSError) as error:
++        print(f"无法启动本机应急恢复: {error}", file=sys.stderr)
++        return 2
++    ticket = server.state.create_launch()
++    print("本机应急恢复已启动。仅限本机浏览器打开以下一次性入口:")
++    print(f"{server.url}/launch?ticket={ticket}")
++    try:
++        server.thread.join()
++    except KeyboardInterrupt:
++        pass
++    finally:
++        server.close()
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
 diff --git a/frontend/static/admin.css b/frontend/static/admin.css
 index dcc1b0227c59c79762d8faa620dd8de889859603..e548160dd866dcc8d625a2cf3a8541961706444f 100644
 --- a/frontend/static/admin.css
@@ -22124,7 +23365,7 @@ index dcc1b0227c59c79762d8faa620dd8de889859603..e548160dd866dcc8d625a2cf3a854196
 +#portalDepartments label { display: inline-flex; align-items: center; gap: 6px; }
 +#portalAddress[hidden], #portalForm[hidden] { display: none; }
 diff --git a/frontend/static/admin.html b/frontend/static/admin.html
-index 9d3fc455fb42d407aade4e247513d988e0966032..62607c9a9f871595ff4c4d3d40dc273a8fb28fcf 100644
+index 9d3fc455fb42d407aade4e247513d988e0966032..b90c5ed1cfcca359cbff1291f1cf7bed669269bb 100644
 --- a/frontend/static/admin.html
 +++ b/frontend/static/admin.html
 @@ -7,8 +7,9 @@
@@ -22319,18 +23560,19 @@ index 9d3fc455fb42d407aade4e247513d988e0966032..62607c9a9f871595ff4c4d3d40dc273a
          <div id="editCapabilitiesMessage" class="form-message" role="alert" hidden></div></div>
        <div class="dialog-actions"><button id="cancelCapabilities" class="quiet-button" type="button">取消</button><button id="confirmCapabilities" class="primary-button" type="submit">保存声明</button></div>
      </form>
-@@ -218,7 +310,9 @@
+@@ -218,7 +310,10 @@
 
    <div id="adminToast" class="admin-toast" role="status" hidden></div>
    <script src="/static/model_capabilities.js?v=__APP_VERSION__" defer></script>
 +  <script src="/static/capability-cards.js?v=__APP_VERSION__" defer></script>
    <script src="/static/capabilities.js?v=__APP_VERSION__" defer></script>
 +  <script src="/static/employee-permissions.js?v=__APP_VERSION__" defer></script>
++  <script src="/static/employee-login.js?v=__APP_VERSION__" defer></script>
    <script src="/static/admin.js?v=__APP_VERSION__" defer></script>
  </body>
  </html>
 diff --git a/frontend/static/admin.js b/frontend/static/admin.js
-index b8c125dc5a828c5a797c77084d02a67f2b6407ff..caa6111e2b94ddb7d6382550785878638cadb07c 100644
+index b8c125dc5a828c5a797c77084d02a67f2b6407ff..575d1654e73c2b73458f7c32137b4632cf393a1f 100644
 --- a/frontend/static/admin.js
 +++ b/frontend/static/admin.js
 @@ -1,4 +1,5 @@
@@ -22741,7 +23983,7 @@ index b8c125dc5a828c5a797c77084d02a67f2b6407ff..caa6111e2b94ddb7d638255078587863
 +    if (employeeAdmin) {
 +      try {
 +        await adminApi('/api/auth/logout', {method:'POST'});
-+        localStorage.setItem('fabEmployeeLoginChanged', String(Date.now()));
++        window.dispatchEvent(new Event('fab:employee-signed-out'));
 +        window.location.replace('/login');
 +      } catch (error) { showToast(error.message); }
 +      return;
@@ -24776,7 +26018,7 @@ index 0000000000000000000000000000000000000000..69a38d9066dfbecc86f8e87687d99c9b
 +  return {bind,load,highlights};
 +};
 diff --git a/frontend/static/app/shift/controller.js b/frontend/static/app/shift/controller.js
-index 853a1ad42713a95bb9c7d5f0bbd1559a51521d3d..01b52f1ef125b605cb5338f7e7ee86d8256740fd 100644
+index 853a1ad42713a95bb9c7d5f0bbd1559a51521d3d..d07a204cc2fb2d08cf53bbcf566c5a18a107b860 100644
 --- a/frontend/static/app/shift/controller.js
 +++ b/frontend/static/app/shift/controller.js
 @@ -17,6 +17,7 @@
@@ -24805,7 +26047,7 @@ index 853a1ad42713a95bb9c7d5f0bbd1559a51521d3d..01b52f1ef125b605cb5338f7e7ee86d8
        } else if (item.key.startsWith('case:')) {
          try {
            const detail = await api(`/api/cases/${encodeURIComponent(item.id)}`);
-@@ -75,11 +87,12 @@
+@@ -75,11 +87,43 @@
      let checkLoadVersion = 0;
      let recentChecks = [];
      const checkStatuses = {
@@ -24813,13 +26055,44 @@ index 853a1ad42713a95bb9c7d5f0bbd1559a51521d3d..01b52f1ef125b605cb5338f7e7ee86d8
 +      exception: '待跟进', clear: '已检查 · 无异常', resolved: '事项已处理', unavailable: '数据不足', error: '来源失败',
      };
 
++    function checkDetail(check) {
++      return `
++            <p>${esc(check.source)} · ${check.count === null ? '数量待确认' : `${check.count} 条`}</p>
++            <p>${esc(check.window.start.replace('T', ' '))} 至 ${esc(check.window.end.replace('T', ' '))}</p>
++            ${check.updated_at ? `<p>更新时间 ${esc(check.updated_at.replace('T', ' '))}</p>` : ''}
++            <ul>${check.records.map(row => `<li><strong>${esc(row.object)}</strong> ${esc(row.detail)}${row.follow_up ? ` · ${esc(row.follow_up)}` : ''}</li>`).join('')}</ul>
++            <div class="shift-reader-actions">
++              ${safeLink(check.report_url) ? `<a class="shift-report-link" href="${esc(safeLink(check.report_url))}" target="_blank" rel="noopener noreferrer">打开对应报表</a>` : ''}
++              <button type="button" class="secondary-btn" data-check-assistant="${esc(check.id)}">带入值班助手</button>
++            </div>`;
++    }
++
++    function bindEmployeeDetail(element, reference, version) {
++      let revision = 0;
++      const content = element.querySelector('[data-duty-detail]');
++      element.addEventListener('toggle', async () => {
++        const current = ++revision;
++        content.replaceChildren();
++        if (!element.open) return;
++        content.textContent = '正在核对开班权限…';
++        try {
++          const item = await api('/api/reports/duty-check?' + new URLSearchParams({reference}));
++          if (version !== checkLoadVersion || current !== revision || !element.open) return;
++          content.innerHTML = checkDetail(item);
++        } catch (error) {
++          if (version !== checkLoadVersion || current !== revision || !element.open) return;
++          content.textContent = error.message;
++        }
++      });
++    }
++
      async function loadChecklist() {
        const version = ++checkLoadVersion;
 +      board?.highlights();
        const status = $('#dutyChecklistStatus');
        const area = $('#dutyChecklistItems');
        const role = $('#dutyChecklistRole');
-@@ -87,6 +100,8 @@
+@@ -87,6 +131,8 @@
        const query = new URLSearchParams({shift: $('#dutyChecklistShift').value});
        if (role.value) query.set('role', role.value);
        if (day.value) query.set('work_date', day.value);
@@ -24828,19 +26101,38 @@ index 853a1ad42713a95bb9c7d5f0bbd1559a51521d3d..01b52f1ef125b605cb5338f7e7ee86d8
        status.textContent = '正在读取开班检查…';
        recentChecks = [];
        area.replaceChildren();
-@@ -96,8 +111,10 @@
+@@ -96,26 +142,82 @@
          role.replaceChildren(...data.available_roles.map(name => new root.Option(name, name)));
          role.value = data.role;
          day.value = data.work_date;
-+        if ($('#dutyReplayField')) $('#dutyReplayField').hidden = !data.replay_supported;
-         recentChecks = data.checks;
+-        recentChecks = data.checks;
 -        status.textContent = `${data.window.start.replace('T', ' ')} 至 ${data.window.end.replace('T', ' ')} · 合成数据`;
++        if ($('#dutyReplayField')) $('#dutyReplayField').hidden = !data.replay_supported;
++        const employee = root.document?.body?.dataset.employeeLogin === 'on';
++        recentChecks = employee ? data.checks.map(({id, title, reference, status}) =>
++          ({id, title, reference, status})) : data.checks;
 +        status.textContent = `${data.window.start.replace('T', ' ')} 至 ${data.window.end.replace('T', ' ')}${data.data_mode === 'synthetic' ? ' · 合成数据' : ''}`;
 +        if (data.as_of) status.textContent += ` · 可核对至 ${data.as_of.replace('T', ' ')}`;
          area.innerHTML = recentChecks.map(check => `
            <details class="panel duty-checklist-item">
              <summary><strong>${esc(check.title)}</strong><span class="shift-tag">${esc(checkStatuses[check.status])}</span></summary>
-@@ -115,7 +132,62 @@
+-            <p>${esc(check.source)} · ${check.count === null ? '数量待确认' : `${check.count} 条`}</p>
+-            <p>${esc(check.window.start.replace('T', ' '))} 至 ${esc(check.window.end.replace('T', ' '))}</p>
+-            ${check.updated_at ? `<p>更新时间 ${esc(check.updated_at.replace('T', ' '))}</p>` : ''}
+-            <ul>${check.records.map(row => `<li><strong>${esc(row.object)}</strong> ${esc(row.detail)}${row.follow_up ? ` · ${esc(row.follow_up)}` : ''}</li>`).join('')}</ul>
+-            <div class="shift-reader-actions">
+-              ${safeLink(check.report_url) ? `<a class="shift-report-link" href="${esc(safeLink(check.report_url))}" target="_blank" rel="noopener noreferrer">打开对应报表</a>` : ''}
+-              <button type="button" class="secondary-btn" data-check-assistant="${esc(check.id)}">带入值班助手</button>
+-            </div>
++            <div data-duty-detail>${employee ? '' : checkDetail(check)}</div>
+           </details>`).join('');
++        if (employee) area.querySelectorAll('details').forEach((element, i) =>
++          bindEmployeeDetail(element, recentChecks[i].reference, version));
+       } catch (error) {
+-        if (version === checkLoadVersion) status.textContent = error.message;
++        if (version !== checkLoadVersion) return;
++        role.replaceChildren(new root.Option('默认岗位', ''));
++        status.textContent = error.message;
        }
      }
 
@@ -24903,7 +26195,7 @@ index 853a1ad42713a95bb9c7d5f0bbd1559a51521d3d..01b52f1ef125b605cb5338f7e7ee86d8
        if (name === 'checklist') return loadChecklist();
        if (name === 'reports') {
          $('#shiftReportsStatus').textContent = '正在读取目录…';
-@@ -129,6 +201,12 @@
+@@ -129,6 +231,12 @@
          return;
        }
        windowImpl.clearTimeout(refreshTimer);
@@ -24916,7 +26208,7 @@ index 853a1ad42713a95bb9c7d5f0bbd1559a51521d3d..01b52f1ef125b605cb5338f7e7ee86d8
        $('#shiftDocumentsStatus').textContent = '正在读取资料…';
        let areas = [];
        const results = await Promise.allSettled([
-@@ -144,16 +222,17 @@
+@@ -144,16 +252,17 @@
            return data.items.map(item => ({...item,key:`shared:${item.document_id}`,id:item.document_id,shared:true,roles:['PE','EE'],source:item.own ? '我的共享上传' : '共享上传',summary:!item.enabled ? '已停用' : statuses[item.status]}));
          }),
        ]);
@@ -24936,7 +26228,7 @@ index 853a1ad42713a95bb9c7d5f0bbd1559a51521d3d..01b52f1ef125b605cb5338f7e7ee86d8
        }
      }
 
-@@ -168,7 +247,8 @@
+@@ -168,7 +277,8 @@
      async function openHistoricalCase(id) {
        switchKind('case'); resetDocumentFilters(); $('[data-shift-area]').value = ''; selected = `case:${id}`;
        showView('procedures');
@@ -24946,7 +26238,7 @@ index 853a1ad42713a95bb9c7d5f0bbd1559a51521d3d..01b52f1ef125b605cb5338f7e7ee86d8
        if (!documents.some(item => item.key === `case:${id}`)) { showToast('案例不存在或暂不可用'); return; }
        selected = `case:${id}`; await renderDocuments();
      }
-@@ -187,7 +267,7 @@
+@@ -187,7 +297,7 @@
          switchKind($('#sharedUploadKind').value); resetDocumentFilters(); selected = `shared:${uploaded.document_id}`;
          $('#sharedUploadDialog').close(); $('#sharedUploadForm').reset();
          showToast(`上传已接收，处理完成后将在${area || '通用资料区'}共享。`);
@@ -24955,7 +26247,7 @@ index 853a1ad42713a95bb9c7d5f0bbd1559a51521d3d..01b52f1ef125b605cb5338f7e7ee86d8
        } catch (error) { $('#sharedUploadMessage').textContent = error.message; }
        finally { $('#confirmSharedUpload').disabled = false; }
      }
-@@ -201,7 +281,20 @@
+@@ -201,7 +311,20 @@
        } catch (error) { showToast(error.message,{tone:'error'}); }
      }
 
@@ -24976,7 +26268,7 @@ index 853a1ad42713a95bb9c7d5f0bbd1559a51521d3d..01b52f1ef125b605cb5338f7e7ee86d8
        $('#dutyChecklistForm')?.addEventListener('submit', event => { event.preventDefault(); loadChecklist(); });
        $('#dutyChecklistItems')?.addEventListener('click', event => {
          const button = event.target.closest('[data-check-assistant]');
-@@ -241,7 +334,7 @@ ${check.title}`,
+@@ -241,7 +364,7 @@ ${check.title}`,
        $('#openSharedUpload').addEventListener('click', () => { $('[data-shift-upload-area]').innerHTML = $('[data-shift-area]').innerHTML; $('[data-shift-upload-area]').value = $('[data-shift-area]').value; $('#sharedUploadKind').value = kind; $('#sharedUploadMessage').textContent = ''; $('#sharedUploadDialog').showModal(); $('#sharedUploadFile').focus(); });
        $('#closeSharedUpload').addEventListener('click', () => $('#sharedUploadDialog').close());
        $('#sharedUploadForm').addEventListener('submit', uploadSharedDocument);
@@ -25477,10 +26769,10 @@ index 0000000000000000000000000000000000000000..e6f614d0134237901a23bddcc48dbb92
 +})();
 diff --git a/frontend/static/employee-login.js b/frontend/static/employee-login.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..8bbd25d21d0db096997155b2ed85d992b82d5721
+index 0000000000000000000000000000000000000000..c66e8fc6cf88ee3039d2efb7852e1433aafc4e5b
 --- /dev/null
 +++ b/frontend/static/employee-login.js
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,88 @@
 +(() => {
 +  const form = document.getElementById('employeeLoginForm');
 +  const logout = document.getElementById('employeeLogout');
@@ -25494,6 +26786,7 @@ index 0000000000000000000000000000000000000000..8bbd25d21d0db096997155b2ed85d992
 +    sessionStorage.removeItem('fabInsightAdminToken');
 +    localStorage.setItem('fabEmployeeLoginChanged', String(Date.now()));
 +  }
++  window.addEventListener('fab:employee-signed-out', clearPreviousAccount);
 +  window.addEventListener('pageshow', event => {
 +    if (event.persisted) window.location.reload();
 +  });
@@ -25502,6 +26795,23 @@ index 0000000000000000000000000000000000000000..8bbd25d21d0db096997155b2ed85d992
 +  });
 +
 +  if (form) {
++    if (document.body.dataset.loginMode === 'preview') {
++      form.hidden = true;
++      const ticket = location.hash.slice(1);
++      history.replaceState(null, '', '/login');
++      if (!ticket) return;
++      const hint = document.getElementById('loginHint');
++      hint.textContent = '正在进入本机演示工作台…';
++      fetch('/api/auth/login', {
++        method: 'POST', headers: {'Content-Type': 'application/json'},
++        body: JSON.stringify({id_no: 'MOCK014', password: ticket}),
++      }).then(response => {
++        if (!response.ok) throw new Error();
++        clearPreviousAccount();
++        location.replace('/?view=board');
++      }).catch(() => { hint.textContent = '演示登录失败，请重新启动快速体验。'; });
++      return;
++    }
 +    const password = document.getElementById('employeePassword');
 +    const error = document.getElementById('loginError');
 +    const toggle = document.getElementById('togglePassword');
@@ -25553,10 +26863,10 @@ index 0000000000000000000000000000000000000000..8bbd25d21d0db096997155b2ed85d992
 +})();
 diff --git a/frontend/static/employee-permissions.js b/frontend/static/employee-permissions.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..e083492aea7f9faaff5b71640c3b5fa6584265fd
+index 0000000000000000000000000000000000000000..054e9ea7604c18c22943a34288e5f5b912b0217f
 --- /dev/null
 +++ b/frontend/static/employee-permissions.js
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,210 @@
 +const employeeRoleNames = {engineer: '工程师', admin: '普通管理员', super_admin: '超级管理员'};
 +
 +function employeeGrantDetails(grant) {
@@ -25623,6 +26933,8 @@ index 0000000000000000000000000000000000000000..e083492aea7f9faaff5b71640c3b5fa6
 +  id.textContent = '工号 ' + profile.id_no;
 +  card.getElementById('permissionRole').textContent = employeeRoleNames[profile.management.role];
 +  card.getElementById('permissionHome').textContent = profile.main_department;
++  card.getElementById('permissionDuty').textContent = profile.duty_roles == null
++    ? '岗位查询暂不可用' : profile.duty_roles.join('、') || '未分配';
 +  if (profile.management.role !== 'engineer') {
 +    card.getElementById('permissionManagement').hidden = false;
 +    const departments = card.getElementById('permissionDepartments');
@@ -25766,7 +27078,7 @@ index 0000000000000000000000000000000000000000..e083492aea7f9faaff5b71640c3b5fa6
 +
 +bindMyPermissions();
 diff --git a/frontend/static/index.html b/frontend/static/index.html
-index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846706aae30 100644
+index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..18d845d949001acae2a97d7fff27ce689fd9f58d 100644
 --- a/frontend/static/index.html
 +++ b/frontend/static/index.html
 @@ -7,14 +7,16 @@
@@ -25800,7 +27112,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
        <div class="system-status"><span class="status-dot"></span><span id="systemStatus">正在连接数据源</span></div>
        <button id="mobileAgentToggle" class="mobile-agent-toggle" title="显示或隐藏值班智能助手" aria-label="显示或隐藏值班智能助手" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-assistant"/></svg></button>
        <button id="modelSettingsButton" class="model-settings-button" title="模型设置"><span aria-hidden="true"><svg class="icon"><use href="#i-model"/></svg></span><span id="activeModelLabel">模型设置</span></button>
-@@ -47,6 +55,32 @@
+@@ -47,6 +55,33 @@
 
    <div id="versionBanner" class="version-banner" role="status" hidden><span>Fab Insight 已更新</span><button id="reloadApp" type="button">刷新页面</button><button id="dismissVersionBanner" type="button" aria-label="稍后处理"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
 
@@ -25820,6 +27132,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
 +      </div>
 +      <dl class="permission-scope">
 +        <div><dt>主部门</dt><dd id="permissionHome"></dd></div>
++        <div><dt>开班岗位</dt><dd id="permissionDuty"></dd></div>
 +        <div id="permissionManagement" hidden><dt>管辖部门</dt><dd id="permissionDepartments"></dd></div>
 +      </dl>
 +    </section>
@@ -25833,7 +27146,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
    <div class="app-shell">
      <aside class="sidebar" aria-label="主导航">
        <button class="nav-item __ACTIVE_reports__" data-view="reports" title="基础报表" __CURRENT_reports__><span aria-hidden="true"><svg class="icon"><use href="#i-reports"/></svg></span><span>基础报表</span></button>
-@@ -55,6 +89,7 @@
+@@ -55,6 +90,7 @@
        <button class="nav-item __ACTIVE_autosystem__" id="autosystemLink" data-view="autosystem" title="Autosystem 平台" __CURRENT_autosystem__><span aria-hidden="true"><svg class="icon"><use href="#i-autosystem"/></svg></span><span>Autosystem 平台</span></button>
        <button class="nav-item" id="focusAgent" title="显示或隐藏值班智能助手" aria-expanded="true"><span aria-hidden="true"><svg class="icon"><use href="#i-assistant"/></svg></span><span>值班智能助手</span></button>
        <button class="nav-item __ACTIVE_checklist__" type="button" data-view="checklist" title="开班检查" __CURRENT_checklist__><span aria-hidden="true"><svg class="icon"><use href="#i-checklist"/></svg></span><span>开班检查</span></button>
@@ -25841,7 +27154,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
        <details id="allFunctions" class="all-functions">
          <summary title="展开或收起所有功能"><span class="nav-group-icon" aria-hidden="true"><svg class="icon"><use href="#i-grid"/></svg></span><span class="nav-group-label">所有功能</span><span class="nav-chevron" aria-hidden="true"><svg class="icon"><use href="#i-chevron-right"/></svg></span></summary>
          <div class="all-functions-items">
-@@ -117,6 +152,17 @@
+@@ -117,6 +153,17 @@
          <section id="commonalityRecords" class="panel lc-panel lc-drill" aria-labelledby="commonalityRecordsTitle" hidden></section>
        </section>
        <section id="proceduresView" class="view __ACTIVE_procedures__">
@@ -25859,7 +27172,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
          <div class="page-heading"><div><h1>SOP&amp;历史case</h1><p>查流程、找案例，辅助当班异常处置</p></div><div class="shift-page-actions"><button id="refreshShiftDocuments" class="secondary-btn" type="button">刷新</button><button id="openSharedUpload" class="primary-btn" type="button"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>上传资料</button></div></div>
          <div class="shift-toolbar"><input id="shiftDocumentSearch" type="search" placeholder="搜索 SOP、现象、设备或 case" aria-label="搜索 SOP 和历史case"></div>
          <div class="shift-document-filters">
-@@ -127,6 +173,7 @@
+@@ -127,6 +174,7 @@
          </div>
          <p id="shiftDocumentsStatus" class="shift-status" role="status"></p>
          <div class="shift-document-layout"><section class="panel shift-document-index" aria-label="资料列表"><p id="shiftDocumentCount" class="shift-document-count"></p><div id="shiftDocumentList"></div></section><article id="shiftDocumentReader" class="panel shift-document-reader" aria-label="资料详情"><p class="empty">选择一份资料查看详情</p></article></div>
@@ -25867,7 +27180,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
        </section>
 
        <section id="autosystemView" class="view __ACTIVE_autosystem__">
-@@ -139,14 +186,36 @@
+@@ -139,14 +187,36 @@
          </div>
        </section>
 
@@ -25904,7 +27217,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
          <p id="dutyChecklistStatus" class="shift-status" role="status"></p>
          <div id="dutyChecklistItems" class="duty-checklist-items" aria-label="开班检查项"></div>
        </section>
-@@ -177,8 +246,8 @@
+@@ -177,8 +247,8 @@
            </section>
 
            <section class="panel equipment-panel">
@@ -25915,7 +27228,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
            </section>
 
            <section class="panel excursion-panel">
-@@ -190,14 +259,14 @@
+@@ -190,14 +260,14 @@
 
        <section id="capabilityView" class="view __ACTIVE_capability__">
          <div class="page-heading">
@@ -25933,7 +27246,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
          </section>
        </section>
 
-@@ -205,10 +274,6 @@
+@@ -205,10 +275,6 @@
          <div class="page-heading">
            <div><h1>制造知识库</h1><p>厂内 SOP、控制计划与分析手册</p></div>
            <div class="knowledge-toolbar">
@@ -25944,7 +27257,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
              <div class="knowledge-search"><input id="knowledgeFilter" type="search" placeholder="筛选文档或章节" aria-label="筛选知识库"><span id="knowledgeCount"></span></div>
            </div>
          </div>
-@@ -220,12 +285,6 @@
+@@ -220,12 +286,6 @@
            <article class="panel knowledge-reader">
              <div class="knowledge-reader-heading">
                <div><p id="knowledgeSource" class="eyebrow">工厂知识库</p><h2 id="knowledgeTitle">选择一份知识文档</h2><div id="knowledgeMeta" class="knowledge-meta"></div></div>
@@ -25957,7 +27270,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
              </div>
              <div id="knowledgeContent" class="knowledge-content"><p class="empty">从左侧选择文档，或点击 Agent 回答中的来源。</p></div>
            </article>
-@@ -285,10 +344,25 @@
+@@ -285,10 +345,25 @@
            <button>查找类似异常历史 case</button>
          </div>
        </div>
@@ -25984,7 +27297,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
        </form>
      </aside>
    </div>
-@@ -303,11 +377,22 @@
+@@ -303,11 +378,22 @@
        <div class="dialog-actions"><button type="submit" class="primary-btn" value="apply">应用</button></div>
      </form>
    </dialog>
@@ -26008,7 +27321,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
    <dialog id="sessionRenameDialog" class="settings-dialog session-rename-dialog" aria-labelledby="sessionRenameDialogTitle">
      <form id="sessionRenameForm">
        <div class="dialog-heading"><h2 id="sessionRenameDialogTitle">重命名会话</h2><button id="closeSessionRenameDialog" type="button" class="icon-btn" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
-@@ -329,57 +414,13 @@
+@@ -329,57 +415,13 @@
      </form>
    </dialog>
 
@@ -26067,7 +27380,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
          <div id="modelSettingsMessage" class="settings-message" hidden></div>
        </div>
        <div class="dialog-actions"><button id="cancelModelSettings" type="button" class="secondary-btn">取消</button><button id="saveModelSettings" type="submit" class="primary-btn">应用设置</button></div>
-@@ -394,13 +435,11 @@
+@@ -394,13 +436,11 @@
    <script src="/static/stream_buffer.js?v=__APP_VERSION__" defer></script>
    <script src="/static/stream_markdown.js?v=__APP_VERSION__" defer></script>
    <script src="/static/source_presenter.js?v=__APP_VERSION__" defer></script>
@@ -26082,7 +27395,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
    <script src="/static/app/shift/controller.js?v=__APP_VERSION__" defer></script>
    <script src="/static/app/commonality/model.js?v=__APP_VERSION__" defer></script>
    <script src="/static/app/commonality/controller.js?v=__APP_VERSION__" defer></script>
-@@ -409,6 +448,9 @@
+@@ -409,6 +449,9 @@
    <script src="/static/app/chat/controller.js?v=__APP_VERSION__" defer></script>
    <script src="/static/app/layout/controller.js?v=__APP_VERSION__" defer></script>
    <script src="/static/app/bootstrap.js?v=__APP_VERSION__" defer></script>
@@ -26094,7 +27407,7 @@ index 303e4ce8b2863f5b2a66ee6d01c5c1d463041f6d..aabf4b2818ddc4b533d153e034a2f846
  </html>
 diff --git a/frontend/static/login.html b/frontend/static/login.html
 new file mode 100644
-index 0000000000000000000000000000000000000000..c6c3280b102ef82a971dce5350c94a92f602ae35
+index 0000000000000000000000000000000000000000..fc045ce32cc77c8cea46b492d4cbebacd41a2e4c
 --- /dev/null
 +++ b/frontend/static/login.html
 @@ -0,0 +1,25 @@
@@ -26107,13 +27420,13 @@ index 0000000000000000000000000000000000000000..c6c3280b102ef82a971dce5350c94a92
 +  <link rel="stylesheet" href="/static/styles.css">
 +  <script src="/static/employee-login.js" defer></script>
 +</head>
-+<body class="employee-login-page">
++<body class="employee-login-page" data-login-mode="__LOGIN_MODE__">
 +  <main class="employee-login-panel">
 +    <div class="brand"><span class="brand-mark" aria-hidden="true">FI</span><strong>Fab Insight</strong></div>
 +    <h1>登录值班工作台</h1>
-+    <p>本机模拟环境，请使用模拟工号和测试密码。</p>
++    <p id="loginHint" role="status">__LOGIN_HINT__</p>
 +    <form id="employeeLoginForm" method="post" action="/api/auth/login">
-+      <label for="employeeNumber">工号</label>
++      <label for="employeeNumber">账号或工号</label>
 +      <input id="employeeNumber" type="text" autocomplete="username" maxlength="64" required>
 +      <label for="employeePassword">密码</label>
 +      <div class="employee-password"><input id="employeePassword" type="password" autocomplete="current-password" maxlength="1024" required><button type="button" id="togglePassword" aria-pressed="false" aria-controls="employeePassword">显示密码</button></div>
@@ -26624,6 +27937,215 @@ index b3ddb6d9713f83e87a7abfa12ec691b8f1e500c5..07ca6bf8f8446c28aa51d832f6f771ab
 +  {"source":"GaN_epi_retest.md","title":"GaN 外延厚度与复测回报","doc_type":"SOP","version":"1.0","status":"Active","effective_date":"2026-11-01","owner":"合成场景 PE","authority":3,"process_steps":["EPI"],"equipment_families":["EPI"],"tags":["GaN","MOCVD","Thickness","独立复测","回报时间","合成资料"]},
 +  {"source":"GaN_cvd_recovery.md","title":"GaN 薄膜设备报警、复机与交接","doc_type":"SOP","version":"1.0","status":"Active","effective_date":"2026-11-01","owner":"合成场景 EE","authority":3,"process_steps":["CVD"],"equipment_families":["CVD"],"tags":["GaN","联锁","复机验证","交接","合成资料"]}
  ]
+diff --git a/quick_start.bat b/quick_start.bat
+new file mode 100644
+index 0000000000000000000000000000000000000000..149da9bdfb6486a7c1a433dbc515f8ec9a06f2f7
+--- /dev/null
++++ b/quick_start.bat
+@@ -0,0 +1,18 @@
++@echo off
++setlocal
++set "FAB_QUICK_ROOT=%~dp0"
++if not "%FAB_PYTHON%"=="" (
++  "%FAB_PYTHON%" "%FAB_QUICK_ROOT%quick_start.py" %*
++  goto :end
++)
++if exist "%FAB_QUICK_ROOT%.venv-win\Scripts\python.exe" (
++  "%FAB_QUICK_ROOT%.venv-win\Scripts\python.exe" "%FAB_QUICK_ROOT%quick_start.py" %*
++  goto :end
++)
++if exist "%FAB_QUICK_ROOT%.venv\Scripts\python.exe" (
++  "%FAB_QUICK_ROOT%.venv\Scripts\python.exe" "%FAB_QUICK_ROOT%quick_start.py" %*
++  goto :end
++)
++py -3 "%FAB_QUICK_ROOT%quick_start.py" %*
++:end
++exit /b %ERRORLEVEL%
+diff --git a/quick_start.py b/quick_start.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..7b608a0df02b09e8d90a7b52f40370558717fcda
+--- /dev/null
++++ b/quick_start.py
+@@ -0,0 +1,166 @@
++"""Launch a full but isolated local FAB Insight preview instance."""
++
++from __future__ import annotations
++
++import argparse
++import secrets
++import shutil
++import socket
++import subprocess
++import sys
++import tempfile
++import time
++import urllib.error
++import urllib.request
++import webbrowser
++from pathlib import Path
++
++from fab_isolated import isolated_environment
++
++
++PROJECT = Path(__file__).resolve().parent
++
++
++def _wait_for_preview(port: int, nonce: str, process: subprocess.Popen[object]) -> bool:
++    request = urllib.request.Request(
++        f"http://127.0.0.1:{port}/login",
++        headers={"Host": f"127.0.0.1:{port}"},
++    )
++    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
++    for _ in range(600):
++        if process.poll() is not None:
++            return False
++        try:
++            with opener.open(request, timeout=0.5) as response:
++                if (
++                    response.status == 200
++                    and response.headers.get("X-Fab-Preview-Nonce") == nonce
++                ):
++                    return True
++        except (OSError, urllib.error.URLError):
++            time.sleep(0.1)
++    return False
++
++
++def _require_available_loopback_port(port: int) -> None:
++    """Fail before creating credentials when the requested local port is busy.
++
++    The readiness nonce protects against a race after this check.  This early
++    probe covers the common and more dangerous case: an unrelated local
++    process was already listening, so a launcher must not wait on it or create
++    a hand-off ticket for it.
++    """
++    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
++        # Linux can retain accepted connections in TIME_WAIT after a clean
++        # stop. Match the server's port reuse there, never Windows port sharing.
++        if sys.platform != "win32":
++            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
++        try:
++            probe.bind(("127.0.0.1", port))
++            probe.listen(1)
++        except OSError as error:
++            raise RuntimeError(
++                f"Preview port 127.0.0.1:{port} is already in use; choose another port."
++            ) from error
++
++
++def _instance_path(keep_data: bool, port: int) -> Path:
++    parent = PROJECT / "runtime" / "quick_start"
++    if parent.resolve() != parent:
++        raise RuntimeError("Preview root must not be redirected")
++    parent.mkdir(parents=True, exist_ok=True)
++    if keep_data:
++        target = parent / f"kept-{port}"
++        marker = target / ".fab-preview"
++        if target.resolve() != target or (target.exists() and not marker.is_file()):
++            raise RuntimeError("Refusing to reuse an unmarked or redirected directory")
++        if not target.exists():
++            target.mkdir(mode=0o700)
++            marker.write_text("isolated preview\n", encoding="utf-8")
++        if any(path.resolve() != path for path in target.rglob("*")):
++            raise RuntimeError("Redirected preview data is not allowed")
++        return target
++    return Path(tempfile.mkdtemp(prefix=f"preview-{port}-", dir=parent))
++
++
++def main(argv: list[str] | None = None) -> int:
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("--port", type=int, default=8890)
++    parser.add_argument("--keep-data", action="store_true")
++    parser.add_argument("--seed-days", type=int, default=7)
++    parser.add_argument("--no-browser", action="store_true")
++    args = parser.parse_args(argv)
++    if not 1 <= args.port <= 65535 or args.seed_days <= 0:
++        parser.error("port and seed-days must be positive")
++
++    _require_available_loopback_port(args.port)
++    instance = _instance_path(args.keep_data, args.port)
++    ticket = secrets.token_urlsafe(32)
++    mock_password = secrets.token_urlsafe(32)
++    ready_nonce = secrets.token_urlsafe(24)
++    ticket_expiry = str(time.time() + 300)
++    env = isolated_environment(
++        PROJECT,
++        instance,
++        mode="preview",
++        extra={
++            "FAB_PREVIEW_MODE": "1",
++            "FAB_PREVIEW_TICKET": ticket,
++            "FAB_PREVIEW_TICKET_EXPIRES_AT": ticket_expiry,
++            "FAB_PREVIEW_READY_NONCE": ready_nonce,
++            "FAB_EMPLOYEE_LOGIN_MODE": "local_mock",
++            "FAB_INITIAL_SUPER_ADMIN_ID_NO": "MOCK014",
++            "FAB_MOCK_EMPLOYEE_PASSWORD": mock_password,
++            "FAB_SHIFT_BOARD_DEPARTMENTS": "PH",
++            "FAB_SHIFT_BOARD_SCHEDULE": "day-night",
++            "FAB_DUTY_CHECKLIST_SOURCE": "gan",
++        },
++    )
++    command = [
++        sys.executable,
++        str(PROJECT / "run.py"),
++        "--source-mode",
++        "worktree",
++        "--host",
++        "127.0.0.1",
++        "--port",
++        str(args.port),
++        "--seed-days",
++        str(args.seed_days),
++    ]
++    print(f"Preview runtime: {instance}", flush=True)
++    print("Preview identity: 小满（MOCK014，MFG，超级管理员）", flush=True)
++    handoff = instance / "login-url.txt"
++    handoff.unlink(missing_ok=True)
++    process = subprocess.Popen(command, cwd=PROJECT, env=env)
++    try:
++        if _wait_for_preview(args.port, ready_nonce, process):
++            url = f"http://127.0.0.1:{args.port}/login#{ticket}"
++            print("Preview is ready on loopback only.")
++            if args.no_browser or not webbrowser.open(url):
++                handoff.write_text(url + "\n", encoding="utf-8")
++                try:
++                    handoff.chmod(0o600)
++                except OSError:
++                    pass
++                print(f"One-time preview link file: {handoff}", flush=True)
++        elif process.poll() is None:
++            print("Preview did not become ready", file=sys.stderr)
++            process.terminate()
++        return process.wait()
++    except KeyboardInterrupt:
++        process.wait(timeout=20)
++        return 130
++    finally:
++        handoff.unlink(missing_ok=True)
++        temporary_parent = (PROJECT / "runtime" / "quick_start").resolve()
++        if (
++            not args.keep_data
++            and instance.exists()
++            and instance.resolve().parent == temporary_parent
++        ):
++            shutil.rmtree(instance, ignore_errors=True)
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/quick_start.sh b/quick_start.sh
+new file mode 100755
+index 0000000000000000000000000000000000000000..3ac82aca7aa09e4dee05a4fc4ef504226116fa9c
+--- /dev/null
++++ b/quick_start.sh
+@@ -0,0 +1,7 @@
++#!/usr/bin/env bash
++set -euo pipefail
++ROOT="$(cd "$(dirname "$0")" && pwd)"
++if [[ -n "${FAB_PYTHON:-}" ]]; then exec "$FAB_PYTHON" "$ROOT/quick_start.py" "$@"; fi
++if [[ -x "$ROOT/.venv-linux/bin/python" ]]; then exec "$ROOT/.venv-linux/bin/python" "$ROOT/quick_start.py" "$@"; fi
++if [[ -x "$ROOT/.venv/bin/python" ]]; then exec "$ROOT/.venv/bin/python" "$ROOT/quick_start.py" "$@"; fi
++exec "$(command -v python3 || command -v python)" "$ROOT/quick_start.py" "$@"
 diff --git a/requirements-base.txt b/requirements-base.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..1a4afed011635c0b49ec24741c08aeeb9df4c1c0
@@ -26639,6 +28161,15 @@ index 0000000000000000000000000000000000000000..1a4afed011635c0b49ec24741c08aeeb
 +python-docx>=1.2,<2
 +openpyxl>=3.1,<4
 +pillow>=12.3,<13
+diff --git a/requirements-ldap.txt b/requirements-ldap.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..8860221effc20f7369e978a5bf555179bda8d318
+--- /dev/null
++++ b/requirements-ldap.txt
+@@ -0,0 +1,3 @@
++# Optional LDAPS client. Install alongside requirements-base.txt on LDAP hosts.
++ldap3==2.9.1
++pyasn1==0.6.5
 diff --git a/requirements-ocr.txt b/requirements-ocr.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..4c8b87d388cf9220bb65f04e67417fbbe7953049
@@ -26668,19 +28199,90 @@ index 0247a2cd9126cf732670436c50593546bc0be8b9..9c4c5f84610417ddbe4ad2e00a7d3d76
 +-r requirements-base.txt
 +-r requirements-ocr.txt
 diff --git a/run.py b/run.py
-index 761999f50342cdd7659de7518b9cd67efd38643d..c4cc008d8f6509bb045b23a38afd10672d22b152 100644
+index 761999f50342cdd7659de7518b9cd67efd38643d..5781c6041c4aed6243e6f335f9368a366a33b52f 100644
 --- a/run.py
 +++ b/run.py
-@@ -27,6 +27,8 @@ COPY_TOP_LEVEL = (
+@@ -11,6 +11,7 @@ import re
+ import shutil
+ import signal
+ import sqlite3
++import ssl
+ import subprocess
+ import sys
+ import tarfile
+@@ -18,8 +19,6 @@ import tempfile
+ import uuid
+ from pathlib import Path
+
+-from app.core.instance_lock import InstanceLock
+-
+ PROJECT = Path(__file__).resolve().parent
+ ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+ COPY_TOP_LEVEL = (
+@@ -27,6 +26,9 @@ COPY_TOP_LEVEL = (
  )
  COPY_FILES = (
      "requirements.txt",
 +    "requirements-base.txt",
++    "requirements-ldap.txt",
 +    "requirements-ocr.txt",
      "requirements-test.txt",
      ".gitattributes",
      ".editorconfig",
-@@ -288,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
+@@ -273,7 +275,52 @@ def _run_child(command: list[str], source: Path, environment: dict[str, str]) ->
+             signal.signal(item, handler)
+
+
++def _web_transport(host: str) -> list[str]:
++    """Keep manually entered employee passwords off non-local plaintext listeners."""
++    cert = os.getenv("FAB_HTTPS_CERT_FILE", "").strip()
++    key = os.getenv("FAB_HTTPS_KEY_FILE", "").strip()
++    if not cert and not key and host in {"localhost", "127.0.0.1", "::1"}:
++        return []
++    if not Path(cert).is_absolute() or not Path(key).is_absolute():
++        raise ValueError
++    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
++    context.load_cert_chain(cert, key, password=lambda: "")
++    return ["--ssl-certfile", cert, "--ssl-keyfile", key]
++
++
++def _authentication_ready(host: str) -> bool:
++    """Reject invalid authentication before locks, snapshots, seeds or DB access."""
++    from app.core.employee_directory import LoginProblem, configured_sources
++    from app.core.settings import get_settings
++
++    settings = get_settings()
++    if settings.employee_login_mode == "verified":
++        try:
++            configured_sources()
++        except LoginProblem:
++            print("Authentication unavailable. Check FAB_EMPLOYEE_PROVIDER, its dependencies, "
++                  "directory access and trusted CA.", file=sys.stderr)
++            return False
++        return True
++    if settings.employee_login_mode == "local_mock":
++        if (host in {"127.0.0.1", "localhost", "::1"} and not settings.require_verified_identity
++                and os.getenv("FAB_MOCK_EMPLOYEE_PASSWORD", "").strip()):
++            return True
++        print("local_mock requires loopback, a test password and no strict identity conflict.", file=sys.stderr)
++        return False
++    print("FAB_EMPLOYEE_LOGIN_MODE must be verified or an explicit local_mock. "
++          "Anonymous/off startup is disabled.", file=sys.stderr)
++    return False
++
++
+ def main(argv: list[str] | None = None) -> int:
++    argv = sys.argv[1:] if argv is None else argv
++    if any(option in argv for option in ("--recovery", "--recovery-init")):
++        from fab_recovery import main as recovery
++
++        return recovery(argv)
++    from app.core.instance_lock import InstanceLock
++
+     if sys.version_info < (3, 11):
+         print(
+             "Python 3.11+ is required. Set FAB_PYTHON or create a project virtual environment.",
+@@ -288,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
      parser.add_argument(
          "--source-mode", choices=("snapshot", "worktree"), default="snapshot"
      )
@@ -26689,7 +28291,7 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..c4cc008d8f6509bb045b23a38afd1067
      args = parser.parse_args(argv)
      if not 1 <= args.port <= 65535 or args.seed_days <= 0 or not args.host:
          print("port, host and seed-days are invalid", file=sys.stderr)
-@@ -302,9 +304,6 @@ def main(argv: list[str] | None = None) -> int:
+@@ -302,9 +349,6 @@ def main(argv: list[str] | None = None) -> int:
          "pypdf",
          "docx",
          "openpyxl",
@@ -26699,7 +28301,7 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..c4cc008d8f6509bb045b23a38afd1067
          "PIL",
      )
      missing = [name for name in required if importlib.util.find_spec(name) is None]
-@@ -321,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
+@@ -321,7 +365,7 @@ def main(argv: list[str] | None = None) -> int:
              connection.close()
      if missing:
          print(
@@ -26708,7 +28310,41 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..c4cc008d8f6509bb045b23a38afd1067
              file=sys.stderr,
          )
          return 2
-@@ -405,7 +404,6 @@ def main(argv: list[str] | None = None) -> int:
+@@ -358,6 +402,16 @@ def main(argv: list[str] | None = None) -> int:
+             )
+         )
+         return 0
++    web_options = []
++    if not args.migrate_storage:
++        if not _authentication_ready(args.host):
++            return 2
++        try:
++            web_options = _web_transport(args.host)
++        except (ValueError, OSError):
++            print("Non-local login requires valid FAB_HTTPS_CERT_FILE and FAB_HTTPS_KEY_FILE "
++                  "(absolute paths). Check the web certificate and key.", file=sys.stderr)
++            return 2
+     lock = InstanceLock(instance, instance.parent)
+     if not lock.acquire():
+         print(
+@@ -394,6 +448,16 @@ def main(argv: list[str] | None = None) -> int:
+         try:
+             if args.source_mode == "snapshot":
+                 source, identity = _snapshot(root, instance, commit)
++                # A checkout with pending authentication changes or an unversioned
++                # reused export must not run a previous login policy after preflight.
++                for path in ("app/api/employee_login.py", "app/api/dependencies.py",
++                             "app/core/employee_directory.py", "app/core/ldap_directory.py",
++                             "app/main.py"):
++                    if (root / path).is_file() and (
++                        not (source / path).is_file() or (source / path).read_bytes() != (root / path).read_bytes()
++                    ):
++                        raise ValueError("Authentication snapshot mismatch. Use a clean matching release "
++                                         "or --source-mode worktree to run the current files.")
+             else:
+                 instance.mkdir(parents=True, exist_ok=True)
+                 source, identity = root, commit or "worktree"
+@@ -405,7 +469,6 @@ def main(argv: list[str] | None = None) -> int:
              return 4
          for directory in (
              instance / "data" / "departments",
@@ -26716,6 +28352,24 @@ index 761999f50342cdd7659de7518b9cd67efd38643d..c4cc008d8f6509bb045b23a38afd1067
              instance / "logs" / "agent",
          ):
              directory.mkdir(parents=True, exist_ok=True)
+@@ -432,7 +495,7 @@ def main(argv: list[str] | None = None) -> int:
+         print(f"Runtime root: {instance}")
+         print(f"Source mode: {args.source_mode}")
+         print(f"Source root: {source}")
+-        print(f"URL: http://{args.host}:{args.port}")
++        print(f"URL: {'https' if web_options else 'http'}://{args.host}:{args.port}")
+         result = _run_child(
+             [
+                 sys.executable,
+@@ -455,6 +518,8 @@ def main(argv: list[str] | None = None) -> int:
+                 "app.main:app",
+                 "--host",
+                 args.host,
++                "--no-proxy-headers",
++                *web_options,
+                 "--port",
+                 str(args.port),
+             ],
 diff --git a/scripts/build_portable_unit.py b/scripts/build_portable_unit.py
 index cbd1726b240d39c91f736dde60f61d9346c39258..65029b7fc29815b57bf90badc4150f31d7d89ffd 100644
 --- a/scripts/build_portable_unit.py
