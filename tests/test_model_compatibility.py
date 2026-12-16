@@ -175,7 +175,14 @@ class ModelCompatibilityTests(unittest.TestCase):
             elif body.get("tools"):
                 delta = {"tool_calls": [{"index": 0, "id": "call-1", "type": "function", "function": {"name": "compatibility_probe", "arguments": '{"ok":true}'}}], "reasoning_content": "thinking"}
             elif isinstance(content, list):
-                delta = {"content": "BLACK"}
+                import base64
+                import io
+
+                from PIL import Image
+
+                self.assertNotRegex(content[0]["text"].lower(), "blue|red")
+                with Image.open(io.BytesIO(base64.b64decode(content[1]["image_url"]["url"].split(",")[1]))) as im:
+                    delta = {"content": "RED" if im.getpixel((0, 0)) == (255, 0, 0) else "BLUE"}
             elif content == "Reply ok":
                 delta = {"content": "ok", "reasoning_content": "thinking"}
             elif len(content) >= 1024:

@@ -1,4 +1,4 @@
-"""Offline OCR adapter for personal knowledge ingestion.
+"""Offline OCR adapter for shared documents.
 
 RapidOCR packages its ONNX models in the installed wheel.  This module only
 loads those local assets and intentionally has no model download fallback.

@@ -3,6 +3,7 @@
 import logging
 import os
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
 import uvicorn
@@ -20,6 +21,10 @@ class EmployeeTestServer(uvicorn.Server):
     async def startup(self, sockets=None):
         await super().startup(sockets=sockets)
         if self.started:
+            if getattr(self, "fixture_url", None):
+                from tests.literag.vision import install_fixture
+
+                install_fixture(self.fixture_url, "demo-fab", "MOCK004")
             port = self.servers[0].sockets[0].getsockname()[1]
             print(f"http://127.0.0.1:{port}", flush=True)
 
@@ -56,7 +61,33 @@ def main():
         }
     )
     try:
-        EmployeeTestServer(root / "stop", int(sys.argv[2]) if len(sys.argv) > 2 else 0).run()
+        with ExitStack() as stack:
+            if {"--literag", "--board-only"}.intersection(sys.argv[3:]):
+                os.environ["FAB_SHIFT_BOARD_DEPARTMENTS"] = "PH,ET"
+                os.environ["FAB_SHIFT_BOARD_SCHEDULE"] = "day-night"
+            if "--literag" in sys.argv[3:]:
+                from tests.literag.server import serve
+
+                portal, service, _ = stack.enter_context(serve(password=os.environ["LITERAG_TEST_PASSWORD"]))
+                os.environ["FAB_FACTORY_SEARCH_BACKEND"] = "literag"
+                from app.knowledge.search_registry import register_factory_search_backend
+                from app.tools.knowledge_search.http_backend import HttpKnowledgeBackend
+
+                register_factory_search_backend("literag", lambda: HttpKnowledgeBackend(
+                    portal, source_id="literag", synthetic=True,
+                    token_for=lambda user: service.grants.issue(user.tenant_id, user.user_id),
+                ))
+                refused, _, _ = stack.enter_context(serve(allow_frame=False))
+                # Use a different host so that the FAB cookie never reaches the iframe.
+                origins = [url.replace("127.0.0.1", "localhost") for url in (portal, refused)]
+                os.environ["FAB_KNOWLEDGE_PORTAL_ORIGINS"] = ",".join(origins)
+                print("portals", *origins, flush=True)
+            server = EmployeeTestServer(root / "stop", int(sys.argv[2]) if len(sys.argv) > 2 else 0)
+            if "--literag" in sys.argv[3:]:
+                from tests.literag.vision import vision_server
+
+                server.fixture_url, _, _ = stack.enter_context(serve(application=vision_server()))
+            server.run()
     finally:
         logging.shutdown()
 

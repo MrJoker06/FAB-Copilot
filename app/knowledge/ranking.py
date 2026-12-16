@@ -6,9 +6,9 @@ from app.core.manufacturing_directory import manufacturing_directory
 
 
 def _metadata_rerank(candidates: list[dict], filters: dict, limit: int, source_types: list[str] | None) -> list[dict]:
-    allowed_sources = set(source_types or ("personal", "knowledge", "case"))
+    allowed_sources = set(source_types or ("knowledge", "case"))
     ranked: list[dict] = []
-    source_ranks = {"personal": 0, "knowledge": 0, "case": 0}
+    source_ranks = {"knowledge": 0, "case": 0}
     equipment_id = filters.get("equipment_id")
     equipment = manufacturing_directory().lookup(equipment_id, "equipment") if equipment_id else None
     for candidate in candidates:
@@ -99,7 +99,7 @@ def _metadata_rerank(candidates: list[dict], filters: dict, limit: int, source_t
     ranked.sort(key=lambda item: item["retrieval"]["final_score"], reverse=True)
     selected: list[dict] = []
     if limit >= 2:
-        for source_type in ("personal", "knowledge", "case"):
+        for source_type in ("knowledge", "case"):
             first = next((item for item in ranked if item["source_type"] == source_type), None)
             if first is not None and first["retrieval"]["confidence"] != "low":
                 selected.append(first)

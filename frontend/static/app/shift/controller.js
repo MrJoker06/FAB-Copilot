@@ -17,6 +17,7 @@
   function createShiftController(deps) {
     const { $, escapeHtml: esc, showToast, setAgentOpen, showView, api, identityHeaders, processLabels,
       fetchImpl = root.fetch.bind(root), windowImpl = root } = deps;
+    const board = root.FabShiftBoard?.(deps);
     let reports = [], documents = [], kind = 'case', selected = null, renderVersion = 0, refreshTimer = null;
     const recent = [];
     const statuses = {processing:'正在处理', ready:'可阅读', failed:'处理失败'};
@@ -91,6 +92,7 @@
 
     async function loadChecklist() {
       const version = ++checkLoadVersion;
+      board?.highlights();
       const status = $('#dutyChecklistStatus');
       const area = $('#dutyChecklistItems');
       const role = $('#dutyChecklistRole');
@@ -130,7 +132,62 @@
       }
     }
 
+    let portalGeneration = 0, readyTimer = null, activeFrame = null, portalOrigin = '';
+    function leavePortal() {
+      portalGeneration++;
+      windowImpl.clearTimeout(readyTimer);
+      activeFrame?.remove();
+      activeFrame = null;
+      portalOrigin = '';
+      $('#portalOpen')?.removeAttribute('href');
+    }
+    function portalMessage(event) {
+      if (!activeFrame || event.source !== activeFrame.contentWindow || event.origin !== portalOrigin
+          || event.data?.type !== 'fab.knowledge.ready' || event.data.version !== 1) return;
+      windowImpl.clearTimeout(readyTimer);
+      $('#portalStatus').textContent = '';
+    }
+    async function openPortal() {
+      leavePortal();
+      const generation = portalGeneration;
+      $('#portalSwitch').hidden = $('#knowledgePortal').hidden = $('#localDocuments').hidden = true;
+      let config;
+      try { config = await api('/api/knowledge/portal'); }
+      catch {
+        if (generation === portalGeneration) {
+          $('#localDocuments').hidden = false;
+          await loadLocalDocuments('知识系统入口暂不可用');
+        }
+        return;
+      }
+      if (generation !== portalGeneration) return;
+      const url = safeLink(config.url), openUrl = safeLink(config.open_url || config.url);
+      if (!config.enabled || !url || !openUrl) {
+        $('#localDocuments').hidden = false;
+        return loadLocalDocuments();
+      }
+      $('#portalSwitch').hidden = $('#knowledgePortal').hidden = false;
+      $('#toggleLocalDocuments').textContent = '查看原共享资料';
+      $('#portalTitle').textContent = config.title;
+      $('#portalOpen').href = openUrl;
+      portalOrigin = new URL(url).origin;
+      const embed = config.mode === 'iframe' && portalOrigin !== windowImpl.location.origin;
+      $('#portalReload').hidden = !embed;
+      $('#portalStatus').textContent = embed ? '' : '请独立打开知识系统';
+      if (!embed) return;
+      const frame = document.createElement('iframe');
+      frame.title = config.title;
+      frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms');
+      frame.referrerPolicy = 'origin';
+      frame.src = url;
+      activeFrame = frame;
+      $('#portalFrame').replaceChildren(frame);
+      readyTimer = windowImpl.setTimeout(() => {
+        if (frame === activeFrame) $('#portalStatus').textContent = '若页面未显示或无法登录，请独立打开';
+      },8000);
+    }
     async function loadShiftView(name) {
+      if (name === 'board') return board?.load();
       if (name === 'checklist') return loadChecklist();
       if (name === 'reports') {
         $('#shiftReportsStatus').textContent = '正在读取目录…';
@@ -144,6 +201,12 @@
         return;
       }
       windowImpl.clearTimeout(refreshTimer);
+      return openPortal();
+    }
+    loadShiftView.leavePortal = leavePortal;
+    async function loadLocalDocuments(warning = '') {
+      windowImpl.clearTimeout(refreshTimer);
+      const generation = portalGeneration;
       $('#shiftDocumentsStatus').textContent = '正在读取资料…';
       let areas = [];
       const results = await Promise.allSettled([
@@ -159,16 +222,17 @@
           return data.items.map(item => ({...item,key:`shared:${item.document_id}`,id:item.document_id,shared:true,roles:['PE','EE'],source:item.own ? '我的共享上传' : '共享上传',summary:!item.enabled ? '已停用' : statuses[item.status]}));
         }),
       ]);
+      if (generation !== portalGeneration) return;
       const currentArea = $('[data-shift-area]').value;
       const options = '<option value="">通用资料区</option>' + areas.map(({owner}) => `<option value="${esc(owner)}">${esc(owner)}</option>`).join('');
       $('[data-shift-area]').innerHTML = options;
       if (areas.some(area => area.owner === currentArea)) $('[data-shift-area]').value = currentArea;
       documents = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
       const errors = results.map((result,index) => result.status === 'rejected' ? `${['值班资料','案例库','共享资料'][index]}：${result.reason.message}` : '').filter(Boolean);
-      $('#shiftDocumentsStatus').textContent = errors.join('；');
+      $('#shiftDocumentsStatus').textContent = [warning,...errors].filter(Boolean).join('；');
       updateProcessOptions(); await renderDocuments();
       if (documents.some(item => item.shared && item.status === 'processing') && $('#proceduresView').classList.contains('active')) {
-        refreshTimer = windowImpl.setTimeout(() => { if ($('#proceduresView').classList.contains('active')) loadShiftView('procedures'); }, 1500);
+        refreshTimer = windowImpl.setTimeout(() => { if ($('#proceduresView').classList.contains('active') && generation === portalGeneration) loadLocalDocuments(warning); }, 1500);
       }
     }
 
@@ -183,7 +247,8 @@
     async function openHistoricalCase(id) {
       switchKind('case'); resetDocumentFilters(); $('[data-shift-area]').value = ''; selected = `case:${id}`;
       showView('procedures');
-      await loadShiftView('procedures');
+      await openPortal();
+      if (!$('#knowledgePortal').hidden) await showLocalDocuments();
       if (!documents.some(item => item.key === `case:${id}`)) { showToast('案例不存在或暂不可用'); return; }
       selected = `case:${id}`; await renderDocuments();
     }
@@ -202,7 +267,7 @@
         switchKind($('#sharedUploadKind').value); resetDocumentFilters(); selected = `shared:${uploaded.document_id}`;
         $('#sharedUploadDialog').close(); $('#sharedUploadForm').reset();
         showToast(`上传已接收，处理完成后将在${area || '通用资料区'}共享。`);
-        await loadShiftView('procedures');
+        await loadLocalDocuments();
       } catch (error) { $('#sharedUploadMessage').textContent = error.message; }
       finally { $('#confirmSharedUpload').disabled = false; }
     }
@@ -216,7 +281,20 @@
       } catch (error) { showToast(error.message,{tone:'error'}); }
     }
 
+    function showLocalDocuments() {
+      leavePortal();
+      $('#knowledgePortal').hidden = true;
+      $('#localDocuments').hidden = false;
+      $('#toggleLocalDocuments').textContent = '返回公司知识库';
+      return loadLocalDocuments();
+    }
     function bindShiftEvents() {
+      board?.bind();
+      windowImpl.addEventListener('message', portalMessage);
+      windowImpl.addEventListener('pagehide', leavePortal);
+      $('#portalReload').addEventListener('click', openPortal);
+      $('#toggleLocalDocuments').addEventListener('click', () =>
+        $('#localDocuments').hidden ? showLocalDocuments() : openPortal());
       $('#dutyChecklistForm')?.addEventListener('submit', event => { event.preventDefault(); loadChecklist(); });
       $('#dutyChecklistItems')?.addEventListener('click', event => {
         const button = event.target.closest('[data-check-assistant]');
@@ -256,7 +334,7 @@ ${check.title}`,
       $('#openSharedUpload').addEventListener('click', () => { $('[data-shift-upload-area]').innerHTML = $('[data-shift-area]').innerHTML; $('[data-shift-upload-area]').value = $('[data-shift-area]').value; $('#sharedUploadKind').value = kind; $('#sharedUploadMessage').textContent = ''; $('#sharedUploadDialog').showModal(); $('#sharedUploadFile').focus(); });
       $('#closeSharedUpload').addEventListener('click', () => $('#sharedUploadDialog').close());
       $('#sharedUploadForm').addEventListener('submit', uploadSharedDocument);
-      $('#refreshShiftDocuments').addEventListener('click', () => loadShiftView('procedures'));
+      $('#refreshShiftDocuments').addEventListener('click', () => loadLocalDocuments());
       $('#sharedUploadProcess').insertAdjacentHTML('beforeend',Object.entries(processLabels).map(([code,name]) => `<option value="${esc(code)}">${esc(name)}</option>`).join(''));
       $('#autosystemLink').addEventListener('click', async () => {
         try {

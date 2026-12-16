@@ -7,7 +7,6 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.core.settings import get_settings
@@ -17,7 +16,6 @@ from app.persistence.department_schemas import (
     KNOWLEDGE_SCHEMA,
     PERSONAL_SCHEMA,
 )
-from app.personal_knowledge_runtime.search import search_knowledge
 
 
 class RuntimeStorageSeparationTests(unittest.TestCase):
@@ -165,19 +163,13 @@ class RuntimeStorageSeparationTests(unittest.TestCase):
             ),
         }
         with patch.dict(os.environ, environment):
-            deps = SimpleNamespace(
-                db_session=database.db_session,
-                fts_query=lambda q: q,
-                json_list=json.loads,
-            )
-            self.assertEqual(
-                [
-                    r["document_id"]
-                    for r in search_knowledge(deps, "alice", "particle", 10)
-                ],
-                ["doc"],
-            )
-            self.assertEqual(search_knowledge(deps, "bob", "particle", 10), [])
+            private = self.destination / "personal_knowledge.db"
+            before = private.read_bytes()
+            with closing(database.connect()) as conn:
+                self.assertNotIn("personal", {r[1] for r in conn.execute("PRAGMA database_list")})
+                with self.assertRaises(sqlite3.OperationalError):
+                    conn.execute("SELECT * FROM personal_knowledge_documents")
+            self.assertEqual(private.read_bytes(), before)
         self.assertEqual(self.migrate(apply=True)["status"], "already_migrated")
 
     def test_populated_legacy_layout_refuses_silent_empty_initialization(self):

@@ -44,19 +44,16 @@ function newClientMessageId() {
 const sourcePresenter = globalThis.FabSourcePresenter;
 const presenter = globalThis.FabChatPresenter.createChatPresenter({
   $, escapeHtml, sourcePresenter, toolLabels,
+  sessionId: () => state.sessionId,
   onReadResult: (resultRef, resultCursor) => chat.sendChat('查看之前保存的工具结果', {resultRef, resultCursor, effort:'off'}),
   onOpenAnalysis: analysisRef => commonality.openAnalysis(analysisRef),
 });
 let layout;
 
 const knowledge = globalThis.FabKnowledgeController.createKnowledgeController({
-  state, $, escapeHtml, formatFileSize, api, identityHeaders, showToast, processLabels,
+  state, $, escapeHtml, api,
   renderMarkdown: presenter.renderMarkdown,
   showView: (...args) => layout.showView(...args),
-  newClientMessageId,
-  personalKnowledgeMetadata: globalThis.FabPersonalKnowledgeMetadata,
-  personalJobEvents: globalThis.FabPersonalJobEvents,
-  personalUploadQueue: globalThis.FabPersonalUploadQueue,
 });
 const model = globalThis.FabModelController.createModelController({
   state, $, escapeHtml, api, showToast, updateSystemStatus,
@@ -96,13 +93,13 @@ const chat = globalThis.FabChatController.createChatController({
   refreshConversationAccess: sessions.refreshConversationAccess,
   loadSessionLibrary: sessions.loadSessionLibrary,
   newClientMessageId, thinkingEffort: model.thinkingEffort,
-  contextMeter: model,
+  contextMeter: model, showToast,
   chatDraftKey: CHAT_DRAFT_KEY,
 });
 
 const bootstrap = globalThis.FabAppBootstrap.createBootstrap({
   state, $, api, setInitialDates, updateSystemStatus, handleBuildVersion,
-  checkAppVersion, showToast, personalUploadQueue: globalThis.FabPersonalUploadQueue,
+  checkAppVersion, showToast,
   ...knowledge, ...model, ...dashboard, ...sessions, ...chat, ...layout, ...shift, ...commonality,
 });
 
@@ -117,6 +114,7 @@ window.setInterval(() => {
   if (!document.hidden && state.modelConfig) void model.refreshContextConfig();
 }, 30000);
 chat.bindSkillPicker();
+chat.bindImages();
 window.FabCapabilityCards.bindEmployee({api, use: async (skill, department) => {
   if (state.streaming) { showToast('请等待当前回答结束后选择技能'); return; }
   try {

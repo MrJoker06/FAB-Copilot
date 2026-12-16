@@ -19,11 +19,15 @@ from app.core.manufacturing_terms import ANALYSIS_SCOPES
 from app.knowledge.search_contracts import FACTORY_SOURCE_TYPES, FactorySearchRequest
 from app.knowledge.search_policy import PROCESS_SEARCH_EXPANSIONS, infer_filters_from_aliases
 
-_SOURCE_TYPES = frozenset(("personal", "knowledge", "case"))
+_SOURCE_TYPES = frozenset(("knowledge", "case"))
 
 
 class KnowledgeSearchInputError(ToolInputError):
     """Raised before a search source is contacted."""
+
+
+class KnowledgeSearchDenied(PermissionError):
+    """The selected knowledge service denied access to the current identity."""
 
 
 class KnowledgeSearchDataError(ToolDataSourceError):
@@ -82,7 +86,7 @@ class KnowledgeSearchQuery:
     process_step: str | None = None
     equipment_id: str | None = None
     defect_type: str | None = None
-    source_types: tuple[str, ...] = ("personal", "knowledge", "case")
+    source_types: tuple[str, ...] = ("knowledge", "case")
 
     def __post_init__(self) -> None:
         if not isinstance(self.query, str):
@@ -132,7 +136,7 @@ class KnowledgeSearchInput:
     process_step: str | None = None
     equipment_id: str | None = None
     defect_type: str | None = None
-    source_types: tuple[str, ...] = ("personal", "knowledge", "case")
+    source_types: tuple[str, ...] = ("knowledge", "case")
 
     def __post_init__(self) -> None:
         if not isinstance(self.query, str):
@@ -197,20 +201,6 @@ class KnowledgeSearchInput:
 
 
 @dataclass(frozen=True, slots=True)
-class PersonalSearchBatch:
-    owner_user_id: str
-    rows: tuple[dict[str, object], ...]
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.owner_user_id, str) or not self.owner_user_id.strip():
-            raise KnowledgeSearchDataError("invalid personal search batch")
-        if not isinstance(self.rows, tuple) or any(
-            not isinstance(row, dict) for row in self.rows
-        ):
-            raise KnowledgeSearchDataError("invalid personal search batch")
-
-
-@dataclass(frozen=True, slots=True)
 class KnowledgeSearchSnapshot:
     query: KnowledgeSearchQuery
     tenant_id: str
@@ -245,12 +235,6 @@ class KnowledgeSearchPort(Protocol):
     def fetch(
         self, query: KnowledgeSearchQuery, principal: ToolPrincipal
     ) -> KnowledgeSearchSnapshot: ...
-
-
-class PersonalKnowledgeSearchPort(Protocol):
-    def search(
-        self, principal: ToolPrincipal, owner_user_id: str, query: str, limit: int
-    ) -> PersonalSearchBatch: ...
 
 
 def knowledge_owner_id(principal: ToolPrincipal, default_tenant_id: str) -> str:

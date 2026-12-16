@@ -232,10 +232,10 @@ def _base_parameters(
             parameters["equipment_id"] = route.equipment_ids[0]
             sources["equipment_id"] = "intent_route.equipment_ids[0]"
         if evidence.evidence_id in {"SOP-01", "SOP-02"}:
-            parameters["source_types"] = ["personal", "knowledge"]
+            parameters["source_types"] = ["knowledge"]
         elif evidence.evidence_id == "SOP-03":
             parameters["source_types"] = ["case"]
         else:
-            parameters["source_types"] = ["personal", "knowledge", "case"]
+            parameters["source_types"] = ["knowledge", "case"]
         sources["source_types"] = "playbook.evidence_scope" if legacy else "evidence.policy"
     return parameters, sources

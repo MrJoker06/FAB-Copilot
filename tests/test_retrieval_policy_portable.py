@@ -82,7 +82,7 @@ class RetrievalPolicyPortableTests(unittest.TestCase):
             limit=2,
             source_types=None,
         )
-        self.assertEqual({item["reference_id"] for item in selected}, {"PERSONAL", "CASE-HIGH"})
+        self.assertEqual({item["reference_id"] for item in selected}, {"KB-LOW", "CASE-HIGH"})
         low_confidence = _metadata_rerank(
             [{"source_type": "knowledge", "reference_id": "KB-LOW", "process_steps": "ALL", "authority": 0}],
             {"process_step": None, "equipment_id": None, "defect_type": None},

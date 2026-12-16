@@ -23,6 +23,84 @@
     const FabStreamDiagnostics = FabStreamDiagnosticsImpl;
     const FabIncrementalMarkdown = FabIncrementalMarkdownImpl;
     const { renderMarkdown, renderAssistantInto, addMessage, renderToolFailure } = presenter;
+  let photos = [], uploadBusy = false, imageGeneration = 0;
+  const imageRoot = '/api/chat/attachments/';
+  function showPhotos() {
+    const strip = $('#chatImages');
+    if (!strip) return;
+    strip.hidden = !photos.length && !uploadBusy;
+    strip.replaceChildren();
+    photos.forEach(photo => {
+      const tile = document.createElement('button');
+      tile.type = 'button'; tile.title = '移除图片';
+      const img = document.createElement('img');
+      img.src = imageRoot + photo.id + (photo.saved ? '?session_id='+encodeURIComponent(state.sessionId) : '');
+      img.alt = '待发送图片';
+      tile.append(img, '×');
+      tile.onclick = () => {
+        if (state.streaming) return;
+        photos = photos.filter(item => item !== photo);
+        if (!photo.saved) discard(photo.id);
+        showPhotos();
+      };
+      strip.append(tile);
+    });
+    if (uploadBusy) strip.append('正在添加图片…');
+  }
+  function discard(id) {
+    fetch(imageRoot + id, {method:'DELETE',headers:identityHeaders({})}).catch(()=>{});
+  }
+  function clearPhotos() {
+    imageGeneration++;
+    for (const item of photos) if (!item.saved) discard(item.id);
+    photos = [];
+    if (document?.body?.dataset.employeeLogin === 'on') showPhotos();
+  }
+  function acceptsImages(count) {
+    if (state.streaming || state.conversationReadOnly || uploadBusy) return false;
+    if (attachment || selectedSkill || selectedDepartment) {
+      deps.showToast('请移除其他引用、部门或技能后单独发图'); return false;
+    }
+    if (photos.length + count > 4) { deps.showToast('每次最多添加 4 张图片'); return false; }
+    return true;
+  }
+  async function addImages(files) {
+    if (!files.length || !acceptsImages(files.length)) return;
+    const revision = imageGeneration;
+    uploadBusy = true; showPhotos();
+    try {
+      for (const file of files) {
+        if (!['image/png','image/jpeg'].includes(file.type) || file.size > 10485760) {
+          deps.showToast('仅支持不超过 10 MiB 的 PNG 或 JPEG 图片'); continue;
+        }
+        const body = new FormData(); body.append('file',file);
+        const res = await fetch('/api/chat/attachments',{method:'POST',body,headers:identityHeaders({})});
+        const result = await res.json();
+        if (!res.ok) throw apiError(result,res);
+        if (revision !== imageGeneration) { discard(result.id); break; }
+        photos.push({id:result.id, saved:false});
+      }
+    } catch (error) { deps.showToast(error.message || '图片添加失败'); }
+    finally { uploadBusy = false; showPhotos(); }
+  }
+  function bindImages() {
+    if (document.body.dataset.employeeLogin !== 'on') return;
+    const chooser = $('#chatImageFiles'), input = $('#chatInput');
+    $('#chooseChatImages').hidden = false;
+    $('#chooseChatImages').onclick = () => chooser.click();
+    chooser.onchange = () => { addImages([...chooser.files]); chooser.value = ''; };
+    for (const type of ['paste','drop']) input.addEventListener(type, e => {
+      const files = [...((e.clipboardData || e.dataTransfer)?.files || [])];
+      if (files.length) { e.preventDefault(); addImages(files); }
+    });
+    input.addEventListener('dragover', e => e.preventDefault());
+    $('#chatMessages').addEventListener('click', event => {
+      const id = event.target.closest('[data-reuse-image]')?.dataset.reuseImage;
+      if (!id || photos.some(item => item.id === id) || !acceptsImages(1)) return;
+      photos.push({id, saved:true}); showPhotos(); input.focus();
+    });
+  }
+
   let attachment = null;
   let selectedSkill = null;
   let selectedDepartment = null;
@@ -119,6 +197,7 @@
     node.querySelector('.chat-attachment-remove')?.addEventListener('click', clearAnalysisAttachment);
   }
   function clearChatContext() {
+    clearPhotos();
     deps.contextMeter?.renderUsage(null);
     clearAnalysisAttachment();
     setSelectedSkill(null);
@@ -327,10 +406,11 @@
     renderLiveAnalysis(live);
   }
 
-  async function streamAgent(message, clientMessageId, onProgress, diagnostics, effort = 'off', resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null, skillVersion = null, departments = null) {
+  async function streamAgent(message, clientMessageId, onProgress, diagnostics, effort = 'off', resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null, skillVersion = null, departments = null, imageIds = []) {
     let response;
     try {
       const payload = thinkingControl.requestPayload({message, session_id:state.sessionId, client_message_id:clientMessageId}, state.modelConfig, effort);
+      if (imageIds.length) payload.attachment_ids = imageIds;
       if (departments?.length) payload.query_departments = departments;
       if (resultRef) Object.assign(payload, {tool_result_ref:resultRef, tool_result_cursor:resultCursor});
       else if (analysisRef) payload.analysis_ref = analysisRef;
@@ -398,7 +478,13 @@
 
   async function sendChat(message, {clientMessageId = newClientMessageId(), isRetry = false, effort = thinkingEffort(), resultRef = null, resultCursor = null, analysisRef = null, skillId = null, dutyCheckRef = null, skillVersion = null, departments = null} = {}) {
     const text = message.trim(); if (!text || state.streaming || state.conversationReadOnly) return;
+    if (uploadBusy) return deps.showToast('请等待图片处理完成');
+    const imageIds = photos.map(item => item.id);
+    if (imageIds.length && (resultRef || attachment || selectedSkill || selectedDepartment || skillId || dutyCheckRef || analysisRef)) {
+      return deps.showToast('请单独发送图片与问题，不能同时选择技能或其他引用');
+    }
     if (!state.sessionId) await createConversation();
+    let userBubble;
     $('.suggestions')?.remove();
     if (!isRetry) {
       if (!resultRef && attachment) {
@@ -413,7 +499,7 @@
       }
       if (!analysisRef && !resultRef && !dutyCheckRef) departments ??= selectedDepartment ? [selectedDepartment] : null;
       selectedDepartment = null; showQueryChoices(null);
-      addMessage('user', text, analysisRef ? {analysis_ref:analysisRef} : {}); state.history.push({role:'user', content:text});
+      userBubble = addMessage('user', text, analysisRef ? {analysis_ref:analysisRef} : {}); state.history.push({role:'user', content:text});
       $('#chatInput').value = '';
       localStorage.removeItem(chatDraftKey);
     }
@@ -424,20 +510,33 @@
       meter?.renderUsage(null);
       await meter?.refreshContextConfig();
       const generation = meter?.contextGeneration(), session = state.sessionId;
-      const result = await streamAgent(text, clientMessageId, event => updateLiveAnalysis(live, event), live.telemetry, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef, skillVersion, departments);
+      const result = await streamAgent(text, clientMessageId, event => updateLiveAnalysis(live, event), live.telemetry, effort, resultRef, resultCursor, analysisRef, skillId, dutyCheckRef, skillVersion, departments, imageIds);
       if (meter && generation === meter.contextGeneration() && session === state.sessionId) {
         if (result.context_usage && result.context_usage.revision !== state.modelConfig?.context_profile?.revision) await meter.refreshContextConfig();
         if (session === state.sessionId) meter.renderUsage(result.context_usage ?? null);
+      }
+      if (imageIds.length && session === state.sessionId) {
+        photos = []; showPhotos(); presenter.showImages(userBubble, imageIds);
       }
       await finishLiveAnswer(live, result.answer);
       reportStreamTelemetry(live, result.answer);
       renderAssistantInto(live.el, result.answer, result);
       state.history.push({role:'assistant', content:result.answer});
-      $('#agentMode').textContent = result.mode === 'snapshot_review' ? '已保存结果查看' : (result.mode === 'deepseek' ? `${state.modelConfig?.model || 'DeepSeek'} · 工具分析` : '本地规则分析');
+      $('#agentMode').textContent = result.mode === 'vision' ? '图片问答' : result.mode === 'snapshot_review' ? '已保存结果查看' : (result.mode === 'deepseek' ? `${state.modelConfig?.model || 'DeepSeek'} · 工具分析` : '本地规则分析');
       showQueryChoices(result.department_query);
       if (result.department_query?.departments?.length) $('#agentMode').textContent = '当前范围：' + result.department_query.departments.join('、');
     } catch (error) {
       cancelLiveAnswer(live);
+      if (imageIds.length) {
+        userBubble?.remove();
+        if (state.history.at(-1)?.role === 'user') state.history.pop();
+        if (!$('#chatInput').value) $('#chatInput').value = text;
+        if (error.code === 'MODEL_UPSTREAM_ERROR') {
+          photos.forEach(item => { item.saved = true; });
+          showPhotos();
+        }
+        error.retryable = false;
+      }
       updateLiveAnalysis(live, {event:'run_failed', message:error.message});
       renderAgentRequestError(live, error, () => {
         live.el.remove();
@@ -453,7 +552,7 @@
 
 
     return {
-      createLiveAnalysis, renderLiveAnalysis, startLiveAnswer, resolveLiveAnswerDrain,
+      bindImages, createLiveAnalysis, renderLiveAnalysis, startLiveAnswer, resolveLiveAnswerDrain,
       renderLiveAnswerFrame, scheduleLiveAnswerFrame, armLiveAnswerStall, appendLiveAnswer,
       finishLiveAnswer, cancelLiveAnswer, updateLiveAnalysis, streamAgent, reportStreamTelemetry,
       renderAgentRequestError, sendChat, attachAnalysis, attachDutyCheck, clearAnalysisAttachment, clearChatContext, bindSkillPicker, selectCatalogSkill, showQueryChoices,

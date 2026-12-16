@@ -20,15 +20,12 @@ test('state factories isolate mutable containers and preserve key fields', () =>
   assert.notEqual(first.capabilityCache, second.capabilityCache);
   assert.deepEqual(Object.keys(first).sort(), [
     'activeStep', 'activeView', 'capabilityCache', 'capabilityController', 'capabilityRequestId', 'cases', 'casesPromise', 'chartPoints',
-    'dashboard', 'enterpriseContext', 'history', 'knowledgeDocuments', 'knowledgeIndexPromise', 'knowledgeMode', 'modelConfig',
-    'pendingDeleteSessionIds', 'pendingPersonalDeleteId', 'pendingPersonalMetadataId', 'pendingRenameSessionId', 'personalJobEventsController',
-    'personalJobEventsFallback', 'personalJobEventsLastId', 'personalJobEventsPolicy', 'personalJobEventsProbeTimer', 'personalJobEventsRefreshTimer',
-    'personalJobEventsRetryTimer', 'personalJobEventsStableTimer', 'personalKnowledgeDocuments', 'personalKnowledgePollTimer',
-    'personalKnowledgeRequestId', 'personalUploadInProgress', 'personalUploadQueue', 'previousView', 'selectedLibrarySessionId',
-    'selectedPersonalDocument', 'selectedPersonalDocumentId', 'selectedSessionIds', 'sessionBatchMode', 'sessionId', 'sessionLibrary',
+    'dashboard', 'enterpriseContext', 'history', 'knowledgeDocuments', 'knowledgeIndexPromise', 'modelConfig',
+    'pendingDeleteSessionIds', 'pendingRenameSessionId', 'previousView', 'selectedLibrarySessionId',
+    'selectedSessionIds', 'sessionBatchMode', 'sessionId', 'sessionLibrary',
     'sessionLibraryFilter', 'sessionLibraryPreviewRequestId', 'sessionLibraryRequestId', 'streaming', 'toastTimer',
   ].sort());
-  assert.equal(first.knowledgeMode, 'factory');
+  assert.equal('knowledgeMode' in first, false);
   assert.equal(first.selectedSessionIds.size, 0);
 });
 
@@ -115,16 +112,15 @@ test('index loads core scripts in dependency order and keeps app last', () => {
     ...['state', 'dom', 'api', 'toast', 'version'].map(name => `/static/app/core/${name}.js?v=__APP_VERSION__`),
     '/static/stream_diagnostics.js?v=__APP_VERSION__', '/static/stream_buffer.js?v=__APP_VERSION__',
     '/static/stream_markdown.js?v=__APP_VERSION__', '/static/source_presenter.js?v=__APP_VERSION__',
-    '/static/personal_upload_queue.js?v=__APP_VERSION__', '/static/personal_knowledge_metadata.js?v=__APP_VERSION__',
-    '/static/personal_job_events.js?v=__APP_VERSION__', '/static/thinking_control.js?v=__APP_VERSION__',
+    '/static/thinking_control.js?v=__APP_VERSION__',
     '/static/app/knowledge/controller.js?v=__APP_VERSION__', '/static/app/model/controller.js?v=__APP_VERSION__',
     '/static/app/dashboard/controller.js?v=__APP_VERSION__',
-    '/static/app/shift/controller.js?v=__APP_VERSION__',
+    '/static/app/shift/board.js?v=__APP_VERSION__', '/static/app/shift/controller.js?v=__APP_VERSION__',
     '/static/app/commonality/model.js?v=__APP_VERSION__', '/static/app/commonality/controller.js?v=__APP_VERSION__',
     '/static/app/chat/presenter.js?v=__APP_VERSION__', '/static/app/sessions/controller.js?v=__APP_VERSION__',
     '/static/app/chat/controller.js?v=__APP_VERSION__',
     '/static/app/layout/controller.js?v=__APP_VERSION__', '/static/app/bootstrap.js?v=__APP_VERSION__',
-    '/static/app.js?v=__APP_VERSION__',
+    '/static/capability-cards.js?v=__APP_VERSION__', '/static/app.js?v=__APP_VERSION__',
   ]);
 });
 

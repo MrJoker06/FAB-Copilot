@@ -197,8 +197,6 @@ def prepare_browser_test_journey_fixtures(agent_database_path: Path, knowledge_d
     """Seed QA-009's source/trace journey into disposable snapshots only."""
     timestamp = "2026-08-30T09:00:00+00:00"
     sources = [
-        {"reference_id": "QA009-P-1", "source_type": "personal", "document_id": BROWSER_TEST_JOURNEY_PERSONAL_DOCUMENT_ID, "chunk_id": "qa009-personal-chunk-1", "title": "QA009 个人 CVD 复核笔记", "section": "第 1 页"},
-        {"reference_id": "QA009-P-2", "source_type": "personal", "document_id": BROWSER_TEST_JOURNEY_PERSONAL_DOCUMENT_ID, "chunk_id": "qa009-personal-chunk-2", "title": "QA009 个人 CVD 复核笔记", "section": "第 2 页"},
         {"reference_id": "QA009-K-1", "source_type": "knowledge", "source": BROWSER_TEST_JOURNEY_FACTORY_SOURCE, "chunk_id": 900901, "title": "QA009 CVD 工厂 SOP", "section": "第 3 节"},
         {"reference_id": "QA009-K-2", "source_type": "knowledge", "source": BROWSER_TEST_JOURNEY_FACTORY_SOURCE, "chunk_id": 900902, "title": "QA009 CVD 工厂 SOP", "section": "第 4 节"},
         {"reference_id": "QA009-C-1", "source_type": "case", "case_id": BROWSER_TEST_JOURNEY_CASE_ID, "title": "QA009 CVD 历史案例", "section": "处置结果"},
@@ -207,7 +205,7 @@ def prepare_browser_test_journey_fixtures(agent_database_path: Path, knowledge_d
     with closing(sqlite3.connect(agent_database_path)) as connection:
         connection.execute("INSERT OR REPLACE INTO chat_sessions(session_id, tenant_id, owner_user_id, title, created_at, updated_at, model, last_message_preview) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (BROWSER_TEST_JOURNEY_SESSION_ID, BROWSER_TEST_JOURNEY_TENANT_ID, BROWSER_TEST_JOURNEY_USER_ID, "QA009 来源与 Trace", timestamp, timestamp, "deepseekv4-pro", "请复核 CVD 来源。"))
         connection.execute("DELETE FROM chat_messages WHERE session_id = ?", (BROWSER_TEST_JOURNEY_SESSION_ID,))
-        connection.executemany("INSERT INTO chat_messages(session_id, role, content, metadata_json, client_message_id, created_at) VALUES (?, ?, ?, ?, ?, ?)", [(BROWSER_TEST_JOURNEY_SESSION_ID, "user", "请复核 CVD 来源。", "{}", "qa009-user", timestamp), (BROWSER_TEST_JOURNEY_SESSION_ID, "assistant", "QA009 CVD 复核完成。[来源 QA009-P-1, QA009-K-1, QA009-C-1]", metadata, None, timestamp)])
+        connection.executemany("INSERT INTO chat_messages(session_id, role, content, metadata_json, client_message_id, created_at) VALUES (?, ?, ?, ?, ?, ?)", [(BROWSER_TEST_JOURNEY_SESSION_ID, "user", "请复核 CVD 来源。", "{}", "qa009-user", timestamp), (BROWSER_TEST_JOURNEY_SESSION_ID, "assistant", "QA009 CVD 复核完成。[来源 QA009-K-1, QA009-C-1]", metadata, None, timestamp)])
         connection.commit()
     with closing(sqlite3.connect(personal_database_path)) as connection:
         connection.execute("DELETE FROM personal_knowledge_fts WHERE document_id = ?", (BROWSER_TEST_JOURNEY_PERSONAL_DOCUMENT_ID,))

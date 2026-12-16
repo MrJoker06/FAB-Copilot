@@ -84,7 +84,7 @@ class PersistenceSeparationTests(unittest.TestCase):
             root = Path(raw)
             database.initialize()
             self.assertEqual(
-                {p.name for p in root.glob("*.db")}, {"agent.db", "knowledge.db", "personal_knowledge.db"}
+                {p.name for p in root.glob("*.db")}, {"agent.db", "knowledge.db"}
             )
             with database.db_session() as connection:
                 names = {
@@ -161,7 +161,9 @@ class PersistenceSeparationTests(unittest.TestCase):
                         "SELECT name FROM sqlite_master WHERE type='table'"
                     )
                 }
-                self.assertIn("personal_knowledge_documents", tables)
+                self.assertNotIn("personal_knowledge_documents", tables)
+                self.assertIn("shift_messages", tables)
+                self.assertIn("chat_attachments", tables)
                 self.assertIn("agent_plan_steps", tables)
                 self.assertNotIn("lots", tables)
                 self.assertEqual(
@@ -285,7 +287,7 @@ print(json.dumps({'module': str(Path(database.__file__).resolve()), 'status': 'P
             self.assertFalse((root / "migrated").exists())
             self.assertEqual(
                 {p.name for p in (root / "state").glob("*.db")},
-                {"knowledge.db", "agent.db", "personal_knowledge.db"},
+                {"knowledge.db", "agent.db"},
             )
 
     def test_installed_runtime_and_storage_survive_a_real_process_restart(self):

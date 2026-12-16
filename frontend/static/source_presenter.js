@@ -14,7 +14,6 @@
   }
 
   function typeLabel(source = {}) {
-    if (source.source_type === 'personal') return '个人知识';
     if (source.source_type === 'case' || source.case_id) return '历史案例';
     return '工厂知识';
   }

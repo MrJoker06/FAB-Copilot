@@ -5,9 +5,9 @@ from typing import Callable
 
 from PIL import Image, ImageOps
 
-from ...knowledge.ocr import OCRFailedError, OCRUnavailableError
-from ...knowledge.ocr_quality import OCRObservation
-from ..contracts import ExtractedSection, PersonalKnowledgeError
+from ..ocr import OCRFailedError, OCRUnavailableError
+from ..ocr_quality import OCRObservation
+from ..document_contracts import ExtractedSection, DocumentError
 
 
 def extract_image(
@@ -28,7 +28,7 @@ def extract_image(
                 pixels = frame.width * frame.height
                 rendered_pixels += pixels
                 if pixels > max_image_pixels or rendered_pixels > max_rendered_pixels:
-                    raise PersonalKnowledgeError(422, "INVALID_FILE_CONTENT", "图片像素超过安全限制")
+                    raise DocumentError(422, "INVALID_FILE_CONTENT", "图片像素超过安全限制")
                 result = extract_image_result(frame.copy())
                 category = "multipage_tiff" if frame_count > 1 else "image"
                 sections.append(
@@ -40,7 +40,7 @@ def extract_image(
                     )
                 )
     except OCRUnavailableError as exc:
-        raise PersonalKnowledgeError(503, "OCR_UNAVAILABLE", "离线 OCR 引擎不可用", True) from exc
+        raise DocumentError(503, "OCR_UNAVAILABLE", "离线 OCR 引擎不可用", True) from exc
     except OCRFailedError as exc:
-        raise PersonalKnowledgeError(422, "OCR_FAILED", "离线 OCR 识别失败", True) from exc
+        raise DocumentError(422, "OCR_FAILED", "离线 OCR 识别失败", True) from exc
     return sections

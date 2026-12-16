@@ -48,7 +48,7 @@ class DutyWorkspaceManagementTests(unittest.TestCase):
             return current_principal().knowledge_owner_id
 
         runtime = {'current_principal':document_principal, 'get_settings':lambda:SimpleNamespace(personal_knowledge_max_upload_bytes=1024),
-            'personal_problem':lambda exc:HTTPException(exc.status_code,detail={'error_code':exc.error_code,'message':exc.detail}),
+            'document_problem':lambda exc:HTTPException(exc.status_code,detail={'error_code':exc.error_code,'message':exc.detail}),
             'http_problem':dependencies.http_problem}
         app.include_router(report_router(admin).router)
         app.include_router(document_router(lambda:runtime,user,admin).router)

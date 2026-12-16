@@ -23,7 +23,7 @@ from .api.dependencies import (
     current_admin as _current_admin,
 )
 from .api.dependencies import (
-    current_personal_user as _current_personal_user,
+    current_document_user as _current_document_user,
 )
 from .api.errors import (
     ErrorDependencies,
@@ -36,11 +36,14 @@ from .api.errors import (
     handlers as _error_handlers,
 )
 from .api.errors import (
-    personal_problem as _personal_problem,
+    document_problem as _document_problem,
 )
 from .api.capability_directory import create_router as create_capability_directory_router
 from .api.employee_login import create_router as create_employee_login_router, employee_access, handle_access_problem
 from .api.employee_permissions import create_router as create_employee_permissions_router
+from .api.shift_board import create_router as create_board_router
+from .api.chat_images import create_router as create_chat_images_router
+from .api.knowledge_portal import create_router as create_knowledge_portal_router
 from .api.report_directory import create_router as create_report_directory_router
 from .api.routers.shared_documents import (
     create_router as create_shared_documents_router,
@@ -51,7 +54,7 @@ from .api.runtime_dependencies import (
     RUNTIME_DEPENDENCIES,
     ChatService,
     ChatStreamService,
-    PersonalKnowledgeError,
+    DocumentError,
     PrincipalContextMiddleware,
     RequestAuditMiddleware,
     admin_router,
@@ -67,9 +70,6 @@ from .api.runtime_dependencies import (
     lot_commonality_router,
     models_router,
     monitor_router,
-    pending_personal_jobs,
-    process_personal_document,
-    process_personal_document_deletion,
     recover_interrupted_executions,
     reports_router,
     sessions_router,
@@ -96,9 +96,6 @@ def _application_dependencies() -> ApplicationDependencies:
         ),
         recover_interrupted_executions=recover_interrupted_executions,
         ensure_model_catalog=ensure_model_catalog,
-        pending_personal_jobs=pending_personal_jobs,
-        process_personal_document=process_personal_document,
-        process_personal_document_deletion=process_personal_document_deletion,
         to_thread=asyncio.to_thread,
         initialize_result_storage=initialize_result_storage,
         resume_shared_documents=resume_shared_documents,
@@ -162,10 +159,10 @@ async def handle_unexpected_error(request: Request, exc: Exception) -> JSONRespo
     return await handler(request, exc)
 
 
-def current_personal_user(
+def current_document_user(
     authorization: Annotated[str | None, Header()] = None,
 ) -> str:
-    return _current_personal_user(
+    return _current_document_user(
         authorization,
         deps=AuthenticationDependencies(
             get_settings, current_principal, http_problem, secrets.compare_digest
@@ -184,8 +181,8 @@ def current_admin(
     )
 
 
-def personal_problem(exc: PersonalKnowledgeError) -> HTTPException:
-    return _personal_problem(exc)
+def document_problem(exc: DocumentError) -> HTTPException:
+    return _document_problem(exc)
 
 
 def platform_admin(actor: Annotated[str, Depends(current_admin)]) -> str:
@@ -231,14 +228,17 @@ _model_routes = models_router.create_router(_router_namespace)
 _admin_routes = admin_router.create_router(_router_namespace, platform_admin)
 _report_routes = reports_router.create_router(_router_namespace)
 _report_directory_routes = create_report_directory_router(current_admin)
-_shared_document_routes = create_shared_documents_router(_router_namespace, current_personal_user, current_admin)
+_shared_document_routes = create_shared_documents_router(_router_namespace, current_document_user, current_admin)
 _knowledge_routes = knowledge_router.create_router(
-    _router_namespace, current_personal_user
+    _router_namespace, current_document_user
 )
 _lot_commonality_routes = lot_commonality_router.create_router(_router_namespace)
 
 _include_domain_router(create_employee_login_router(_FRONTEND_STATIC_DIR))
 _include_domain_router(create_employee_permissions_router(current_admin))
+_include_domain_router(create_knowledge_portal_router(current_admin))
+_include_domain_router(create_chat_images_router())
+_include_domain_router(create_board_router())
 _register_bundles(
     _system_routes,
     _enterprise_routes,

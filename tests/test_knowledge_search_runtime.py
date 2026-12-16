@@ -46,36 +46,13 @@ def _scope() -> dict[str, object]:
     }
 
 
-def _expected_default(owner: str = "demo-user") -> list[dict[str, object]]:
+def _expected_default() -> list[dict[str, object]]:
     filters = {
         "process_step": "LITHO",
         "equipment_id": None,
         "defect_type": "Particles",
     }
     return [
-        {
-            "source_type": "personal",
-            "reference_id": "PERSONAL-1",
-            "owner_user_id": owner,
-            "title": "My LITHO particle notes",
-            "section": "Notes",
-            "process_steps": ["LITHO"],
-            "equipment_ids": ["LITHO-01"],
-            "tags": ["Particles"],
-            "excerpt": "particle notes",
-            "retrieval": {
-                "lexical_rank": 1,
-                "final_score": 6.3393,
-                "confidence": "high",
-                "selection_reason": [
-                    "personal lexical rank 1",
-                    "current user private knowledge",
-                    "process=LITHO",
-                    "defect=Particles",
-                ],
-                "filters": filters,
-            },
-        },
         {
             "source_type": "case",
             "reference_id": "CASE-LITHO-1",
@@ -136,10 +113,9 @@ class KnowledgeSearchRuntimeTests(unittest.TestCase):
         expected = _expected_default()
         cases = (
             ('{"query":"LITHO 颗粒"}', expected),
-            ('{"query":"LITHO 颗粒","source_types":["knowledge"]}', [expected[2]]),
-            ('{"query":"LITHO 颗粒","source_types":["case"]}', [expected[1]]),
-            ('{"query":"LITHO 颗粒","source_types":["personal"]}', [expected[0]]),
-            ('{"query":"LITHO 颗粒","limit":2}', [expected[0], expected[2]]),
+            ('{"query":"LITHO 颗粒","source_types":["knowledge"]}', [expected[1]]),
+            ('{"query":"LITHO 颗粒","source_types":["case"]}', [expected[0]]),
+            ('{"query":"LITHO 颗粒","limit":2}', expected),
         )
         for adapter in ("fake", "backend"):
             for mode in ("ready", "loop"):
@@ -225,7 +201,6 @@ class KnowledgeSearchRuntimeTests(unittest.TestCase):
             "backend": BackendKnowledgeSearchAdapter.fetch,
             "aliases": demo._FixtureFactory.defect_aliases,
             "search": demo._FixtureFactory.search,
-            "personal": demo._FixturePersonal.search,
         }
         calls = dict.fromkeys(originals, 0)
 
@@ -241,7 +216,6 @@ class KnowledgeSearchRuntimeTests(unittest.TestCase):
             patch.object(BackendKnowledgeSearchAdapter, "fetch", wrap("backend")),
             patch.object(demo._FixtureFactory, "defect_aliases", wrap("aliases")),
             patch.object(demo._FixtureFactory, "search", wrap("search")),
-            patch.object(demo._FixturePersonal, "search", wrap("personal")),
         ):
             for arguments in ('{"query":""}', '{"query":"？！"}'):
                 for adapter in ("fake", "backend"):
@@ -271,6 +245,7 @@ class KnowledgeSearchRuntimeTests(unittest.TestCase):
             '{"sql":"select 1","query":"LITHO"}',
             '{"query":"LITHO","cursor":"x"}',
             '{"query":"LITHO","owner":"other"}',
+            '{"query":"LITHO","source_types":["personal"]}',
             '{"query":"LITHO","limit":true}',
             '{"query":"LITHO","limit":11}',
             '{"query":[]}',
@@ -293,7 +268,6 @@ class KnowledgeSearchRuntimeTests(unittest.TestCase):
             "backend": BackendKnowledgeSearchAdapter.fetch,
             "aliases": demo._FixtureFactory.defect_aliases,
             "search": demo._FixtureFactory.search,
-            "personal": demo._FixturePersonal.search,
         }
         calls = dict.fromkeys(originals, 0)
 
@@ -309,7 +283,6 @@ class KnowledgeSearchRuntimeTests(unittest.TestCase):
             patch.object(BackendKnowledgeSearchAdapter, "fetch", wrap("backend")),
             patch.object(demo._FixtureFactory, "defect_aliases", wrap("aliases")),
             patch.object(demo._FixtureFactory, "search", wrap("search")),
-            patch.object(demo._FixturePersonal, "search", wrap("personal")),
         ):
             cases = [
                 (item, {}, "invalid_arguments", "validation") for item in invalid
@@ -356,12 +329,6 @@ class KnowledgeSearchRuntimeTests(unittest.TestCase):
         cases = (
             ("fake", FakeKnowledgeSearchAdapter, "fetch", '{"query":"LITHO"}'),
             ("backend", demo._FixtureFactory, "search", '{"query":"LITHO"}'),
-            (
-                "backend",
-                demo._FixturePersonal,
-                "search",
-                '{"query":"LITHO","source_types":["personal"]}',
-            ),
         )
         for mode in ("ready", "loop"):
             for adapter, target, method, arguments in cases:

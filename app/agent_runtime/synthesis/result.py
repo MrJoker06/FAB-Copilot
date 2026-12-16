@@ -13,7 +13,7 @@ def not_applicable_retrieval_decision() -> dict[str, Any]:
         "attempted_scopes": [],
         "attempts": [],
         "selected_reference_ids": [],
-        "source_counts": {"personal": 0, "knowledge": 0, "case": 0},
+        "source_counts": {"knowledge": 0, "case": 0},
         "rewritten_query": None,
         "assumptions": [],
         "model_knowledge_allowed": False,
@@ -82,10 +82,43 @@ def build_result(
     }
 
 
+def offline_knowledge_view(result: dict, sources: dict[str, dict]) -> None:
+    """Present authorized search excerpts separately from unverified model conclusions."""
+    steps = result["tool_trace"]
+    if not steps or any(step.get("tool") != "search_knowledge" for step in steps):
+        return
+    if any(step.get("status") != "ok" for step in steps):
+        denied = any(step.get("error_code") == "POLICY_DENIED" for step in steps)
+        result["answer"] = ("当前账号无权查询这些资料。" if denied else
+                            "本次知识查询未完成，请检查来源状态或稍后重试。")
+        return
+    if not sources:
+        result["answer"] = "本次在可见范围内未找到符合条件的资料。"
+        return
+    if (result["evidence_validation"].get("status") != "validated" or
+            any(not s.get("knowledge_source_id") for s in sources.values())):
+        return
+    lines = ["模型综合不可用。以下为已检索的资料摘录，历史案例仅供参考。"]
+    visible = []
+    for ref, source in list(sources.items())[:5]:
+        excerpt = " ".join(str(source.get("excerpt") or "").split())
+        if not excerpt:
+            continue
+        # Do not render instructions or forged citations embedded in upstream snippets.
+        snippet = excerpt.translate(str.maketrans("[]*`", "［］＊｀"))
+        lines.append(f"「{snippet[:300]}{'…' if len(snippet) > 300 else ''}」 [来源 {ref}]")
+        visible.append({k: source[k] for k in (
+            "reference_id", "source_type", "chunk_id", "case_id", "knowledge_source_id",
+            "source", "section", "version", "title", "page_number") if k in source})
+    if visible:
+        result.update(answer="\n\n".join(lines), sources=visible)
+
+
 def build_ready_model_unavailable_result(
     answer: str,
     synthesis_report: Any,
     *,
+    sources: dict[str, dict] | None = None,
     trace: list[dict],
     route_payload: dict,
     result_metadata: dict,
@@ -102,7 +135,7 @@ def build_ready_model_unavailable_result(
     usage: dict[str, int],
 ) -> dict:
     """Build the complete ready-plan response when a model request is unavailable."""
-    return {
+    result = {
         "answer": answer,
         "tool_trace": trace,
         "sources": [],
@@ -133,3 +166,6 @@ def build_ready_model_unavailable_result(
         "execution_mode": "deterministic_ready_plan",
         "model_tool_selection_calls": 0,
     }
+    if sources is not None:
+        offline_knowledge_view(result, sources)
+    return result

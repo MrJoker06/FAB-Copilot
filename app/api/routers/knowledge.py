@@ -1,224 +1,50 @@
-from typing import Annotated
+from fastapi import APIRouter, Depends, HTTPException, Query
 
-from fastapi import (
-    APIRouter,
-    BackgroundTasks,
-    Depends,
-    File,
-    Form,
-    Header,
-    HTTPException,
-    Query,
-    Request,
-    UploadFile,
-)
-from fastapi.responses import FileResponse, StreamingResponse
-from starlette.concurrency import run_in_threadpool
-
-from ...personal_knowledge_runtime.service import PersonalDocumentPatch
-from ..schemas import PersonalSearchPreviewRequest
+from ...bootstrap.capability_catalog import tool_allowed
+from ...knowledge.search_contracts import FactoryCatalogResponseError
+from ...knowledge.search_registry import FactoryCatalogBackendError, FactorySearchBackendError
 from .runtime import NamespaceProvider, RouterBundle
 
 
-def create_router(deps: NamespaceProvider, current_personal_user) -> RouterBundle:
+def create_router(deps: NamespaceProvider, current_document_user) -> RouterBundle:
+    def governed(operation, *args):
+        runtime = deps()
+        user = runtime["current_principal"]()
+        if user.authentication_scheme == "verified" and (
+            "analyst" not in user.roles or not tool_allowed("search_knowledge", user)
+        ):
+            raise HTTPException(403, "无权检索知识资料")
+        try:
+            return runtime[operation](*args)
+        except PermissionError:
+            raise HTTPException(403, "资料访问未获授权") from None
+        except TimeoutError:
+            raise HTTPException(504, "知识服务响应超时") from None
+        except (FactoryCatalogResponseError, FactoryCatalogBackendError, FactorySearchBackendError):
+            raise HTTPException(503, "知识服务暂不可用") from None
+
     def knowledge_documents() -> list[dict]:
-        return deps()["list_knowledge_documents"]()
+        return governed("list_knowledge_documents")
 
     def knowledge_document(chunk_id: int) -> dict:
         try:
-            return deps()["get_knowledge_document"](chunk_id)
+            return governed("get_knowledge_document", chunk_id)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    async def upload_personal_knowledge_document(
-        background_tasks: BackgroundTasks,
-        file: Annotated[UploadFile, File()],
-        idempotency_key: Annotated[
-            str, Header(alias="Idempotency-Key", min_length=8, max_length=128)
-        ],
-        owner_user_id: Annotated[str, Depends(current_personal_user)],
-        metadata: Annotated[str | None, Form()] = None,
-    ) -> dict:
-        runtime = deps()
-        settings = runtime["get_settings"]()
-        try:
-            data = await file.read(settings.personal_knowledge_max_upload_bytes + 1)
-            result = await run_in_threadpool(
-                runtime["create_personal_upload"],
-                owner_user_id,
-                file.filename,
-                data,
-                metadata,
-                idempotency_key,
-            )
-        except runtime["PersonalKnowledgeError"] as exc:
-            raise runtime["personal_problem"](exc) from exc
-        finally:
-            await file.close()
-        if result.pop("_start_processing", False):
-            background_tasks.add_task(
-                runtime["process_personal_document"],
-                result["document_id"],
-                owner_user_id,
-                result["job_id"],
-            )
-        return result
-
-    async def personal_knowledge_job_events(
-        request: Request,
-        owner_user_id: Annotated[str, Depends(current_personal_user)],
-        last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
-    ) -> StreamingResponse:
-        del last_event_id
-        runtime = deps()
-        return StreamingResponse(
-            runtime["iter_personal_job_events"](
-                owner_user_id,
-                snapshot_reader=runtime["read_personal_job_snapshots"],
-                is_disconnected=request.is_disconnected,
-            ),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-        )
-
-    def personal_knowledge_job(
-        job_id: str, owner_user_id: Annotated[str, Depends(current_personal_user)]
-    ) -> dict:
-        runtime = deps()
-        try:
-            return runtime["get_personal_job"](job_id, owner_user_id)
-        except runtime["PersonalKnowledgeError"] as exc:
-            raise runtime["personal_problem"](exc) from exc
-
-    def personal_knowledge_documents(
-        owner_user_id: Annotated[str, Depends(current_personal_user)],
-        q: str = Query("", max_length=100),
-        status: str | None = Query(
-            None,
-            pattern=r"^(uploaded|parsing|chunking|indexing|ready|failed|deleting)$",
-        ),
-        limit: int = Query(20, ge=1, le=100),
-        cursor: str | None = Query(None, max_length=500),
-    ) -> dict:
-        runtime = deps()
-        try:
-            return runtime["list_personal_documents"](
-                owner_user_id, q, status, limit, cursor
-            )
-        except runtime["PersonalKnowledgeError"] as exc:
-            raise runtime["personal_problem"](exc) from exc
-
-    def personal_knowledge_document(
-        document_id: str, owner_user_id: Annotated[str, Depends(current_personal_user)]
-    ) -> dict:
-        runtime = deps()
-        try:
-            return runtime["get_personal_document"](document_id, owner_user_id)
-        except runtime["PersonalKnowledgeError"] as exc:
-            raise runtime["personal_problem"](exc) from exc
-
-    def personal_knowledge_document_content(
-        document_id: str, owner_user_id: Annotated[str, Depends(current_personal_user)]
-    ) -> dict:
-        runtime = deps()
-        try:
-            return runtime["get_personal_document"](
-                document_id, owner_user_id, include_chunks=True
-            )
-        except runtime["PersonalKnowledgeError"] as exc:
-            raise runtime["personal_problem"](exc) from exc
-
-    def download_personal_knowledge_document(
-        document_id: str, owner_user_id: Annotated[str, Depends(current_personal_user)]
-    ):
-        runtime = deps()
-        try:
-            path, filename, mime_type = runtime["personal_document_file"](
-                document_id, owner_user_id
-            )
-        except runtime["PersonalKnowledgeError"] as exc:
-            raise runtime["personal_problem"](exc) from exc
-        return FileResponse(path, media_type=mime_type, filename=filename)
-
-    def patch_personal_knowledge_document(
-        document_id: str,
-        request: PersonalDocumentPatch,
-        owner_user_id: Annotated[str, Depends(current_personal_user)],
-    ) -> dict:
-        runtime = deps()
-        try:
-            return runtime["update_personal_document"](
-                document_id, owner_user_id, request
-            )
-        except runtime["PersonalKnowledgeError"] as exc:
-            raise runtime["personal_problem"](exc) from exc
-
-    def retry_personal_knowledge_document(
-        document_id: str,
-        background_tasks: BackgroundTasks,
-        owner_user_id: Annotated[str, Depends(current_personal_user)],
-    ) -> dict:
-        runtime = deps()
-        try:
-            result = runtime["retry_personal_document"](document_id, owner_user_id)
-        except runtime["PersonalKnowledgeError"] as exc:
-            raise runtime["personal_problem"](exc) from exc
-        background_tasks.add_task(
-            runtime["process_personal_document"],
-            document_id,
-            owner_user_id,
-            result["job_id"],
-        )
-        return result
-
-    def delete_personal_knowledge_document(
-        document_id: str,
-        background_tasks: BackgroundTasks,
-        owner_user_id: Annotated[str, Depends(current_personal_user)],
-    ) -> dict:
-        runtime = deps()
-        try:
-            result = runtime["begin_delete_personal_document"](
-                document_id, owner_user_id
-            )
-        except runtime["PersonalKnowledgeError"] as exc:
-            raise runtime["personal_problem"](exc) from exc
-        background_tasks.add_task(
-            runtime["process_personal_document_deletion"],
-            document_id,
-            owner_user_id,
-            result["job_id"],
-        )
-        return result
-
-    def personal_knowledge_search_preview(
-        request: PersonalSearchPreviewRequest,
-        owner_user_id: Annotated[str, Depends(current_personal_user)],
-    ) -> dict:
-        runtime = deps()
-        try:
-            results = runtime["search_personal_knowledge"](
-                owner_user_id, request.query, request.limit, request.document_ids
-            )
-        except runtime["PersonalKnowledgeError"] as exc:
-            raise runtime["personal_problem"](exc) from exc
-        return {"query": request.query, "count": len(results), "results": results}
-
-    def personal_knowledge_chunk(
-        chunk_id: str, owner_user_id: Annotated[str, Depends(current_personal_user)]
-    ) -> dict:
-        runtime = deps()
-        try:
-            return runtime["get_personal_chunk"](chunk_id, owner_user_id)
-        except runtime["PersonalKnowledgeError"] as exc:
-            raise runtime["personal_problem"](exc) from exc
+    def retired():
+        raise HTTPException(410, detail={
+            "error_code": "PERSONAL_KNOWLEDGE_RETIRED",
+            "message": "个人知识库已停用，原资料保留。请使用工厂知识、历史案例或聊天图片。",
+            "retryable": False,
+        })
 
     def historical_cases() -> list[dict]:
-        return deps()["list_historical_cases"]()
+        return governed("list_historical_cases")
 
     def historical_case(case_id: str) -> dict:
         try:
-            return deps()["get_historical_case"](case_id)
+            return governed("get_historical_case", case_id)
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -230,9 +56,10 @@ def create_router(deps: NamespaceProvider, current_personal_user) -> RouterBundl
         defect_type: str | None = None,
         source_type: list[str] | None = Query(None),
     ) -> dict:
-        results = deps()["search_knowledge"](
-            q, limit, process_step, equipment_id, defect_type, source_type
-        )
+        if source_type is not None and (set(source_type) - {"knowledge", "case"}
+                                        or len(source_type) != len(set(source_type))):
+            raise HTTPException(422, "请指定有效的工厂知识或历史案例来源")
+        results = governed("search_knowledge", q, limit, process_step, equipment_id, defect_type, source_type)
         return {"query": q, "count": len(results), "results": results}
 
     router = APIRouter()
@@ -242,67 +69,10 @@ def create_router(deps: NamespaceProvider, current_personal_user) -> RouterBundl
     router.add_api_route(
         "/api/knowledge/chunks/{chunk_id}", knowledge_document, methods=["GET"]
     )
-    router.add_api_route(
-        "/api/knowledge/personal/documents",
-        upload_personal_knowledge_document,
-        methods=["POST"],
-        status_code=202,
-    )
-    router.add_api_route(
-        "/api/knowledge/personal/jobs/events",
-        personal_knowledge_job_events,
-        methods=["GET"],
-    )
-    router.add_api_route(
-        "/api/knowledge/jobs/{job_id}", personal_knowledge_job, methods=["GET"]
-    )
-    router.add_api_route(
-        "/api/knowledge/personal/documents",
-        personal_knowledge_documents,
-        methods=["GET"],
-    )
-    router.add_api_route(
-        "/api/knowledge/personal/documents/{document_id}",
-        personal_knowledge_document,
-        methods=["GET"],
-    )
-    router.add_api_route(
-        "/api/knowledge/personal/documents/{document_id}/content",
-        personal_knowledge_document_content,
-        methods=["GET"],
-    )
-    router.add_api_route(
-        "/api/knowledge/personal/documents/{document_id}/file",
-        download_personal_knowledge_document,
-        methods=["GET"],
-    )
-    router.add_api_route(
-        "/api/knowledge/personal/documents/{document_id}",
-        patch_personal_knowledge_document,
-        methods=["PATCH"],
-    )
-    router.add_api_route(
-        "/api/knowledge/personal/documents/{document_id}/retry",
-        retry_personal_knowledge_document,
-        methods=["POST"],
-        status_code=202,
-    )
-    router.add_api_route(
-        "/api/knowledge/personal/documents/{document_id}",
-        delete_personal_knowledge_document,
-        methods=["DELETE"],
-        status_code=202,
-    )
-    router.add_api_route(
-        "/api/knowledge/personal/search-preview",
-        personal_knowledge_search_preview,
-        methods=["POST"],
-    )
-    router.add_api_route(
-        "/api/knowledge/personal/chunks/{chunk_id}",
-        personal_knowledge_chunk,
-        methods=["GET"],
-    )
+    # No multipart parser, file read, SSE loop or task submission before the tombstone.
+    for route in ("/api/knowledge/personal/{retired_path:path}", "/api/knowledge/jobs/{job_id}"):
+        router.add_api_route(route, retired, methods=["GET", "POST", "PATCH", "DELETE", "PUT"],
+                             dependencies=[Depends(current_document_user)], include_in_schema=False)
     router.add_api_route("/api/cases", historical_cases, methods=["GET"])
     router.add_api_route("/api/cases/{case_id}", historical_case, methods=["GET"])
     router.add_api_route("/api/rag/search", rag_search, methods=["GET"])
@@ -311,18 +81,6 @@ def create_router(deps: NamespaceProvider, current_personal_user) -> RouterBundl
         {
             "knowledge_documents": knowledge_documents,
             "knowledge_document": knowledge_document,
-            "upload_personal_knowledge_document": upload_personal_knowledge_document,
-            "personal_knowledge_job_events": personal_knowledge_job_events,
-            "personal_knowledge_job": personal_knowledge_job,
-            "personal_knowledge_documents": personal_knowledge_documents,
-            "personal_knowledge_document": personal_knowledge_document,
-            "personal_knowledge_document_content": personal_knowledge_document_content,
-            "download_personal_knowledge_document": download_personal_knowledge_document,
-            "patch_personal_knowledge_document": patch_personal_knowledge_document,
-            "retry_personal_knowledge_document": retry_personal_knowledge_document,
-            "delete_personal_knowledge_document": delete_personal_knowledge_document,
-            "personal_knowledge_search_preview": personal_knowledge_search_preview,
-            "personal_knowledge_chunk": personal_knowledge_chunk,
             "historical_cases": historical_cases,
             "historical_case": historical_case,
             "rag_search": rag_search,

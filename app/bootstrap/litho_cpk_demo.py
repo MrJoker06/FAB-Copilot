@@ -245,7 +245,7 @@ def _bindings(plan: object, as_of: date, principal: _Principal):
         query,
         "demo",
         "engineer",
-        "engineer",
+        None,
         {"Cpk": ("cpk",)},
         (
             {

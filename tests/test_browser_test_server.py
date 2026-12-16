@@ -216,8 +216,8 @@ class BrowserTestServerTests(unittest.TestCase):
             self.assertEqual(metadata["run_id"], "qa009-trace-run")
             self.assertEqual(len(metadata["tool_trace"]), 1)
             sources = metadata["sources"]
-            self.assertEqual({item["source_type"] for item in sources}, {"personal", "knowledge", "case"})
-            self.assertEqual(sum(item["source_type"] == "personal" for item in sources), 2)
+            self.assertEqual({item["source_type"] for item in sources}, {"knowledge", "case"})
+            self.assertEqual(sum(item["source_type"] == "personal" for item in sources), 0)
             self.assertEqual(sum(item["source_type"] == "knowledge" for item in sources), 2)
             with closing(sqlite3.connect(server.reference_database_path(server.REFERENCE_DEPARTMENTS, "ai_operations.db"))) as connection:
                 self.assertIsNone(connection.execute("SELECT 1 FROM chat_sessions WHERE session_id = ?", (server.BROWSER_TEST_JOURNEY_SESSION_ID,)).fetchone())

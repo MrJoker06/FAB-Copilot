@@ -9,9 +9,9 @@
 
   function createLayoutController(deps = {}) {
     const {
-      state, $, loadCapability = () => {}, loadPersonalKnowledgeDocuments = () => {},
+      state, $, loadCapability = () => {},
       loadKnowledgeIndex = () => {}, loadSessionLibrary = () => {},
-      stopPersonalJobEvents = () => {}, drawYieldChart = () => {}, windowImpl = root,
+      drawYieldChart = () => {}, windowImpl = root,
       loadShiftView = () => {}, loadDashboard = () => {},
       documentImpl = root.document, localStorageImpl = root.localStorage,
       requestAnimationFrameImpl = root.requestAnimationFrame,
@@ -38,7 +38,7 @@
       recordViewHistory(name, options.history);
       if (name !== 'sessions') state.previousView = name;
       state.activeView = name;
-      if (name !== 'knowledge') stopPersonalJobEvents({ complete: true });
+      if (name !== 'procedures') loadShiftView.leavePortal?.();
       document.querySelectorAll('.view').forEach(view => view.classList.remove('active'));
       document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
       document.querySelectorAll('.nav-item[data-view]').forEach(item => item.removeAttribute('aria-current'));
@@ -59,11 +59,10 @@
       if (!document.querySelector('.app-shell').classList.contains('agent-collapsed')) {
         $('#focusAgent').classList.add('active');
       }
-      if (['reports', 'procedures', 'checklist'].includes(name)) loadShiftView(name);
+      if (['reports', 'procedures', 'checklist', 'board'].includes(name)) loadShiftView(name);
       else if (name === 'capability') loadCapability();
       else if (name === 'knowledge') {
-        if (state.knowledgeMode === 'personal') loadPersonalKnowledgeDocuments();
-        else loadKnowledgeIndex();
+        loadKnowledgeIndex();
       } else if (name === 'sessions') loadSessionLibrary();
       else if (name === 'dashboard') {
         if (state.dashboard) requestAnimationFrame(() => drawYieldChart(state.dashboard.yield_trend));

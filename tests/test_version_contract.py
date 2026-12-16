@@ -16,19 +16,14 @@ class VersionContractTests(unittest.TestCase):
     def test_current_build_version_is_bumped_for_deploy012(self):
         self.assertEqual(APP_VERSION, "20260820-2")
 
-    def test_personal_knowledge_upload_workspace_contract(self):
+    def test_board_and_images_replace_personal_upload(self):
         html = (Path(__file__).parents[1] / "frontend" / "static" / "index.html").read_text(encoding="utf-8")
 
-        upload_input = re.search(r'<input id="knowledgeUploadFile"[^>]*>', html)
-        self.assertIsNotNone(upload_input)
-        self.assertRegex(upload_input.group(0), r'\bmultiple\b')
-        self.assertNotRegex(upload_input.group(0), r'\brequired\b')
-        self.assertNotIn('id="openKnowledgeUpload"', html)
-        self.assertNotIn('id="personalKnowledgeAdd"', html)
-        self.assertIn('id="knowledgeUploadQueue"', html)
-        self.assertIn('/static/personal_upload_queue.js?v=__APP_VERSION__', html)
-        self.assertIn('/static/personal_knowledge_metadata.js?v=__APP_VERSION__', html)
-        self.assertIn('/static/personal_job_events.js?v=__APP_VERSION__', html)
+        self.assertNotIn('id="knowledgeUploadFile"', html)
+        self.assertIn('id="chatImageFiles"', html)
+        self.assertIn('id="openSharedUpload"', html)
+        self.assertIn('/static/app/shift/board.js?v=__APP_VERSION__', html)
+        self.assertNotIn('/static/personal_', html)
         self.assertIn('/static/thinking_control.js?v=__APP_VERSION__', html)
         self.assertIn('/static/app/knowledge/controller.js?v=__APP_VERSION__', html)
         self.assertIn('/static/app/model/controller.js?v=__APP_VERSION__', html)
@@ -39,12 +34,7 @@ class VersionContractTests(unittest.TestCase):
         self.assertIn('/static/app/layout/controller.js?v=__APP_VERSION__', html)
         self.assertIn('/static/app/bootstrap.js?v=__APP_VERSION__', html)
         self.assertRegex(html, r'<select id="thinkingEffort"[^>]*>\s*<option value="off">')
-        self.assertIn('id="editPersonalKnowledge"', html)
-        self.assertIn('id="personalKnowledgeMetadataDialog"', html)
-        self.assertNotIn('id="renamePersonalKnowledge"', html)
-        self.assertNotIn('id="personalKnowledgeRenameDialog"', html)
-        self.assertNotIn('id="knowledgeUploadTitle"', html)
-        self.assertIn('.png,.jpg,.jpeg,.tif,.tiff', upload_input.group(0))
+        self.assertNotIn('id="personalKnowledgeMetadataDialog"', html)
         root = Path(__file__).parents[1] / "frontend" / "static"
         script = (root / "app.js").read_text(encoding="utf-8")
         layout_controller = (root / "app" / "layout" / "controller.js").read_text(encoding="utf-8")
@@ -57,12 +47,7 @@ class VersionContractTests(unittest.TestCase):
         self.assertIn('async function init', bootstrap)
         self.assertNotIn('personalKnowledgeAdd', script)
         self.assertNotIn('personalKnowledgeAdd', knowledge_controller)
-        self.assertIn('personal-knowledge-upload-more', knowledge_controller)
-        self.assertIn('data-open-knowledge-upload', knowledge_controller)
-        self.assertIn("${tags || '无标签'}", knowledge_controller)
-        self.assertIn("信息已保存，但列表刷新失败", knowledge_controller)
-        self.assertNotIn("OCR 尚未启用", knowledge_controller)
-        self.assertIn("OCR_QUALITY_LOW", knowledge_controller)
+        self.assertNotIn('data-open-knowledge-upload', knowledge_controller)
 
     def test_rendered_pages_share_the_active_build_version(self):
         for page in ("index", "admin"):

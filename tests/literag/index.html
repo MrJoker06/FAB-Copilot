@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>liteRAG · 知识检索</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(16px,4vw,42px);max-width:970px;color:#192c41;font:15px/1.6 system-ui;background:#fff}
+header,form{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+header{justify-content:space-between;border-bottom:1px solid #e4eaf1;padding-bottom:16px;margin-bottom:20px}
+strong{color:#1855a4} h1{font-size:22px;margin:0 0 16px}
+input,button,select{font:inherit;padding:8px 12px;background:white;border-radius:7px;border:1px solid #cfd9e2;min-width:0;color:inherit}
+input{flex:1 1 160px} button{cursor:pointer} button[type=submit]{background:#194baf;color:white;border-color:transparent}
+article{margin-top:14px;border:1px solid #d6e0ea;border-radius:10px;padding:15px}
+summary{cursor:pointer;font-weight:600}small,[role=status]{color:#5b6e84}
+</style>
+<header><strong>liteRAG · 离线测试</strong><span id="account"></span><button id="logout" hidden>退出知识系统</button></header>
+<section id="signin">
+<h1>登录知识系统</h1>
+<form id="login" autocomplete="off">
+<input name="employee" aria-label="测试工号" placeholder="测试工号" required>
+<input name="password" aria-label="测试口令" type="password" placeholder="测试口令" required>
+<button type="submit">登录</button>
+</form>
+</section>
+<section id="library" hidden>
+<h1>SOP 与历史案例</h1>
+<form id="search">
+<select aria-label="资料类型"><option value="knowledge">SOP</option><option value="case">历史案例</option></select>
+<input type="search" placeholder="检索当前可见资料" aria-label="检索当前可见资料"><button type="submit">查询</button>
+</form>
+<div id="results"></div>
+</section>
+<p role="status"></p>
+<script>
+const $ = selector => document.querySelector(selector);
+const statusLine = $('[role=status]');
+let token, version = 0;
+const prefix = '/internal/v1/knowledge/';
+async function request(url, data) {
+  const headers = {'Content-Type':'application/json', 'X-Request-ID':crypto.randomUUID()};
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const res = await fetch(url, {credentials:'omit', headers, method:data ? 'POST' : 'GET',
+    body:data ? JSON.stringify(data) : undefined});
+  if (!res.ok) throw new Error([401,403].includes(res.status) ? '请重新登录知识系统' : '资料暂不可用');
+  return res.json();
+}
+function clear() {
+  version++;
+  token = null;
+  $('#account').textContent = '';
+  $('#results').replaceChildren();
+  $('#search').reset();
+  $('#login').reset();
+  $('#signin').hidden = false;
+  $('#logout').hidden = $('#library').hidden = true;
+  statusLine.textContent = '';
+}
+async function search() {
+  const call = ++version;
+  const kind = $('select').value;
+  const query = $('input[type=search]').value.trim();
+  $('#results').replaceChildren();
+  statusLine.textContent = '查询中…';
+  try {
+    const rows = query ? (await request(prefix + 'retrieval', {raw_query:query, candidate_limit:30,
+      source_types:[kind], inferred_filters:{process_step:null,equipment_id:null,defect_type:null}})).candidates :
+      await request(prefix + (kind === 'knowledge' ? 'documents' : 'cases'));
+    if (version !== call) return;
+    statusLine.textContent = rows.length ? '共 ' + rows.length + ' 条' : '当前可见范围未命中';
+    for (const row of rows) {
+      const item = document.createElement('article');
+      item.innerHTML = '<small></small><details><summary></summary><p></p></details>';
+      item.querySelector('small').textContent = row.reference_id + ' · 版本 ' + row.version +
+        (row.page_number ? ' · 第 ' + row.page_number + ' 页' : '');
+      item.querySelector('summary').textContent = row.title;
+      item.querySelector('details').ontoggle = async event => {
+        const text = item.querySelector('p');
+        text.textContent = '';
+        if (!event.target.open) return;
+        try {
+          const detail = await request(prefix + (kind === 'knowledge' ? 'chunks/' + row.chunk_id :
+            'cases/' + encodeURIComponent(row.case_id)));
+          if (version !== call) return;
+          const source = detail.document || detail;
+          text.textContent = source.version === row.version ? source.excerpt : '版本已变更，请重新查询';
+        } catch (e) { text.textContent = e.message; }
+      };
+      $('#results').append(item);
+    }
+  } catch(e) { if (version === call) { clear(); statusLine.textContent = e.message; } }
+}
+$('#login').onsubmit = async e => {
+  e.preventDefault();
+  const form = Object.fromEntries(new FormData(e.target));
+  const call = ++version;
+  $('#login').reset();
+  try {
+    const session = await request('/session', form);
+    if (version !== call) return;
+    token = session.token;
+    $('#account').textContent = form.employee;
+    $('#signin').hidden = true;
+    $('#logout').hidden = $('#library').hidden = false;
+    await search();
+  } catch(e) { if (version === call) statusLine.textContent = e.message; }
+};
+$('#logout').onclick = clear;
+$('#search').onsubmit = event => { event.preventDefault(); search(); };
+$('select').onchange = search;
+window.addEventListener('pagehide',clear);
+if (parent !== window && document.referrer) {
+  const origin = new URL(document.referrer).origin;
+  if (['localhost','127.0.0.1'].includes(new URL(origin).hostname))
+    parent.postMessage({type:'fab.knowledge.ready',version:1},origin);
+}
+</script>
+</html>

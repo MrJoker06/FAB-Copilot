@@ -31,7 +31,6 @@ from app.core.storage_identity_ports import (
 )
 from app.knowledge import rag, search_query, search_registry, sqlite_backend
 from app.model_gateway import health, registry
-from app.personal_knowledge_runtime import service as personal_service
 from app.telemetry import runtime_status
 from scripts.check_module_boundaries import imported_modules
 
@@ -51,10 +50,6 @@ REMOVED_EDGES = {
     "app/model_gateway/health.py": {"app.persistence.database"},
     "app/model_gateway/registry.py": {"app.persistence.database", "app.core.identity"},
     "app/persistence/database.py": {"app.model_gateway.registry"},
-    "app/personal_knowledge_runtime/service.py": {
-        "app.telemetry.audit",
-        "app.persistence.database",
-    },
     "app/telemetry/runtime_status.py": {
         "app.persistence.database",
         "app.core.identity",
@@ -166,7 +161,6 @@ import json
 from app.conversation import sessions
 from app.knowledge import rag, search_registry
 from app.model_gateway import health, registry
-from app.personal_knowledge_runtime import service
 from app.telemetry import runtime_status
 from app.core.storage_identity_ports import StorageIdentityNotConfiguredError
 calls = {
@@ -179,8 +173,6 @@ calls = {
     "health.get_model_health": lambda: health.get_model_health("model"),
     "registry.list_models": lambda: registry.list_models(),
     "registry.current_principal": lambda: registry.current_principal(),
-    "service.pending_personal_jobs": lambda: service.pending_personal_jobs(),
-    "service.emit": lambda: service.emit("event", "run"),
     "runtime_status.admin_runtime_overview": lambda: runtime_status.admin_runtime_overview(),
 }
 outcome = {}
@@ -199,7 +191,7 @@ print(json.dumps(outcome))
         self.assertEqual(result.returncode, 0, result.stderr)
         outcome = json.loads(result.stdout.strip().splitlines()[-1])
         self.assertFalse(outcome.pop("_runtime_dependencies_loaded"))
-        self.assertEqual(len(outcome), 12)
+        self.assertEqual(len(outcome), 10)  # Personal job recovery and event emission have retired.
         for name, message in outcome.items():
             with self.subTest(name=name):
                 self.assertIsNotNone(message)
@@ -264,12 +256,6 @@ print(json.dumps(outcome))
         self.assertEqual(log[0], ("session",))
 
         log.clear()
-        self.assertEqual(personal_service.pending_personal_jobs(), [])
-        personal_service.emit("personal_event", "job", status="ok")
-        self.assertEqual(log[0], ("session",))
-        self.assertEqual(log[-1], ("emit", "personal_event", "job", {"status": "ok"}))
-
-        log.clear()
         self.assertIs(rag.current_principal(), principal)
         self.assertEqual(
             rag._infer_filters("fake-bridge", None, None, None)["defect_type"], "Bridge"
@@ -325,9 +311,8 @@ print(json.dumps(outcome))
         with patch("app.demo_data.database.db_session", patched_session):
             self.assertEqual(sessions.list_sessions(), [])
             health.ensure_model_health("patched")
-            self.assertEqual(personal_service.pending_personal_jobs(), [])
         self.assertEqual(
-            [item for item in log if item == ("session",)], [("session",)] * 3
+            [item for item in log if item == ("session",)], [("session",)] * 2
         )
 
         principal = Principal("tenant-p", "user-p")
@@ -363,9 +348,6 @@ print(json.dumps(outcome))
                 rag._infer_filters("legacy", None, None, None)["defect_type"], "Bridge"
             )
         marker = object()
-        with patch("app.personal_knowledge_runtime.service.db_session", marker):
-            self.assertIs(personal_service._document_dependencies().db_session, marker)
-            self.assertIs(personal_service._search_dependencies().db_session, marker)
         original = health.db_session
         with patch.object(health, "db_session", marker):
             self.assertIs(health.db_session, marker)

@@ -143,7 +143,7 @@ class ModuleReleaseTests(unittest.TestCase):
 
     def _build(self, root: Path) -> Path:
         module_release.build(root, build_id="test-build")
-        self.assertEqual(module_release.verify(root)["members"], 336)
+        self.assertEqual(module_release.verify(root)["members"], 350)
         return root
 
     @staticmethod
@@ -198,7 +198,7 @@ class ModuleReleaseTests(unittest.TestCase):
             self.assertTrue((first / "verify_module_release.py").is_file())
             self.assertTrue((first / "run_module_demo.py").is_file())
             self.assertTrue((first / "module-demo-guide.md").is_file())
-            self.assertEqual(len(release["ownership"]), 336)
+            self.assertEqual(len(release["ownership"]), 350)
             with zipfile.ZipFile(first / next(a["filename"] for a in release["archives"] if a["artifact"] == "application_bundle")) as archive:
                 for department in ("et", "wet"):
                     for file in ("SKILL.md", "manifest.json"):
@@ -206,13 +206,13 @@ class ModuleReleaseTests(unittest.TestCase):
                         self.assertEqual(release["ownership"][member], "application_bundle")
                         self.assertEqual(archive.read(member), (module_release.ROOT / member).read_bytes())
             self.assertEqual(
-                len(release["profiles"]["tool_sources"]["source_files"]), 110
+                len(release["profiles"]["tool_sources"]["source_files"]), 111
             )
             self.assertEqual(
-                len(release["profiles"]["skill_release"]["source_files"]), 117
+                len(release["profiles"]["skill_release"]["source_files"]), 120
             )
             self.assertEqual(
-                len(release["profiles"]["model_transport"]["source_files"]), 6
+                len(release["profiles"]["model_transport"]["source_files"]), 9
             )
             union = set().union(
                 *(set(item["source_files"]) for item in release["profiles"].values())
@@ -227,8 +227,13 @@ class ModuleReleaseTests(unittest.TestCase):
             self.assertIn("app/core/instance_lock.py", release["ownership"])
             self.assertNotIn("app/core/instance_lock.py", union)
             self.assertIn("app/persistence/storage_maintenance.py", release["profiles"]["application_storage"]["source_files"])
-            self.assertEqual(len(union), 178)
-            self.assertEqual(len(union | resources), 183)
+            self.assertEqual(len(union), 185)
+            self.assertEqual(len(union | resources), 190)
+            for member in ("app/knowledge/document_reader.py", "app/conversation/shift_messages.py",
+                           "app/api/chat_images.py", "app/tools/knowledge_search/http_backend.py"):
+                self.assertIn(member, release["ownership"])
+            self.assertFalse(any("personal_knowledge_runtime/" in key or "literag/" in key
+                                 for key in release["ownership"]))
             self.assertTrue(
                 all(name.startswith("app/") for name in release["ownership"])
             )

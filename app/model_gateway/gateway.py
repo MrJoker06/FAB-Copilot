@@ -18,7 +18,7 @@ import httpx
 
 from .api_formats import CHAT, MESSAGES, api_format, endpoint_url, prepare_request
 from .message_compat import chat_template_compat_enabled, flatten_system_messages
-from .context_window import ContextWindowExceeded, fit_context, input_breakdown, record_context_usage
+from .context_window import ContextWindowExceeded, fit_context, input_breakdown, record_context_usage, visual_projection
 
 StreamResult = tuple[dict, dict, str | None]
 # ``(client, url, headers, payload, progress, stream_state)``; positional on
@@ -143,7 +143,10 @@ class HttpModelSession:
             except ContextWindowExceeded:
                 record_context_usage(self._endpoint.context_profile, None, 0, None, rejected=True)
                 raise
-            breakdown = input_breakdown(prepared, shape(prepared) if shape else prepared)
+            projection, image_cost = visual_projection(prepared, self._endpoint.context_profile)
+            breakdown = input_breakdown(projection, shape(projection) if shape else projection)
+            if image_cost:
+                breakdown["content"]["tokens"] += image_cost
             record_context_usage(self._endpoint.context_profile, estimate, removed, None, breakdown=breakdown)
         result = await self._stream_completion(
             self._client,

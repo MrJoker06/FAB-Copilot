@@ -49,8 +49,8 @@ class KnowledgeEvidenceModuleBoundaryTests(unittest.TestCase):
             "httpx.AsyncClient.send = lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError('network')); "
         )
         orders = (
-            guard + "import app.knowledge.rag; import app.knowledge.decision; import app.knowledge.ocr; import app.knowledge.ocr_quality; import app.evidence.semantics; import app.evidence.validator; import app.evidence.answer_synthesizer; import app.personal_knowledge_runtime.service; import app.knowledge.ocr as value; print(value._engine is None)",
-            guard + "import app.personal_knowledge_runtime.service; import app.evidence.answer_synthesizer; import app.evidence.validator; import app.evidence.semantics; import app.knowledge.ocr as value; import app.knowledge.ocr_quality; import app.knowledge.decision; import app.knowledge.rag; print(value._engine is None)",
+            guard + "import app.knowledge.rag; import app.knowledge.decision; import app.knowledge.ocr; import app.knowledge.ocr_quality; import app.evidence.semantics; import app.evidence.validator; import app.evidence.answer_synthesizer; import app.knowledge.shared_documents; import app.knowledge.ocr as value; print(value._engine is None)",
+            guard + "import app.knowledge.shared_documents; import app.evidence.answer_synthesizer; import app.evidence.validator; import app.evidence.semantics; import app.knowledge.ocr as value; import app.knowledge.ocr_quality; import app.knowledge.decision; import app.knowledge.rag; print(value._engine is None)",
         )
         for source in orders:
             with self.subTest(source=source), tempfile.TemporaryDirectory() as directory:

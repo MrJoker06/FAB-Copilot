@@ -20,28 +20,6 @@ from app.api.routers import (
 )
 
 
-class _Connection:
-    def __init__(self, row):
-        self.row = row
-
-    def execute(self, *_):
-        return self
-
-    def fetchone(self):
-        return self.row
-
-
-class _Session:
-    def __init__(self, row):
-        self.connection = _Connection(row)
-
-    def __enter__(self):
-        return self.connection
-
-    def __exit__(self, *_):
-        return False
-
-
 class ApiRouterBoundaryTests(unittest.TestCase):
     def test_domain_modules_and_main_handler_aliases_are_registered(self):
         modules = (
@@ -69,14 +47,7 @@ class ApiRouterBoundaryTests(unittest.TestCase):
                 if route.path == "/api/reports/dashboard"
             ),
         )
-        self.assertIs(
-            main.personal_knowledge_job_events,
-            next(
-                route.endpoint
-                for route in routes
-                if route.path == "/api/knowledge/personal/jobs/events"
-            ),
-        )
+        self.assertNotIn("/api/knowledge/personal/jobs/events", {route.path for route in routes})
         expected_modules = {
             "/api/health": "app.api.routers.system",
             "/api/enterprise/context": "app.api.routers.enterprise",
@@ -126,18 +97,6 @@ class ApiRouterBoundaryTests(unittest.TestCase):
             "_knowledge_routes": {
                 "knowledge_documents",
                 "knowledge_document",
-                "upload_personal_knowledge_document",
-                "personal_knowledge_job_events",
-                "personal_knowledge_job",
-                "personal_knowledge_documents",
-                "personal_knowledge_document",
-                "personal_knowledge_document_content",
-                "download_personal_knowledge_document",
-                "patch_personal_knowledge_document",
-                "retry_personal_knowledge_document",
-                "delete_personal_knowledge_document",
-                "personal_knowledge_search_preview",
-                "personal_knowledge_chunk",
                 "historical_cases",
                 "historical_case",
                 "rag_search",
@@ -163,10 +122,8 @@ class ApiRouterBoundaryTests(unittest.TestCase):
         for bundle_name, expected_keys in expected_exports.items():
             self.assertEqual(set(getattr(main, bundle_name).exports), expected_keys)
         paths = [route.path for route in routes]
-        self.assertLess(
-            paths.index("/api/knowledge/personal/jobs/events"),
-            paths.index("/api/knowledge/jobs/{job_id}"),
-        )
+        self.assertIn("/api/knowledge/personal/{retired_path:path}", paths)
+        self.assertIn("/api/knowledge/jobs/{job_id}", paths)
         self.assertLess(
             paths.index("/api/sessions/bulk-delete"),
             paths.index("/api/sessions/{session_id}"),
@@ -185,16 +142,17 @@ class ApiRouterBoundaryTests(unittest.TestCase):
                 main.monitor_events("admin", 2), [{"event": "last"}, {"event": "first"}]
             )
 
-    def test_admin_compatibility_and_knowledge_sse_read_live_main_dependencies(self):
+    def test_admin_compatibility_reads_live_main_dependencies(self):
         row = {
             "provider": "openai",
             "provider_model": "model",
             "base_url": "https://example.test",
-            "capabilities_json": "{}",
+            "model_id": "model", "capabilities": {}, "api_format": "openai_chat",
         }
         settings = Mock(model_connection=Mock(api_key="key"))
         with (
-            patch.object(main, "db_session", return_value=_Session(row)),
+            patch.object(main, "list_models", return_value=[row]),
+            patch.object(main, "resolve_model_api_key", return_value="test"),
             patch.object(main, "get_settings", return_value=settings),
             patch.object(
                 main,
@@ -210,12 +168,3 @@ class ApiRouterBoundaryTests(unittest.TestCase):
         ):
             asyncio.run(main.admin_check_model_compatibility("model", "admin"))
             compatibility.assert_awaited_once()
-
-        request = Mock(is_disconnected=AsyncMock(return_value=False))
-        snapshot = [{"job_id": "job", "updated_at": "now", "status": "ready"}]
-        with patch.object(
-            main, "read_personal_job_snapshots", new=AsyncMock(return_value=snapshot)
-        ):
-            response = asyncio.run(main.personal_knowledge_job_events(request, "user"))
-            event = asyncio.run(anext(response.body_iterator))
-        self.assertIn("job", event)

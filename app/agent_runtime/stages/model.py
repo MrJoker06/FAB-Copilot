@@ -36,7 +36,7 @@ async def prepare_model_stage(
     state.knowledge_fallback = {"used": False, "reason": None, "disclosure": None}
     state.retrieval_decision_payload = {
         "state": "NOT_APPLICABLE", "reason": None, "attempted_scopes": [], "attempts": [],
-        "selected_reference_ids": [], "source_counts": {"personal": 0, "knowledge": 0, "case": 0},
+        "selected_reference_ids": [], "source_counts": {"knowledge": 0, "case": 0},
         "rewritten_query": None, "assumptions": [], "model_knowledge_allowed": False, "disclosure": None,
     }
     if state.intent_route.intent == "general_knowledge":
@@ -95,7 +95,7 @@ async def prepare_model_stage(
                 "message": (
                     "知识库仅覆盖部分内容，正在使用模型通用知识补充"
                     if decision.state == "HYBRID_GENERAL_SUPPLEMENT"
-                    else "个人知识库和工厂知识库均未检索到可用内容，正在使用模型通用知识回答"
+                    else "工厂知识库未检索到可用内容，正在使用模型通用知识回答"
                 ),
                 "knowledge_fallback": state.knowledge_fallback,
             })

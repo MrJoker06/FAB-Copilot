@@ -14,7 +14,6 @@ isolated_system_environment()
 
 from fastapi.testclient import TestClient
 
-from app.agent_runtime import service as agent_module
 from app.demo_data.database import db_session, get_active_defect_aliases, initialize, replace_defect_type_aliases
 from app.main import app
 from app.knowledge.rag import _infer_filters, search_knowledge
@@ -33,7 +32,9 @@ class KnowledgeUploadsSystemTests(unittest.TestCase):
         self.assertTrue(all(item["retrieval"]["selection_reason"] for item in results))
 
     def test_rag_infers_chinese_process_and_defect_aliases(self):
-        results = search_knowledge("刻蚀设备 CD 偏移的潜在原因", 6)
+        with patch.dict(os.environ, {"FAB_MANUFACTURING_DIRECTORY": "demo"}):
+            results = search_knowledge("刻蚀设备 CD 偏移的潜在原因", 6)
+            self.assertIsNone(_infer_filters("刻蚀设备 ZZ-NEVER-881 CD 偏移", None, None, None)["process_step"])
         self.assertTrue(results)
         self.assertEqual({item["source_type"] for item in results}, {"knowledge", "case"})
         self.assertTrue(all(item["retrieval"]["filters"]["process_step"] == "ETCH" for item in results))
@@ -90,339 +91,16 @@ class KnowledgeUploadsSystemTests(unittest.TestCase):
             self.assertEqual(detail.json()["case_status"], "Validated")
             self.assertEqual(client.get("/api/cases/CASE-DOES-NOT-EXIST").status_code, 404)
 
-    def test_personal_knowledge_upload_search_privacy_and_delete(self):
-        content = (
-            "# CMP-03 Pad 更换记录\n\n"
-            "2026-07-01 完成 Pad 更换。更换后确认主轴电流稳定，抛光压力恢复正常。\n\n"
-            "## 验证结果\n\n"
-            "连续三个批次膜厚均匀性满足要求，Scratch 缺陷未再次出现。"
-        ).encode("utf-8")
-        headers = {"Idempotency-Key": "personal-upload-test-001"}
-        metadata = json.dumps({
-            "title": "CMP-03 Pad 更换记录",
-            "process_steps": ["CMP"],
-            "equipment_ids": ["CMP-03"],
-            "effective_date": "2026-07-01",
-            "tags": ["pad", "maintenance"],
-        }, ensure_ascii=False)
-
+    def test_retired_api_has_no_write_or_search_path(self):
         with TestClient(app) as client:
-            uploaded = client.post(
-                "/api/knowledge/personal/documents",
-                headers=headers,
-                files={"file": ("cmp-pad.md", content, "text/markdown")},
-                data={"metadata": metadata},
-            )
-            self.assertEqual(uploaded.status_code, 202, uploaded.text)
-            document_id = uploaded.json()["document_id"]
-            job_id = uploaded.json()["job_id"]
+            for method, url in (("POST", "personal/documents"), ("GET","personal/jobs/events"),
+                                ("GET","jobs/unknown"), ("POST","personal/search-preview"),
+                                ("PATCH","personal/documents/old"), ("DELETE","personal/documents/old")):
+                response = client.request(method, "/api/knowledge/" + url)
+                self.assertEqual(response.status_code, 410)
+                self.assertEqual(response.json()["error_code"], "PERSONAL_KNOWLEDGE_RETIRED")
 
-            job = client.get(f"/api/knowledge/jobs/{job_id}")
-            self.assertEqual(job.status_code, 200)
-            self.assertEqual(job.json()["status"], "ready")
-            self.assertEqual(job.json()["progress"], 100)
-
-            listed = client.get("/api/knowledge/personal/documents?status=ready&q=CMP")
-            self.assertEqual(listed.status_code, 200)
-            self.assertIn(document_id, {item["document_id"] for item in listed.json()["items"]})
-
-            detail = client.get(f"/api/knowledge/personal/documents/{document_id}")
-            self.assertEqual(detail.status_code, 200)
-            self.assertEqual(detail.json()["process_steps"], ["CMP"])
-            self.assertEqual(detail.json()["tags_source"], "user")
-            self.assertGreater(detail.json()["chunk_count"], 0)
-            self.assertNotIn("owner_user_id", detail.json())
-            self.assertNotIn("storage_key", detail.json())
-
-            document_content = client.get(f"/api/knowledge/personal/documents/{document_id}/content")
-            self.assertEqual(document_content.status_code, 200)
-            self.assertTrue(document_content.json()["chunks"])
-            chunk_id = document_content.json()["chunks"][0]["chunk_id"]
-            with db_session() as connection:
-                indexed_chunks = connection.execute(
-                    "SELECT COUNT(*) FROM personal_knowledge_fts WHERE document_id = ?", (document_id,)
-                ).fetchone()[0]
-            self.assertEqual(indexed_chunks, detail.json()["chunk_count"])
-
-            search = client.post(
-                "/api/knowledge/personal/search-preview",
-                json={"query": "CMP-03 Pad 更换后 Scratch 验证", "document_ids": [document_id]},
-            )
-            self.assertEqual(search.status_code, 200, search.text)
-            self.assertGreater(search.json()["count"], 0)
-            self.assertTrue(all(item["source_type"] == "personal" for item in search.json()["results"]))
-
-            chunk = client.get(f"/api/knowledge/personal/chunks/{chunk_id}")
-            self.assertEqual(chunk.status_code, 200)
-            self.assertEqual(chunk.json()["document_id"], document_id)
-
-            updated = client.patch(
-                f"/api/knowledge/personal/documents/{document_id}",
-                json={"title": "CMP-03 Pad 更换与验证记录", "tags": ["pad", "verified"]},
-            )
-            self.assertEqual(updated.status_code, 200, updated.text)
-            self.assertEqual(updated.json()["title"], "CMP-03 Pad 更换与验证记录")
-            self.assertEqual(updated.json()["tags_source"], "user")
-
-            tag_only = client.post(
-                "/api/knowledge/personal/search-preview",
-                json={"query": "verified", "document_ids": [document_id]},
-            )
-            self.assertEqual(tag_only.status_code, 200, tag_only.text)
-            self.assertIn(document_id, {item["document_id"] for item in tag_only.json()["results"]})
-
-            # Exercise the retry API after a simulated retryable failure: user tags
-            # must survive a fresh extraction and index rebuild.
-            with db_session() as connection:
-                connection.execute(
-                    """UPDATE personal.personal_knowledge_documents
-                       SET status = 'failed', error_code = 'INGESTION_FAILED'
-                       WHERE document_id = ?""",
-                    (document_id,),
-                )
-                connection.commit()
-            retried = client.post(f"/api/knowledge/personal/documents/{document_id}/retry")
-            self.assertEqual(retried.status_code, 202, retried.text)
-            after_retry = client.get(f"/api/knowledge/personal/documents/{document_id}")
-            self.assertEqual(after_retry.json()["tags"], ["pad", "verified"])
-            self.assertEqual(after_retry.json()["tags_source"], "user")
-
-            auto_uploaded = client.post(
-                "/api/knowledge/personal/documents",
-                headers={"Idempotency-Key": "personal-auto-tags-003"},
-                files={"file": ("note.md", "# 生产记录\n\nETCH-09 出现划伤，完成维护。".encode("utf-8"), "text/markdown")},
-                data={"metadata": json.dumps({"title": "生产记录"}, ensure_ascii=False)},
-            )
-            self.assertEqual(auto_uploaded.status_code, 202, auto_uploaded.text)
-            auto_document_id = auto_uploaded.json()["document_id"]
-            auto_detail = client.get(f"/api/knowledge/personal/documents/{auto_document_id}")
-            self.assertEqual(auto_detail.json()["tags_source"], "auto")
-            self.assertTrue({"ETCH", "ETCH-09", "RECORD", "SCRATCH", "MAINTENANCE", "MD"}.issubset(auto_detail.json()["tags"]))
-            auto_tag_only = client.post(
-                "/api/knowledge/personal/search-preview",
-                json={"query": "MAINTENANCE", "document_ids": [auto_document_id]},
-            )
-            self.assertEqual(auto_tag_only.status_code, 200, auto_tag_only.text)
-            self.assertEqual([item["document_id"] for item in auto_tag_only.json()["results"]], [auto_document_id])
-
-            empty_uploaded = client.post(
-                "/api/knowledge/personal/documents",
-                headers={"Idempotency-Key": "personal-empty-tags-004"},
-                files={"file": ("calibration.md", b"# Calibration\n\nBaseline complete.", "text/markdown")},
-                data={"metadata": '{"tags": []}'},
-            )
-            self.assertEqual(empty_uploaded.status_code, 202, empty_uploaded.text)
-            empty_document_id = empty_uploaded.json()["document_id"]
-            empty_detail = client.get(f"/api/knowledge/personal/documents/{empty_document_id}")
-            self.assertEqual(empty_detail.json()["tags_source"], "user")
-            self.assertEqual(empty_detail.json()["tags"], [])
-            sketch = client.patch(
-                f"/api/knowledge/personal/documents/{empty_document_id}", json={"tags": ["sketch"]}
-            )
-            self.assertEqual(sketch.status_code, 200, sketch.text)
-            self.assertEqual(client.post(
-                "/api/knowledge/personal/search-preview",
-                json={"query": "etch", "document_ids": [empty_document_id]},
-            ).json()["count"], 0)
-
-            downloaded = client.get(f"/api/knowledge/personal/documents/{document_id}/file")
-            self.assertEqual(downloaded.status_code, 200)
-            self.assertEqual(downloaded.content, content)
-
-            replay = client.post(
-                "/api/knowledge/personal/documents",
-                headers=headers,
-                files={"file": ("cmp-pad.md", content, "text/markdown")},
-                data={"metadata": metadata},
-            )
-            self.assertEqual(replay.status_code, 202)
-            self.assertEqual(replay.json()["document_id"], document_id)
-            self.assertEqual(replay.json()["job_id"], job_id)
-
-            duplicate = client.post(
-                "/api/knowledge/personal/documents",
-                headers={"Idempotency-Key": "personal-upload-test-002"},
-                files={"file": ("duplicate.md", content, "text/markdown")},
-            )
-            self.assertEqual(duplicate.status_code, 409)
-            self.assertEqual(duplicate.json()["error_code"], "DUPLICATE_DOCUMENT")
-
-            with patch.dict(os.environ, {"FAB_PERSONAL_KNOWLEDGE_USER_ID": "different-user"}):
-                self.assertEqual(client.get(f"/api/knowledge/personal/documents/{document_id}").status_code, 404)
-                self.assertEqual(client.get(f"/api/knowledge/personal/chunks/{chunk_id}").status_code, 404)
-                self.assertEqual(client.get(f"/api/knowledge/jobs/{job_id}").status_code, 404)
-                private_search = client.post(
-                    "/api/knowledge/personal/search-preview",
-                    json={"query": "CMP Pad", "document_ids": [document_id]},
-                )
-                self.assertEqual(private_search.status_code, 404)
-
-            deleting = client.delete(f"/api/knowledge/personal/documents/{document_id}")
-            self.assertEqual(deleting.status_code, 202, deleting.text)
-            delete_job_id = deleting.json()["job_id"]
-            self.assertEqual(client.get(f"/api/knowledge/jobs/{delete_job_id}").json()["status"], "deleted")
-            self.assertEqual(client.get(f"/api/knowledge/personal/documents/{document_id}").status_code, 404)
-            self.assertEqual(client.get(f"/api/knowledge/personal/chunks/{chunk_id}").status_code, 404)
-            with db_session() as connection:
-                indexed_chunks = connection.execute(
-                    "SELECT COUNT(*) FROM personal_knowledge_fts WHERE document_id = ?", (document_id,)
-                ).fetchone()[0]
-            self.assertEqual(indexed_chunks, 0)
-            for extra_document_id in (auto_document_id, empty_document_id):
-                deleted_extra = client.delete(f"/api/knowledge/personal/documents/{extra_document_id}")
-                self.assertEqual(deleted_extra.status_code, 202, deleted_extra.text)
-                self.assertEqual(client.get(f"/api/knowledge/personal/documents/{extra_document_id}").status_code, 404)
-
-    def test_agent_search_combines_private_knowledge_with_cross_language_recall(self):
-        content = (
-            "# Introduction to Photolithography\n\n"
-            "Photolithography transfers a reticle pattern into photoresist by optical exposure.\n\n"
-            "## Process basics\n\n"
-            "The basic sequence covers coat, soft bake, align, expose, develop, inspect, and pattern transfer."
-        ).encode("utf-8")
-        metadata = json.dumps({
-            "title": "Introduction to Photolithography",
-            "process_steps": ["LITHO"],
-            "tags": ["training", "fundamentals"],
-        })
-        with TestClient(app) as client:
-            uploaded = client.post(
-                "/api/knowledge/personal/documents",
-                headers={"Idempotency-Key": "agent-personal-rag-test-001"},
-                files={"file": ("intro-photolithography.md", content, "text/markdown")},
-                data={"metadata": metadata},
-            )
-            self.assertEqual(uploaded.status_code, 202, uploaded.text)
-            document_id = uploaded.json()["document_id"]
-            try:
-                results = agent_module.search_agent_knowledge(
-                    "请介绍光刻技术原理",
-                    limit=6,
-                    source_types=["personal"],
-                )
-                self.assertTrue(results)
-                self.assertTrue(all(item["source_type"] == "personal" for item in results))
-                self.assertEqual(results[0]["document_id"], document_id)
-                self.assertEqual(results[0]["source"], "个人知识库")
-                self.assertEqual(results[0]["process_steps"], ["LITHO"])
-                self.assertTrue(results[0]["reference_id"].startswith("PERSONAL-"))
-                renamed = client.patch(
-                    f"/api/knowledge/personal/documents/{document_id}",
-                    json={"title": "我的光刻培训资料"},
-                )
-                self.assertEqual(renamed.status_code, 200, renamed.text)
-                self.assertEqual(renamed.json()["title"], "我的光刻培训资料")
-                renamed_results = agent_module.search_agent_knowledge(
-                    "请介绍光刻技术原理",
-                    limit=6,
-                    source_types=["personal"],
-                )
-                self.assertEqual(renamed_results[0]["title"], "我的光刻培训资料")
-                self.assertNotIn(
-                    "personal",
-                    {item["source_type"] for item in search_knowledge("请介绍光刻技术原理", limit=6)},
-                )
-            finally:
-                deleted = client.delete(f"/api/knowledge/personal/documents/{document_id}")
-                self.assertEqual(deleted.status_code, 202, deleted.text)
-
-    def test_personal_knowledge_upload_validation_and_token(self):
-        with TestClient(app) as client:
-            missing_key = client.post(
-                "/api/knowledge/personal/documents",
-                files={"file": ("note.txt", b"valid text content", "text/plain")},
-            )
-            self.assertEqual(missing_key.status_code, 422)
-
-            unsupported = client.post(
-                "/api/knowledge/personal/documents",
-                headers={"Idempotency-Key": "unsupported-file-test"},
-                files={"file": ("payload.exe", b"not executable", "application/octet-stream")},
-            )
-            self.assertEqual(unsupported.status_code, 415)
-            self.assertEqual(unsupported.json()["error_code"], "UNSUPPORTED_FILE_TYPE")
-
-            with patch.dict(os.environ, {"FAB_PERSONAL_KNOWLEDGE_API_TOKEN": "private-test-token"}):
-                unauthenticated = client.get("/api/knowledge/personal/documents")
-                self.assertEqual(unauthenticated.status_code, 401)
-                authenticated = client.get(
-                    "/api/knowledge/personal/documents",
-                    headers={"Authorization": "Bearer private-test-token"},
-                )
-                self.assertEqual(authenticated.status_code, 200)
-
-    def test_personal_knowledge_blank_scanned_pdf_fails_without_silent_indexing(self):
-        from pypdf import PdfWriter
-
-        output = io.BytesIO()
-        writer = PdfWriter()
-        writer.add_blank_page(width=300, height=300)
-        writer.write(output)
-        with TestClient(app) as client:
-            uploaded = client.post(
-                "/api/knowledge/personal/documents",
-                headers={"Idempotency-Key": "blank-ocr-test"},
-                files={"file": ("scanned.pdf", output.getvalue(), "application/pdf")},
-            )
-            self.assertEqual(uploaded.status_code, 202, uploaded.text)
-            job = client.get(f"/api/knowledge/jobs/{uploaded.json()['job_id']}")
-            self.assertEqual(job.status_code, 200)
-            self.assertEqual(job.json()["status"], "failed")
-            self.assertEqual(job.json()["error"]["error_code"], "INVALID_FILE_CONTENT")
-            deleted = client.delete(f"/api/knowledge/personal/documents/{uploaded.json()['document_id']}")
-            self.assertEqual(deleted.status_code, 202)
-
-    def test_personal_knowledge_low_quality_image_is_not_indexed(self):
-        from PIL import Image
-        from app.knowledge.ocr import OCRResult
-
-        buffer = io.BytesIO()
-        Image.new("RGB", (80, 40), "white").save(buffer, "PNG")
-        low = OCRResult("barely", (0.1,), 1, 0.1, 1.0, True)
-        with patch(
-            "app.personal_knowledge_runtime.service.extract_image_result",
-            return_value=low,
-        ), TestClient(app) as client:
-            uploaded = client.post(
-                "/api/knowledge/personal/documents",
-                headers={"Idempotency-Key": "low-quality-ocr-test"},
-                files={"file": ("low.png", buffer.getvalue(), "image/png")},
-            )
-            self.assertEqual(uploaded.status_code, 202, uploaded.text)
-            document_id, job_id = uploaded.json()["document_id"], uploaded.json()["job_id"]
-            try:
-                job = client.get(f"/api/knowledge/jobs/{job_id}")
-                self.assertEqual(job.json()["status"], "failed")
-                self.assertEqual(job.json()["error"]["error_code"], "OCR_QUALITY_LOW")
-                with db_session() as connection:
-                    chunk_count = connection.execute(
-                        "SELECT COUNT(*) FROM personal_knowledge_chunks "
-                        "WHERE document_id = ?",
-                        (document_id,),
-                    ).fetchone()[0]
-                    fts_count = connection.execute(
-                        "SELECT COUNT(*) FROM personal_knowledge_fts "
-                        "WHERE document_id = ?",
-                        (document_id,),
-                    ).fetchone()[0]
-                    self.assertEqual(chunk_count, 0)
-                    self.assertEqual(fts_count, 0)
-                preview = client.post(
-                    "/api/knowledge/personal/search-preview",
-                    json={"query": "barely", "limit": 10},
-                )
-                self.assertEqual(preview.status_code, 200, preview.text)
-                self.assertNotIn(
-                    document_id,
-                    {item["document_id"] for item in preview.json()["results"]},
-                )
-            finally:
-                deleted = client.delete(
-                    f"/api/knowledge/personal/documents/{document_id}"
-                )
-                self.assertEqual(deleted.status_code, 202)
-
-    def test_personal_knowledge_office_and_csv_parsers(self):
+    def test_shared_office_and_csv_parsers(self):
         from docx import Document
         from openpyxl import Workbook
 
@@ -446,21 +124,15 @@ class KnowledgeUploadsSystemTests(unittest.TestCase):
             ("cvd-check.xlsx", xlsx_buffer.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "膜厚均匀性"),
             ("cmp-check.csv", "项目,结果\nPad检查,通过\n".encode("utf-8"), "text/csv", "Pad检查"),
         )
-        with TestClient(app) as client:
-            for index, (filename, content, mime_type, expected) in enumerate(samples):
+        from app.knowledge.document_reader import read_document, validate
+        with tempfile.TemporaryDirectory() as directory:
+            for filename, content, mime_type, expected in samples:
                 with self.subTest(filename=filename):
-                    uploaded = client.post(
-                        "/api/knowledge/personal/documents",
-                        headers={"Idempotency-Key": f"parser-format-test-{index}"},
-                        files={"file": (filename, content, mime_type)},
-                    )
-                    self.assertEqual(uploaded.status_code, 202, uploaded.text)
-                    document_id = uploaded.json()["document_id"]
-                    job = client.get(f"/api/knowledge/jobs/{uploaded.json()['job_id']}")
-                    self.assertEqual(job.json()["status"], "ready", job.text)
-                    parsed = client.get(f"/api/knowledge/personal/documents/{document_id}/content")
-                    self.assertIn(expected, " ".join(chunk["content"] for chunk in parsed.json()["chunks"]))
-                    self.assertEqual(client.delete(f"/api/knowledge/personal/documents/{document_id}").status_code, 202)
+                    suffix, mime = validate(filename, content)
+                    self.assertEqual(mime, mime_type)
+                    path = Path(directory)/filename
+                    path.write_bytes(content)
+                    self.assertIn(expected, " ".join(s.content for s in read_document(path, suffix, "shared")))
 
     def test_historical_case_has_fixed_format(self):
         with TestClient(app) as client:

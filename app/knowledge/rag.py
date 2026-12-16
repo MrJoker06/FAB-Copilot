@@ -4,11 +4,10 @@ from collections.abc import Mapping
 
 from ..core.settings import get_settings
 from ..core.storage_identity_ports import storage_identity_bindings
-from ..personal_knowledge_runtime.service import search_personal_knowledge
 from .ranking import _metadata_rerank
 from .search_contracts import (
     FactorySearchRequest,
-    factory_reference_allowed,
+    authorized_candidates,
     validate_factory_candidates,
     validate_historical_case,
     validate_historical_cases,
@@ -21,7 +20,6 @@ from .search_query import (
     tokenize_query as _portable_tokenize_query,
 )
 from .search_policy import (
-    PROCESS_SEARCH_EXPANSIONS,
     PROCESS_STEPS,  # noqa: F401 - legacy public re-export
     infer_filters_from_aliases as _infer_filters_from_aliases,
 )
@@ -66,10 +64,10 @@ def search_knowledge(
     equipment_id: str | None = None,
     defect_type: str | None = None,
     source_types: list[str] | None = None,
-    include_personal: bool = False,
-    owner_user_id: str | None = None,
 ) -> list[dict]:
-    """Search governed sources and optionally the current user's private knowledge."""
+    """Search only explicitly supported factory documents and historical cases."""
+    if source_types is not None and (not source_types or not set(source_types) <= {"knowledge", "case"}):
+        raise ValueError("请指定工厂知识或历史案例。")
     # Preserve the legacy no-op path: blank or non-tokenizable input must not
     # instantiate an adapter, open SQLite, or contact an intranet backend.
     if not _search_terms(query):
@@ -95,12 +93,7 @@ def search_knowledge(
     )
     combined = validate_factory_candidates(backend.search(principal, request))
     if governed:
-        combined = [row for row in combined if factory_reference_allowed(backend, principal, row)]
-    if include_personal and (not source_types or "personal" in source_types):
-        personal_owner = owner_user_id or get_settings().personal_knowledge_user_id
-        process_expansion = PROCESS_SEARCH_EXPANSIONS.get(filters.get("process_step"), "")
-        personal_query = f"{retrieval_query} {process_expansion}".strip()
-        combined.extend(search_personal_knowledge(personal_owner, personal_query, candidate_limit))
+        combined = authorized_candidates(backend, principal, combined)
     return _metadata_rerank(combined, filters, bounded_limit, source_types)
 
 
@@ -119,8 +112,6 @@ def search_agent_knowledge(
         equipment_id,
         defect_type,
         source_types,
-        include_personal=True,
-        owner_user_id=current_principal().knowledge_owner_id,
     )
 
 

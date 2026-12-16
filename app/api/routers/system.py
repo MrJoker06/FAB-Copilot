@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse
 
 from .runtime import NamespaceProvider, RouterBundle
 
-_PAGE_VIEWS = ("dashboard", "reports", "commonality", "procedures", "autosystem", "checklist", "capability", "knowledge", "sessions")
+_PAGE_VIEWS = ("dashboard", "reports", "commonality", "procedures", "autosystem", "checklist", "board", "capability", "knowledge", "sessions")
 
 
 def create_router(deps: NamespaceProvider) -> RouterBundle:

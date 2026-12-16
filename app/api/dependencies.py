@@ -15,12 +15,12 @@ class AuthenticationDependencies:
     compare_digest: Callable[[str, str], bool] = secrets.compare_digest
 
 
-def current_personal_user(authorization: Annotated[str | None, Header()] = None, *, deps: AuthenticationDependencies) -> str:
+def current_document_user(authorization: Annotated[str | None, Header()] = None, *, deps: AuthenticationDependencies) -> str:
     configured_token = deps.get_settings().personal_knowledge_api_token
     if configured_token:
         scheme, _, provided_token = (authorization or "").partition(" ")
         if scheme.lower() != "bearer" or not deps.compare_digest(provided_token, configured_token):
-            raise HTTPException(status_code=401, detail={"error_code": "AUTHENTICATION_REQUIRED", "message": "个人知识库访问令牌无效", "retryable": False}, headers={"WWW-Authenticate": "Bearer"})
+            raise HTTPException(status_code=401, detail={"error_code": "AUTHENTICATION_REQUIRED", "message": "资料访问令牌无效", "retryable": False}, headers={"WWW-Authenticate": "Bearer"})
     return deps.current_principal().knowledge_owner_id
 
 

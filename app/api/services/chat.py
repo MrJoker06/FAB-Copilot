@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from uuid import uuid4
 
 import httpx
@@ -16,7 +17,7 @@ from ...bootstrap.duty_chat_skill import (
     require_skill,
 )
 from ...bootstrap.result_access_assembly import (
-    filter_saved_history,
+    filter_saved_history, retired_reference,
     history_access_claims,
     saved_answer_allowed,
 )
@@ -24,6 +25,8 @@ from ...bootstrap.conversation_access import (
     UNKNOWN, current_turn, employee, message_claims, require_session,
     scoped_principal, start_turn, visible_history,
 )
+from ...conversation.images import read_image
+from ...model_gateway.vision import VisionUnavailable, answer_image, check_image_budget
 from ...core.lot_commonality_view import CREATE_TOOL, MEMBERS_TOOL, RECORDS_TOOL
 from ...memory_system.ports import HistoryReader
 from ...skills.policies.duty_reports import resolve_duty_date_reply, resolve_lookup_reply
@@ -41,6 +44,18 @@ def authorized_question(runtime, request, principal):
     from ...bootstrap.department_chat import check_requested_scope
 
     check_requested_scope(request, principal, continuous=employee(principal))
+    if ids := getattr(request, "attachment_ids", None):
+        if not employee(principal) or principal.authentication_scheme != "verified":
+            raise runtime["http_problem"](403, "IMAGE_DENIED", "请先用工号登录。", False)
+        if request.session_id:
+            require_session(request.session_id)
+        for key in ids:
+            read_image(principal, key, request.session_id, metadata_only=True, allow_draft=True)
+        try:
+            check_image_budget(principal, request.message, len(ids))
+        except (VisionUnavailable, ContextWindowExceeded) as exc:
+            raise runtime["http_problem"](exc.status, exc.code, str(exc), False) from None
+        return request.message
     return attached_question(runtime, request, principal)
 
 
@@ -95,7 +110,24 @@ async def _run_chat_agent(runtime, request, principal, question, history, progre
     guard = current_turn() if employee(principal) else None
     if guard:
         guard.check()
-        history = visible_history(history, principal)
+    if re.search(r"个人知识库|我的知识库|(?:查|找|搜|读|参考|看|检索|使用|根据).{0,10}我(?:的|曾|之前|刚刚|已)?上传(?:的|过的)?(?:文件|文档|资料|记录)", request.message):
+        text = "个人知识库已停用，原资料保留。可改查工厂知识或历史案例，图片请在聊天框单独添加。"
+        if progress:
+            await progress({"event": "answer_delta", "delta": text})
+        return {"answer": text, "sources": [], "tool_trace": [], "usage": {},
+                "mode": "knowledge_retired", "model": "local-rules"}
+    if guard:
+        if ids := getattr(request, "attachment_ids", None):
+            images = [read_image(principal, key, options["session_id"]) for key in ids]
+            return await answer_image(
+                principal, images, request.message, thinking=options["thinking"],
+                effort=options["thinking_effort"], dialect=options["thinking_dialect"],
+                check=guard.check, progress=progress,
+            )
+        # Never forward a previous visual exchange to a text model, retriever or intent parser.
+        history = [m for m in visible_history(history, principal)
+                   if not (m.get('metadata') or {}).get('vision_turn')
+                   and ((m.get('metadata') or {}).get('department_query') or {}).get('topic') != 'shift_board']
         from ...bootstrap.department_chat import resolve_turn
 
         if not any((request.tool_result_ref, request.duty_check_ref, request.analysis_ref)):
@@ -212,6 +244,8 @@ class ChatService:
         session_id = session["session_id"]
         if continuous:
             require_session(session_id)
+        elif retired_reference(session.get('messages', [])):
+            raise runtime['http_problem'](403, 'SESSION_READ_ONLY', '此对话含已停用的个人资料，已转为只读。', False)
         existing = runtime["client_message_content"](
             session_id, request.client_message_id
         )
@@ -221,7 +255,7 @@ class ChatService:
             )
         cached = runtime["cached_agent_result"](session_id, request.client_message_id)
         request_scope = {k: getattr(request, k, None) for k in ("skill_version", "query_departments", "equipment_id",
-                                                                "analysis_ref", "tool_result_ref", "tool_result_cursor")
+                                                                "analysis_ref", "tool_result_ref", "tool_result_cursor", "attachment_ids")
                          if getattr(request, k, None)}
         if cached:
             if continuous and cached.get("requested_scope", {}) != request_scope:
@@ -244,6 +278,8 @@ class ChatService:
         metadata = {"analysis_ref": attached} if attached else {}
         if continuous:
             metadata.update(access_basis={"version": 1, "claims": []}, requested_scope=request_scope)
+        if getattr(request, "attachment_ids", None):
+            metadata.update(attachment_ids=request.attachment_ids, vision_turn=True)
         if selected:
             metadata["requested_skill_id"] = selected
         if duty_check_ref:

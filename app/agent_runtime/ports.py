@@ -258,6 +258,7 @@ class ReadyUnavailableResultBuilder(Protocol):
         synthesis_report: AnswerSynthesisReport,
         /,
         *,
+        sources: dict[str, dict] | None = None,
         trace: list[dict],
         route_payload: dict,
         result_metadata: dict,

@@ -41,8 +41,6 @@ from app.tools.knowledge_search.contracts import (
     KnowledgeSearchInput,
     KnowledgeSearchQuery,
     KnowledgeSearchSnapshot,
-    PersonalSearchBatch,
-    knowledge_owner_id,
     knowledge_scope,
 )
 from ..planning_runtime.contracts import (
@@ -160,21 +158,6 @@ class _FixtureFactory:
         return [deepcopy(row) for row in self.candidates if row["source_type"] in types]
 
 
-class _FixturePersonal:
-    def __init__(self, owner_user_id: str, rows: list[dict[str, object]]) -> None:
-        self.owner_user_id = owner_user_id
-        self.rows = deepcopy(rows)
-        self.calls = 0
-
-    def search(
-        self, principal: _Principal, owner_user_id: str, query: str, limit: int
-    ) -> PersonalSearchBatch:
-        self.calls += 1
-        if owner_user_id != self.owner_user_id:
-            raise KnowledgeSearchDataError("fixture owner mismatch")
-        return PersonalSearchBatch(owner_user_id, tuple(deepcopy(self.rows[:limit])))
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("ready", "loop"), default="ready")
@@ -192,7 +175,7 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _candidates(owner: str) -> list[dict[str, object]]:
+def _candidates() -> list[dict[str, object]]:
     return [
         {
             "source_type": "knowledge",
@@ -219,17 +202,6 @@ def _candidates(owner: str) -> list[dict[str, object]]:
             "root_cause_confidence": 0.9,
             "occurred_date": "2020-01-01",
         },
-        {
-            "source_type": "personal",
-            "reference_id": "PERSONAL-1",
-            "owner_user_id": owner,
-            "title": "My LITHO particle notes",
-            "section": "Notes",
-            "process_steps": ["LITHO"],
-            "equipment_ids": ["LITHO-01"],
-            "tags": ["Particles"],
-            "excerpt": "particle notes",
-        },
     ]
 
 
@@ -237,11 +209,6 @@ def _snapshot(
     query: KnowledgeSearchQuery, args: argparse.Namespace
 ) -> KnowledgeSearchSnapshot:
     principal = _Principal(args.source_tenant_id, args.source_user_id, ("analyst",))
-    owner = (
-        knowledge_owner_id(principal, args.default_tenant_id)
-        if "personal" in query.source_types
-        else None
-    )
     sources = tuple(
         ToolSource(
             f"fake:knowledge-search/{kind}",
@@ -253,14 +220,14 @@ def _snapshot(
     )
     candidates = [
         row
-        for row in _candidates(owner or "unused")
+        for row in _candidates()
         if row["source_type"] in query.source_types
     ]
     return KnowledgeSearchSnapshot(
         query,
         args.source_tenant_id,
         args.source_user_id,
-        owner,
+        None,
         {"Particles": ("颗粒", "particle")},
         tuple(candidates),
         sources,
@@ -276,12 +243,9 @@ def _adapter(args: argparse.Namespace, input_value: KnowledgeSearchInput | None)
                 ),
                 "fake",
             )
-        principal = _Principal(args.source_tenant_id, args.source_user_id, ("analyst",))
-        owner = knowledge_owner_id(principal, args.default_tenant_id)
         return (
             BackendKnowledgeSearchAdapter(
                 _FixtureFactory(args.source_tenant_id, []),
-                _FixturePersonal(owner, []),
                 demo_tenant_id=args.source_tenant_id,
                 default_tenant_id=args.default_tenant_id,
             ),
@@ -293,17 +257,9 @@ def _adapter(args: argparse.Namespace, input_value: KnowledgeSearchInput | None)
         return FakeKnowledgeSearchAdapter(
             args.source_tenant_id, args.source_user_id, {query: snapshot}
         ), "fake"
-    owner = snapshot.owner_user_id or knowledge_owner_id(
-        _Principal(args.source_tenant_id, args.source_user_id, ("analyst",)),
-        args.default_tenant_id,
-    )
-    factory = _FixtureFactory(args.source_tenant_id, _candidates(owner))
-    personal = _FixturePersonal(
-        owner, [row for row in _candidates(owner) if row["source_type"] == "personal"]
-    )
+    factory = _FixtureFactory(args.source_tenant_id, _candidates())
     return BackendKnowledgeSearchAdapter(
         factory,
-        personal,
         demo_tenant_id=args.source_tenant_id,
         default_tenant_id=args.default_tenant_id,
     ), "backend"

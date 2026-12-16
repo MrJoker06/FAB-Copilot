@@ -16,9 +16,6 @@ class ApplicationDependencies:
     initialize_databases: Callable[[], None]
     recover_interrupted_executions: Callable[[], None]
     ensure_model_catalog: Callable[[], None]
-    pending_personal_jobs: Callable[[], object]
-    process_personal_document: Callable
-    process_personal_document_deletion: Callable
     to_thread: Callable = asyncio.to_thread
     initialize_result_storage: Callable[[], None] | None = None
     resume_shared_documents: Callable[[], None] | None = None
@@ -34,9 +31,6 @@ def lifespan_for(deps: ApplicationDependencies):
         if deps.resume_shared_documents is not None:
             await deps.to_thread(deps.resume_shared_documents)
         deps.ensure_model_catalog()
-        for document_id, owner_user_id, job_id, status in deps.pending_personal_jobs():
-            worker = deps.process_personal_document_deletion if status == "deleting" else deps.process_personal_document
-            await deps.to_thread(worker, document_id, owner_user_id, job_id)
         yield
     return lifespan
 

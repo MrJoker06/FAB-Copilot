@@ -132,12 +132,13 @@ async def _ready_fallback(state: CoordinatorRunState, deps: "CoordinatorDependen
         "message": "模型综合不可用，正在输出证据安全的降级说明",
         "execution_mode": "deterministic_fallback",
     })
-    await deps.stream_answer(state.progress, synthesis.answer)
-    return deps.build_ready_model_unavailable_result(
-        synthesis.answer, synthesis.report, trace=trace, route_payload=state.route_payload,
+    result = deps.build_ready_model_unavailable_result(
+        synthesis.answer, synthesis.report, sources=sources, trace=trace, route_payload=state.route_payload,
         result_metadata=state.planning.result_metadata, plan_payload=state.execution_plan.to_dict(),
         loop_guard=state.loop_guard, evidence_validation=validation, answer_contract=contract,
         context_resolution=state.context_resolution, thinking=state.thinking,
         turn_decision=state.turn_decision, selected_model_id=state.selected_model_id,
         fallback_reason=reason, model_health=state.model_health, usage=state.context_usage,
     )
+    await deps.stream_answer(state.progress, result["answer"])
+    return result

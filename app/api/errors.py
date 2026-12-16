@@ -24,7 +24,7 @@ def http_problem(status_code: int, error_code: str, detail: str, retryable: bool
     return HTTPException(status_code=status_code, detail={"error_code": error_code, "message": detail, "retryable": retryable})
 
 
-def personal_problem(exc) -> HTTPException:
+def document_problem(exc) -> HTTPException:
     return http_problem(exc.status_code, exc.error_code, exc.detail, exc.retryable)
 
 

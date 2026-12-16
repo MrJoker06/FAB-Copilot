@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from ...core.manufacturing_terms import MANUFACTURING_STEPS
 from ...core.settings import PROJECT_DIR
 from ...knowledge import shared_documents as store
-from ...personal_knowledge_runtime.contracts import PersonalKnowledgeError
+from ...knowledge.document_contracts import DocumentError
 from ..schemas import FolderAccess, ModuleId, ModulePreview
 from ..employee_permissions import resource_admin
 from .runtime import NamespaceProvider, RouterBundle
@@ -51,19 +51,19 @@ def resume_shared_documents():
     store.resume_pending(storage_root=shared_documents_root())
 
 
-def create_router(deps: NamespaceProvider, current_personal_user, current_admin):
+def create_router(deps: NamespaceProvider, current_document_user, current_admin):
     router = APIRouter()
 
     def invoke(operation, *args, **kwargs):
         try:
             return operation(*args, storage_root=shared_documents_root(), **kwargs)
-        except PersonalKnowledgeError as exc:
-            raise deps()["personal_problem"](exc) from exc
+        except DocumentError as exc:
+            raise deps()["document_problem"](exc) from exc
         except (OSError, sqlite3.Error):
             raise deps()["http_problem"](503, "SHARED_DOCUMENTS_UNAVAILABLE", "共享资料服务暂不可用", True) from None
 
     @router.get("/api/knowledge/shared/documents")
-    def documents(_: Annotated[str, Depends(current_personal_user)]):
+    def documents(_: Annotated[str, Depends(current_document_user)]):
         principal = deps()["current_principal"]()
         return {"items": invoke(store.list_documents, principal),
                 "areas": invoke(store.list_areas, modules=principal.modules)}
@@ -93,17 +93,17 @@ def create_router(deps: NamespaceProvider, current_personal_user, current_admin)
             return {"document_id": document_id, "status": "processing"}
         return upload
 
-    router.add_api_route("/api/knowledge/shared/documents", upload_handler(current_personal_user),
+    router.add_api_route("/api/knowledge/shared/documents", upload_handler(current_document_user),
                          methods=["POST"], status_code=202)
     router.add_api_route("/api/admin/shared-documents", upload_handler(current_admin, admin=True),
                          methods=["POST"], status_code=202, name="admin_upload_document")
 
     @router.get("/api/knowledge/shared/documents/{document_id}")
-    def document(document_id: str, _: Annotated[str, Depends(current_personal_user)]):
+    def document(document_id: str, _: Annotated[str, Depends(current_document_user)]):
         return invoke(store.get_document, document_id, deps()["current_principal"]())[0]
 
     @router.get("/api/knowledge/shared/documents/{document_id}/file")
-    def download(document_id: str, _: Annotated[str, Depends(current_personal_user)]):
+    def download(document_id: str, _: Annotated[str, Depends(current_document_user)]):
         path, filename, mime = invoke(store.document_file, document_id, deps()["current_principal"]())
         return FileResponse(path,filename=filename,media_type=mime,headers={"X-Content-Type-Options":"nosniff"})
 

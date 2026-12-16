@@ -64,7 +64,6 @@
     "app.core.identity": "identity.context",
     "app.core.identity_contracts": "identity.contracts",
     "app.agent_runtime.service": "agent_runtime.service",
-    "app.personal_knowledge_runtime.service": "personal_knowledge_runtime.service",
     "app.tools.knowledge_search.binding": "knowledge.tool.binding",
     "app.tools.knowledge_search.contracts": "knowledge.tool.contracts",
     "app.tools.knowledge_search.handler": "knowledge.tool.handler",
@@ -103,8 +102,7 @@
     "knowledge": [
       "knowledge",
       "manufacturing",
-      "persistence",
-      "personal_knowledge_runtime"
+      "persistence"
     ],
     "manufacturing": [
       "agent_runtime",
@@ -139,12 +137,6 @@
     "intent_runtime": [
       "intent_runtime",
       "manufacturing"
-    ],
-    "personal_knowledge_runtime": [
-      "personal_knowledge_runtime",
-      "knowledge",
-      "manufacturing",
-      "persistence"
     ],
     "memory_system": [
       "memory_system"
@@ -279,7 +271,6 @@
       "app.knowledge.rag",
       "app.knowledge.search_registry",
       "app.knowledge.sqlite_backend",
-      "app.personal_knowledge_runtime.service",
       "app.persistence.connection",
       "app.persistence.migrations",
       "app.demo_data.database",
@@ -451,12 +442,6 @@
       "target": "app.core.settings",
       "reason": "canonical HTTP telemetry resolves the project settings anchor",
       "exit_condition": "replace only if HTTP telemetry receives equivalent settings without the public anchor"
-    },
-    {
-      "source": "app.personal_knowledge_runtime.service",
-      "target": "app.core.settings",
-      "reason": "existing app.personal_knowledge compatibility implementation consumes the configuration facade before its scheduled migration",
-      "exit_condition": "replace only if personal knowledge receives an equivalent settings dependency injection contract"
     },
     {
       "source": "app.planning_runtime.queries",
@@ -666,8 +651,8 @@
       "reason": "REF-035 retired the root compatibility facade after internal migration"
     },
     "app.personal_knowledge": {
-      "target": "app.personal_knowledge_runtime.service",
-      "reason": "REF-035 retired the root compatibility facade after internal migration"
+      "target": "app.knowledge.shared_documents",
+      "reason": "DK-06 retired personal knowledge. Only the separate shared document parser remains."
     },
     "app.planner": {
       "target": "app.planning_runtime.service",

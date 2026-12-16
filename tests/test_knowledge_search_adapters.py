@@ -22,7 +22,6 @@ from app.tools.knowledge_search.contracts import (
     KnowledgeSearchQuery,
     KnowledgeSearchSnapshot,
     KnowledgeSearchTimeoutError,
-    PersonalSearchBatch,
     knowledge_scope,
 )
 from app.tools.knowledge_search.handler import (
@@ -71,30 +70,6 @@ class RecordingFactory:
     def search(self, principal: Principal, request: object) -> object:
         self.search_calls.append((principal, request))
         return deepcopy(self.rows)
-
-
-class RecordingPersonal:
-    def __init__(self) -> None:
-        self.calls: list[tuple[Principal, str, str, int]] = []
-        self.batch: object = PersonalSearchBatch(
-            "demo-user",
-            (
-                {
-                    "source_type": "personal",
-                    "reference_id": "PERSONAL-1",
-                    "title": "Private notes",
-                    "process_steps": ["LITHO"],
-                    "equipment_ids": [],
-                    "tags": ["particles"],
-                },
-            ),
-        )
-
-    def search(
-        self, principal: Principal, owner_user_id: str, query: str, limit: int
-    ) -> object:
-        self.calls.append((principal, owner_user_id, query, limit))
-        return deepcopy(self.batch)
 
 
 class ConformanceFactory(RecordingFactory):
@@ -160,42 +135,17 @@ class ConformanceFactory(RecordingFactory):
         ]
 
 
-class ConformancePersonal:
-    def __init__(self) -> None:
-        self.calls: list[tuple[Principal, str, str, int]] = []
-
-    def search(
-        self, principal: Principal, owner_user_id: str, query: str, limit: int
-    ) -> PersonalSearchBatch:
-        self.calls.append((principal, owner_user_id, query, limit))
-        return PersonalSearchBatch(
-            owner_user_id,
-            (
-                {
-                    "source_type": "personal",
-                    "reference_id": "PERSONAL-LITHO",
-                    "title": "Private LITHO notes",
-                    "process_steps": ["LITHO"],
-                    "equipment_ids": ["LITHO-01"],
-                    "tags": ["Particles"],
-                },
-            ),
-        )
-
-
 class KnowledgeSearchAdapterTests(unittest.TestCase):
     def setUp(self) -> None:
         self.principal = Principal()
         self.other_tenant = Principal("other-tenant", "demo-user")
         self.factory = RecordingFactory()
-        self.personal = RecordingPersonal()
 
     def adapter(
-        self, personal: RecordingPersonal | None = None
+        self
     ) -> BackendKnowledgeSearchAdapter:
         return BackendKnowledgeSearchAdapter(
             self.factory,
-            self.personal if personal is None else personal,
             demo_tenant_id="demo-tenant",
             default_tenant_id="demo-tenant",
         )
@@ -218,7 +168,6 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
     @staticmethod
     def _legacy_result(
         factory: ConformanceFactory,
-        personal: ConformancePersonal,
         principal: Principal,
         **arguments: object,
     ) -> list[dict]:
@@ -226,13 +175,6 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
         with (
             patch.object(rag, "current_principal", return_value=principal),
             patch.object(rag, "get_factory_search_backend", return_value=factory),
-            patch.object(
-                rag,
-                "search_personal_knowledge",
-                side_effect=lambda owner, query, limit: list(
-                    personal.search(principal, owner, query, limit).rows
-                ),
-            ),
             patch.object(
                 rag,
                 "get_settings",
@@ -244,7 +186,7 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
                 **arguments,
             )
 
-    def test_factory_and_personal_receive_exact_principal_requests_and_owner(
+    def test_factory_receives_exact_principal_and_authorized_sources(
         self,
     ) -> None:
         query = KnowledgeSearchQuery("LITHO 颗粒", limit=7)
@@ -264,18 +206,10 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
                 ("knowledge", "case"),
             ),
         )
-        self.assertEqual(
-            self.personal.calls[0][1:],
-            (
-                "demo-user",
-                "LITHO 颗粒 LITHO Particles photolithography lithography introduction intro overview purpose principle fundamentals basics process photoresist exposure reticle mask",
-                35,
-            ),
-        )
-        self.assertEqual(snapshot.owner_user_id, "demo-user")
+        self.assertIsNone(snapshot.owner_user_id)
         self.assertEqual(
             [source.source_ref for source in snapshot.sources],
-            ["backend:knowledge-search/factory", "backend:knowledge-search/personal"],
+            ["backend:knowledge-search/factory"],
         )
         self.assertTrue(
             all(
@@ -288,57 +222,27 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
         principal = Principal("tenant-b", "engineer")
         adapter = BackendKnowledgeSearchAdapter(
             self.factory,
-            self.personal,
             demo_tenant_id="tenant-b",
             default_tenant_id="demo-tenant",
         )
         query = KnowledgeSearchQuery("LITHO", source_types=("knowledge",))
         snapshot = adapter.fetch(query, principal)
         self.assertIsNone(snapshot.owner_user_id)
-        self.assertEqual(self.personal.calls, [])
         self.assertEqual(len(snapshot.sources), 1)
-        self.personal.batch = PersonalSearchBatch("tenant-b:engineer", ())
-        snapshot = adapter.fetch(KnowledgeSearchQuery("LITHO"), principal)
-        self.assertEqual(snapshot.owner_user_id, "tenant-b:engineer")
-        self.assertEqual(self.personal.calls[-1][1], "tenant-b:engineer")
 
-    def test_personal_only_still_queries_factory_with_legacy_factory_sources(
-        self,
-    ) -> None:
-        query = KnowledgeSearchQuery("LITHO", source_types=("personal",))
-        self.adapter().fetch(query, self.principal)
-        request = self.factory.search_calls[0][1]
-        self.assertEqual(request.source_types, ("knowledge", "case"))
-        self.assertEqual(len(self.personal.calls), 1)
-
-    def test_tenant_and_missing_personal_fail_before_source_calls(self) -> None:
+    def test_other_tenant_fails_before_any_source_calls(self) -> None:
         adapter = self.adapter()
         with self.assertRaises(KnowledgeSearchDataError):
             adapter.fetch(KnowledgeSearchQuery("LITHO"), self.other_tenant)
         self.assertEqual(
-            (self.factory.alias_calls, self.factory.search_calls, self.personal.calls),
-            ([], [], []),
-        )
-        missing = BackendKnowledgeSearchAdapter(
-            self.factory,
-            None,
-            demo_tenant_id="demo-tenant",
-            default_tenant_id="demo-tenant",
-        )
-        with self.assertRaises(KnowledgeSearchDataError):
-            missing.fetch(KnowledgeSearchQuery("LITHO"), self.principal)
-        self.assertEqual(
-            (self.factory.alias_calls, self.factory.search_calls), ([], [])
+            (self.factory.alias_calls, self.factory.search_calls),
+            ([], []),
         )
 
-    def test_bad_personal_owner_and_bad_factory_rows_are_sanitized(self) -> None:
-        self.personal.batch = PersonalSearchBatch("other", ())
-        with self.assertRaisesRegex(KnowledgeSearchDataError, "unavailable"):
-            self.adapter().fetch(KnowledgeSearchQuery("LITHO"), self.principal)
+    def test_bad_factory_rows_are_sanitized(self) -> None:
         self.factory.rows = [
             {"source_type": "case", "reference_id": "CASE-1", "case_status": "Draft"}
         ]
-        self.personal.batch = PersonalSearchBatch("demo-user", ())
         with self.assertRaisesRegex(KnowledgeSearchDataError, "unavailable"):
             self.adapter().fetch(
                 KnowledgeSearchQuery("LITHO", source_types=("knowledge",)),
@@ -354,7 +258,6 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
         timed = TimeoutFactory()
         adapter = BackendKnowledgeSearchAdapter(
             timed,
-            self.personal,
             demo_tenant_id="demo-tenant",
             default_tenant_id="demo-tenant",
         )
@@ -371,7 +274,6 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
         failing = FailingFactory()
         adapter = BackendKnowledgeSearchAdapter(
             failing,
-            self.personal,
             demo_tenant_id="demo-tenant",
             default_tenant_id="demo-tenant",
         )
@@ -430,21 +332,18 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             BackendKnowledgeSearchAdapter(
                 self.factory,
-                self.personal,
                 demo_tenant_id="",
                 default_tenant_id="demo-tenant",
             )
         with self.assertRaises(ValueError):
             BackendKnowledgeSearchAdapter(
                 object(),
-                self.personal,
                 demo_tenant_id="demo-tenant",
                 default_tenant_id="demo-tenant",
             )
         with self.assertRaises(TypeError):
             BackendKnowledgeSearchAdapter(
                 self.factory,
-                self.personal,
                 demo_tenant_id="demo-tenant",
                 default_tenant_id="demo-tenant",
                 source_kind="fake",
@@ -467,13 +366,9 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
             },
         )
         source_subsets = (
-            ("personal",),
             ("knowledge",),
             ("case",),
-            ("personal", "knowledge"),
-            ("personal", "case"),
             ("knowledge", "case"),
-            ("personal", "knowledge", "case"),
         )
         for principal in (self.principal, Principal("tenant-b", "engineer")):
             for source_types in source_subsets:
@@ -484,32 +379,22 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
                         case=case,
                     ):
                         factory = ConformanceFactory()
-                        personal = ConformancePersonal()
                         adapter = BackendKnowledgeSearchAdapter(
                             factory,
-                            personal,
                             demo_tenant_id=principal.tenant_id,
                             default_tenant_id="demo-tenant",
                         )
                         arguments = {**case, "source_types": source_types}
                         native = self._native_result(adapter, principal, **arguments)
                         legacy = self._legacy_result(
-                            factory, personal, principal, **arguments
+                            factory, principal, **arguments
                         )
                         self.assertEqual(native, legacy)
-                        if "personal" in source_types:
-                            self.assertEqual(
-                                personal.calls[-1][1], principal.knowledge_owner_id
-                            )
-                        else:
-                            self.assertEqual(personal.calls, [])
 
     def test_tokenless_input_contacts_neither_adapter_nor_legacy_source(self) -> None:
         factory = ConformanceFactory()
-        personal = ConformancePersonal()
         adapter = BackendKnowledgeSearchAdapter(
             factory,
-            personal,
             demo_tenant_id="demo-tenant",
             default_tenant_id="demo-tenant",
         )
@@ -519,12 +404,11 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
                     self._native_result(adapter, self.principal, query=query), []
                 )
                 self.assertEqual(
-                    self._legacy_result(factory, personal, self.principal, query=query),
+                    self._legacy_result(factory, self.principal, query=query),
                     [],
                 )
         self.assertEqual(factory.alias_calls, [])
         self.assertEqual(factory.search_calls, [])
-        self.assertEqual(personal.calls, [])
 
     def test_fake_constructor_and_fetch_deeply_isolate_nested_fixture_data(
         self,
@@ -561,41 +445,15 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
             {"values": ["before"]},
         )
 
-    def test_batch_type_owner_and_tenant_violations_fail_closed(self) -> None:
-        adapter = self.adapter()
-        for batch in (
-            object(),
-            PersonalSearchBatch("other", ()),
-            PersonalSearchBatch(
-                "demo-user",
-                (
-                    {
-                        "source_type": "personal",
-                        "reference_id": "PERSONAL-1",
-                        "owner_user_id": "other",
-                    },
-                ),
-            ),
-            PersonalSearchBatch(
-                "demo-user",
-                (
-                    {
-                        "source_type": "personal",
-                        "reference_id": "PERSONAL-1",
-                        "tenant_id": "other",
-                    },
-                ),
-            ),
-        ):
-            with self.subTest(batch=batch):
-                self.personal.batch = batch
-                with self.assertRaisesRegex(KnowledgeSearchDataError, "unavailable"):
-                    adapter.fetch(KnowledgeSearchQuery("LITHO"), self.principal)
+    def test_retired_or_foreign_row_is_not_a_valid_factory_source(self):
+        for kind in ("personal", "another"):
+            self.factory.rows = [{"source_type": kind, "reference_id": "PERSONAL-1", "owner_user_id": "x"}]
+            with self.assertRaises(KnowledgeSearchDataError):
+                self.adapter().fetch(KnowledgeSearchQuery("LITHO"), self.principal)
 
     def test_factory_only_query_succeeds_without_personal_port(self) -> None:
         adapter = BackendKnowledgeSearchAdapter(
             self.factory,
-            None,
             demo_tenant_id="demo-tenant",
             default_tenant_id="demo-tenant",
         )
@@ -607,7 +465,7 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
         self.assertEqual(len(snapshot.sources), 1)
 
     def test_every_source_stage_sanitizes_builtin_and_typed_timeouts_once(self) -> None:
-        stages = ("aliases", "search", "personal")
+        stages = ("aliases", "search")
         exceptions = (
             TimeoutError("private builtin"),
             KnowledgeSearchTimeoutError("private typed"),
@@ -616,11 +474,9 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
             for error in exceptions:
                 with self.subTest(stage=stage, error=type(error).__name__):
                     factory = RecordingFactory()
-                    personal = RecordingPersonal()
-                    calls = {"aliases": 0, "search": 0, "personal": 0}
+                    calls = {"aliases": 0, "search": 0}
                     original_aliases = factory.defect_aliases
                     original_search = factory.search
-                    original_personal = personal.search
 
                     def aliases(
                         principal: Principal,
@@ -649,36 +505,16 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
                             raise error
                         return original_search(principal, request)
 
-                    def personal_search(
-                        principal: Principal,
-                        owner: str,
-                        query: str,
-                        limit: int,
-                        *,
-                        calls: dict[str, int] = calls,
-                        stage: str = stage,
-                        error: Exception = error,
-                        original_personal: object = original_personal,
-                    ) -> object:
-                        calls["personal"] += 1
-                        if stage == "personal":
-                            raise error
-                        return original_personal(principal, owner, query, limit)
-
                     factory.defect_aliases = aliases
                     factory.search = search
-                    personal.search = personal_search
                     adapter = BackendKnowledgeSearchAdapter(
                         factory,
-                        personal,
                         demo_tenant_id="demo-tenant",
                         default_tenant_id="demo-tenant",
                     )
                     query = KnowledgeSearchQuery(
                         "LITHO",
-                        source_types=("knowledge",)
-                        if stage != "personal"
-                        else ("personal",),
+                        source_types=("knowledge",),
                     )
                     with self.assertRaisesRegex(
                         KnowledgeSearchTimeoutError, "timed out"
@@ -688,9 +524,6 @@ class KnowledgeSearchAdapterTests(unittest.TestCase):
                     self.assertEqual(calls[stage], 1)
                     if stage == "aliases":
                         self.assertEqual(calls["search"], 0)
-                        self.assertEqual(calls["personal"], 0)
-                    elif stage == "search":
-                        self.assertEqual(calls["personal"], 0)
 
 
 if __name__ == "__main__":

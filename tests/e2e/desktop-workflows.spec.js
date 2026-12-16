@@ -44,44 +44,15 @@ test('E2E-WORKFLOW-001 desktop settings switches Thinking from unsupported to su
   });
 });
 
-test('E2E-WORKFLOW-002 desktop personal knowledge upload reaches ready content through the real ingestion workflow', async ({ page, browserFailures }, testInfo) => {
-  browserFailures.allowRequestFailed({
-    method: 'GET',
-    pathname: '/api/knowledge/personal/jobs/events',
-    errorText: /ERR_ABORTED/i,
-  });
-  await openIsolatedUser(page, testInfo);
-  const filename = `ux013-${testInfo.workerIndex}-upload.txt`;
-
-  await test.step('open the sole personal-knowledge upload entry', async () => {
-    if (!await page.locator('#allFunctions').evaluate(group => group.open)) await page.locator('#allFunctions summary').click();
-    await page.locator('[data-view="knowledge"]').click();
-    await page.locator('[data-knowledge-mode="personal"]').click();
-    await expect(page.locator('[data-open-knowledge-upload]')).toHaveCount(1);
-    await page.locator('[data-open-knowledge-upload]').click();
-    await expect(page.locator('#knowledgeUploadDialog')).toBeVisible();
-  });
-  await test.step('upload a memory-backed text document and wait for its terminal UI state', async () => {
-    await page.locator('#knowledgeUploadFile').setInputFiles({name: filename, mimeType: 'text/plain', buffer: Buffer.from('UX-013 private knowledge: CMP polishing pressure is stable.')});
-    const response = page.waitForResponse(response => response.url().endsWith('/api/knowledge/personal/documents') && response.request().method() === 'POST');
-    await page.locator('#confirmKnowledgeUpload').click();
-    expect((await response).status()).toBe(202);
-    await expect(page.locator('#knowledgeUploadDialog')).toBeHidden();
-    const document = page.locator(`[data-personal-document-id]`).filter({hasText: filename});
-    await expect.poll(async () => document.count()).toBe(1);
-    await expect.poll(async () => document.locator('.personal-status').textContent()).toMatch(/可检索/);
-    await document.click();
-    await expect(page.locator('#knowledgeContent')).toContainText('CMP polishing pressure is stable.');
-    await expect(page.locator('[data-open-knowledge-upload]')).toHaveCount(1);
-  });
+test('E2E-WORKFLOW-002 company documents and chat images stay independent', async ({page},testInfo)=>{
+  await openIsolatedUser(page,testInfo);
+  await expect(page.locator('#knowledgeUploadFile')).toHaveCount(0);
+  await page.click('[data-view=procedures]');
+  await expect(page.locator('#openSharedUpload')).toBeVisible();
+  await expect(page.locator('#chatImageFiles')).toHaveAttribute('accept','image/png,image/jpeg');
 });
 
-test('E2E-WORKFLOW-003 desktop Thinking stream completes and the current session can be archived in its UI', async ({ page, browserFailures }, testInfo) => {
-  browserFailures.allowRequestFailed({
-    method: 'GET',
-    pathname: '/api/knowledge/personal/jobs/events',
-    errorText: /ERR_ABORTED/i,
-  });
+test('E2E-WORKFLOW-003 desktop Thinking stream completes and the current session can be archived in its UI', async ({ page }, testInfo) => {
   const identities = await openIsolatedUser(page, testInfo);
   const question = '请用本地规则分析 CVD-02 的膜厚是否发生漂移。';
 

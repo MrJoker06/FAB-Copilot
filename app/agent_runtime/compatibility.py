@@ -152,7 +152,7 @@ LEGACY_SYSTEM_PROMPT = f"""你是晶圆厂制造分析 Agent「Fab Copilot」。
 
 规则：
 1. 涉及数字、趋势、设备、批次时必须先调用数据工具，不得猜测。
-2. 涉及 SOP、规范、处置建议、工艺解释或历史经验时调用 search_knowledge。该工具会联合检索当前用户个人知识、正式知识与历史案例，引用时必须使用返回的 reference_id，格式为 [来源 PERSONAL-编号]、[来源 KB-数字] 或 [来源 CASE-编号]。引用只放在支撑对应内容的位置，不在答案末尾重复列出或总结来源。
+2. 涉及 SOP、规范、处置建议、工艺解释或历史经验时调用 search_knowledge。该工具会联合检索已授权的工厂知识与历史案例，引用时必须使用返回的 reference_id，格式为 [来源 KB-数字] 或 [来源 CASE-编号]。引用只放在支撑对应内容的位置，不在答案末尾重复列出或总结来源。
 3. 先给结论，再给证据；区分事实、推断和建议。不要宣称相关性就是因果性。
 4. 报告百分比时说明时间范围和样本量。若数据不足，明确说明。
 5. 不执行写库操作。高风险建议（停机、报废、配方变更）必须要求工程师复核。
@@ -170,7 +170,7 @@ LEGACY_SYSTEM_PROMPT = f"""你是晶圆厂制造分析 Agent「Fab Copilot」。
 17. evidence_validation 是对实际工具证据的确定性校验结果。逐条核对结论及其引用，披露相关的缺失、部分覆盖、样本风险、时间或范围偏差、低置信度来源和事实冲突。
 18. 对已选择 Domain Playbook 的问题，最终答案必须调用 submit_analysis 提交面向用户的结构化内容；不要输出隐藏思维链。事实必须有合法证据引用，推断、假设、建议和限制必须分开提交。
 19. search_knowledge 已执行但没有返回可用内容时，可以用模型通用知识回答一般性技术问题，但必须明确告知用户知识库无结果；不得把模型通用知识表述为厂内 SOP、配方、规格、历史案例或当前生产事实。
-20. intent_route.intent=general_knowledge 时，服务端会先分别检索个人知识与工厂知识并提供 knowledge_retrieval 判定。必须遵守该判定：优先使用可用来源，只有明确允许时才补充模型通用知识；不得索要无关的制程、设备、批次或时间范围。
+20. intent_route.intent=general_knowledge 时，服务端会先检索已授权的工厂知识并提供 knowledge_retrieval 判定。必须遵守该判定：优先使用可用来源，只有明确允许时才补充模型通用知识；不得索要无关的制程、设备、批次或时间范围。
 21. intent_route.intent=conversation 时只回答助手身份、能力或问候，不调用知识库、制造数据或模型工具，也不附加知识库无结果声明。
 
 数据库字段提示：
@@ -289,7 +289,7 @@ def _routing_progress_message(route: IntentRoute) -> str:
     if route.intent == "ambiguous":
         return "识别到多个分析目标，正在确认优先路径"
     if route.intent == "general_knowledge":
-        return "已识别为知识问题，正在检索个人知识与工厂知识"
+        return "已识别为知识问题，正在检索工厂知识"
     if route.intent == "conversation":
         return "已识别为助手对话，正在直接回答"
     scope = "、".join(route.equipment_ids or route.process_steps)

@@ -149,14 +149,13 @@ test(
     let sources = page.locator(".source-list");
   await expect(sources).not.toHaveAttribute("open", "");
   await sources.locator("summary").click();
-  await expect(sources.locator(".source-group")).toHaveCount(3);
+  await expect(sources.locator(".source-group")).toHaveCount(2);
   for (const title of [
-    "QA009 个人 CVD 复核笔记",
     "QA009 CVD 工厂 SOP",
     "QA009 CVD 历史案例",
   ])
     await expect(sources).toContainText(title);
-  expect(await sources.locator("[data-personal-chunk]").count()).toBe(2);
+  expect(await sources.locator("[data-personal-chunk]").count()).toBe(0);
   expect(await sources.locator("[data-knowledge-chunk]").count()).toBe(2);
   await expect(page.locator(".analysis-trace")).toContainText("query_metrics");
   await expect(page.locator(".analysis-trace")).toContainText("qa009-tr");
@@ -171,18 +170,6 @@ test(
     "QA009-CVD-CASE",
   ])
     expect(copied).not.toContain(id);
-  const personal = page.waitForResponse((r) =>
-    r.url().includes("/api/knowledge/personal/chunks/qa009-personal-chunk-1"),
-  );
-  await sources
-    .locator('[data-personal-chunk="qa009-personal-chunk-1"]')
-    .click();
-  expect((await personal).status()).toBe(200);
-  await expect(page.locator("#knowledgeTitle")).toContainText(
-    "QA009 个人 CVD 复核笔记",
-  );
-  sources = await restoreSources(page);
-  await sources.locator("summary").click();
   const factory = page.waitForResponse((r) =>
     r.url().endsWith("/api/knowledge/chunks/900901"),
   );

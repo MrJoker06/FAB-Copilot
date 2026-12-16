@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Query
 
-from ...bootstrap.result_access_assembly import filter_saved_history, saved_answer_allowed
+from ...bootstrap.result_access_assembly import filter_saved_history, saved_answer_allowed, retired_reference
 from ...bootstrap.conversation_access import employee, present, require_session
 from ...conversation.result_lifecycle import SessionResultCleanupPending
 from ..schemas import BulkSessionDeleteRequest, SessionUpdateRequest
@@ -20,15 +20,18 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
     ) -> list[dict]:
         runtime = deps()
         principal = runtime["current_principal"]()
-        if not employee(principal):
-            return runtime["list_sessions"](q, limit, include_archived)
         found, offset = [], 0
         needle = q.strip().casefold()
         while len(found) < limit:
             rows = runtime["list_sessions"]("", 50, include_archived, offset=offset)
             for row in rows:
                 try:
-                    view = present(runtime["get_session"](row["session_id"]), principal)
+                    original = runtime["get_session"](row["session_id"])
+                    if not employee(principal) and not retired_reference(original["messages"]):
+                        if needle in (row["title"] + " " + (row.get("last_message_preview") or "")).casefold():
+                            found.append(row)
+                        continue
+                    view = present(original, principal)
                 except ValueError:  # Concurrent deletion.
                     continue
                 preview = next((m["content"][:160] for m in reversed(view["messages"])
@@ -78,7 +81,7 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
         runtime = deps()
         try:
             result = runtime["get_session"](session_id)
-            if employee(runtime["current_principal"]()):
+            if employee(runtime["current_principal"]()) or retired_reference(result["messages"]):
                 return present(result, runtime["current_principal"]())
             result["messages"] = filter_saved_history(runtime["current_principal"](), result["messages"])
             return result
@@ -90,6 +93,8 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
         try:
             audit = runtime["get_run_audit"](run_id)
             principal = runtime["current_principal"]()
+            if retired_reference(audit):
+                raise ValueError("Agent Run 不存在")
             if getattr(principal, "authentication_scheme", None) == "verified":
                 run = audit["run"]
                 session = runtime["get_session"](run["session_id"])
@@ -99,7 +104,7 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
                     (item for item in session["messages"] if item["message_id"] == run["assistant_message_id"]),
                     None,
                 )
-                if not response or not saved_answer_allowed(principal, response.get("metadata") or {}):
+                if not response or (response.get("metadata") or {}).get("restricted") or not saved_answer_allowed(principal, response.get("metadata") or {}):
                     raise ValueError("Agent Run 不存在")
             return audit
         except ValueError as exc:

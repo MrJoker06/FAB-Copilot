@@ -181,17 +181,37 @@ def validate_historical_case(case_id: str, response: object) -> dict | None:
 
 def factory_reference_allowed(backend: FactoryCatalogBackend, principal: FactorySearchPrincipal, source: Mapping) -> bool:
     """Use the same guarded catalogue lookup for search and saved references."""
+    origin = getattr(backend, "knowledge_source_id", None)
+    if source.get("knowledge_source_id") != origin:
+        return False
+    if origin is not None and (not source.get("version") or not source.get("reference_id")):
+        return False
     if source.get("source_type") == "knowledge":
         chunk_id = source.get("chunk_id")
         if not _positive_chunk_id(chunk_id):
             return False
-        return validate_knowledge_document(chunk_id, backend.get_knowledge_document(principal, chunk_id)) is not None
-    if source.get("source_type") == "case":
+        detail = validate_knowledge_document(chunk_id, backend.get_knowledge_document(principal, chunk_id))
+        current = detail["document"] if detail else None
+    elif source.get("source_type") == "case":
         case_id = source.get("case_id") or source.get("reference_id")
         if not isinstance(case_id, str) or not case_id:
             return False
-        return validate_historical_case(case_id, backend.get_historical_case(principal, case_id)) is not None
-    return False
+        current = validate_historical_case(case_id, backend.get_historical_case(principal, case_id))
+    else:
+        return False
+    if current is None:
+        return False
+    if origin is None:
+        return True
+    return all(current.get(key) == source.get(key) for key in ("knowledge_source_id", "version", "reference_id"))
+
+
+def authorized_candidates(backend, principal, rows):
+    """Reject an inconsistent governed snapshot rather than treating it as an empty search."""
+    allowed = [row for row in rows if factory_reference_allowed(backend, principal, row)]
+    if len(allowed) != len(rows) and getattr(backend, "knowledge_source_id", None):
+        raise _catalog_error("could not verify the selected reference version")
+    return allowed
 
 
 def validate_factory_candidates(candidates: object) -> list[dict]:
