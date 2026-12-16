@@ -12,7 +12,7 @@ from unittest.mock import patch
 import httpx
 from fastapi import FastAPI, Header, HTTPException
 
-from app.api.dependencies import AuthenticationDependencies, current_admin
+from app.api.dependencies import AuthenticationDependencies
 from app.api.report_directory import create_router as report_router
 from app.api.routers.shared_documents import create_router as document_router
 from app.core.identity import Principal, PrincipalContextMiddleware, current_principal
@@ -42,7 +42,9 @@ class DutyWorkspaceManagementTests(unittest.TestCase):
         dependencies = AuthenticationDependencies(get_settings=lambda:SimpleNamespace(admin_api_token='test-admin'), current_principal=current_principal, compare_digest=secrets.compare_digest, http_problem=lambda status,code,message,retry:HTTPException(status,detail={'error_code':code,'message':message,'retryable':retry}))
 
         def admin(authorization: Annotated[str | None, Header()] = None):
-            return current_admin(authorization, deps=dependencies)
+            if authorization != self.admin_headers["Authorization"]:
+                raise HTTPException(401)
+            return "fixture-admin"
 
         def user():
             return current_principal().knowledge_owner_id

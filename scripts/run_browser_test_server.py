@@ -453,7 +453,9 @@ def main(argv: list[str] | None = None) -> int:
             os.chdir(PROJECT_DIR)
             install_browser_test_compatibility_key(fixture.base_url)
             print(stage_message("port-start", host="127.0.0.1", port=args.port), flush=True)
-            run_server(args.port)
+            from tests.admin_fixture import isolated_legacy_admin
+            with isolated_legacy_admin():
+                run_server(args.port)
     finally:
         try:
             if temporary.exists():

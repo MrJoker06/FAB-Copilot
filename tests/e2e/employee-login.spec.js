@@ -7,15 +7,16 @@ const { mkdtemp, rm, writeFile } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 
-// Employee mode changes the authentication policy of the whole app. Give this
-// worker its own real server and databases so ordinary demo tests can coexist.
+// Each case changes persistent grants or skill visibility. Isolate the database
+// per test, retaining it only across explicit restarts inside the same case.
 const test = base.extend({
-  employeeServer: [async ({}, use) => {
+  dutyFixture: [false, {scope:'worker', option:true}],
+  employeeServer: [async ({dutyFixture}, use) => {
     const password = randomUUID();
     const root = await mkdtemp(path.join(tmpdir(), 'fab-employee-browser-'));
     let closed;
     async function start(port = '0') {
-      const server = spawn('python', ['-u', 'tests/e2e/support/employee_server.py', root, port], {
+      const server = spawn('python', ['-u', 'tests/e2e/support/employee_server.py', root, port, ...(dutyFixture ? ['--duty'] : [])], {
         windowsHide: true, env: {...process.env, FAB_MOCK_EMPLOYEE_PASSWORD: password},
         stdio: ['ignore', 'pipe', 'inherit'],
       });
@@ -36,7 +37,7 @@ const test = base.extend({
     }
     try {
       const url = await start();
-      await use({url, password, restart: async () => {
+      await use({url, password, duty: path.join(root, 'duty.db'), restart: async () => {
         await stop(); await rm(path.join(root, 'stop'));
         expect(await start(new URL(url).port)).toBe(url);
       }});
@@ -44,7 +45,7 @@ const test = base.extend({
       await stop();
       await rm(root, {recursive: true, force: true, maxRetries: 4, retryDelay: 100});
     }
-  }, {scope: 'worker', timeout: 90_000}],
+  }, {scope: 'test', timeout: 90_000}],
 });
 
 test.use({trace: 'off'});
@@ -789,7 +790,7 @@ test('company-wide platform administrator nomination and removal work from the p
 });
 
 async function submit(page, employee, password) {
-  await page.getByLabel('工号', {exact: true}).fill(employee);
+  await page.getByLabel('账号或工号', {exact: true}).fill(employee);
   await page.locator('#employeePassword').fill(password);
   await page.getByRole('button', {name: '登录', exact: true}).click();
 }
@@ -841,4 +842,135 @@ test('sign-in errors stay on the form; mobile preserves the leading zero and cle
   await expect(page.locator('#chatInput')).toHaveValue('');
   await page.getByRole('button', {name:'退出登录'}).click();
   await expect(page).toHaveURL(url + '/login');
+});
+
+test('active sign-out clears another workbench and admin tab before a different employee signs in', async ({page, context, employeeServer}) => {
+  const {url, password} = employeeServer;
+  await page.goto(url + '/');
+  await submit(page, 'MOCK001', password);
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+  await page.locator('#chatInput').fill('MOCK001 only draft');
+  const previousSession = await page.evaluate(() => localStorage.getItem('fabInsightSessionId'));
+  const imageUpload = page.waitForResponse(response => response.url() === url + '/api/chat/attachments' && response.request().method() === 'POST');
+  await page.locator('#chatImageFiles').setInputFiles({
+    name: 'mock001-handoff.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEklEQVR4nGMUVDJmYGBgYgADAATQAGoNqSJLAAAAAElFTkSuQmCC', 'base64'),
+  });
+  const attachment = await (await imageUpload).json();
+  await expect(page.locator('#chatImages img')).toHaveCount(1);
+  const admin = await context.newPage();
+  await admin.goto(url + '/admin');
+  await expect(admin.locator('#adminWorkspace')).toBeVisible();
+  await admin.getByRole('button', {name: '退出管理端'}).click();
+  await expect(page).toHaveURL(url + '/login');
+  await expect(admin).toHaveURL(url + '/login');
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('fabInsightSessionId'))).toBeNull();
+  await submit(page, 'MOCK002', password);
+  await expect(page.locator('html')).toHaveAttribute('data-app-ready', 'true');
+  await expect(page.locator('#employeeIdentity')).toContainText('MOCK002');
+  await expect(page.locator('#chatInput')).toHaveValue('');
+  await expect(page.locator('#chatImages img')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('fabInsightChatDraft'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('fabInsightSessionId'))).not.toBe(previousSession);
+  expect((await page.request.get(url + '/api/chat/attachments/' + attachment.id)).status()).toBe(404);
+});
+
+const dutyTest = test.extend({dutyFixture:[true, {scope:'worker'}]});
+dutyTest.describe('Mock LDAP and independent duty view', () => {
+
+  async function openShift(page, server, employee, home, role, day, at) {
+    const {url, password} = server;
+    await page.goto(url + '/');
+    const accepted = page.waitForResponse(r => r.url() === url + '/api/auth/login');
+    await submit(page, employee, password);
+    expect((await accepted).status()).toBe(200);
+    await expect(page.locator('html')).toHaveAttribute('data-app-ready','true');
+    const identity = await (await page.request.get(url + '/api/auth/permissions')).json();
+    expect(identity).toMatchObject({id_no:employee, main_department:home, duty_roles:[role], display_name:expect.any(String)});
+    await expect(page.locator('#employeeIdentity')).toHaveText(identity.display_name + '（' + employee + '）');
+    await page.locator('#myPermissions').click();
+    await expect(page.locator('#permissionHome')).toHaveText(home);
+    await expect(page.locator('#permissionDuty')).toHaveText(role);
+    await expect(page.locator('#permissionRole')).toHaveText('工程师');
+    await page.locator('#employeePermissions [aria-label="关闭"]').click();
+    await page.getByRole('button', {name:'开班检查'}).click();
+    await expect(page.locator('#dutyChecklistRole option')).toHaveText([role]);
+    await page.locator('#dutyChecklistDate').fill(day);
+    await page.locator('#dutyChecklistShift').selectOption('night');
+    await page.locator('#dutyReplayAt').fill(day + 'T' + at);
+    const response = page.waitForResponse(r => r.url().includes('/api/reports/duty-checklist?'));
+    await page.getByRole('button', {name:'查看班次'}).click();
+    const result = await (await response).json();
+    expect(result.available_roles).toEqual([role]);
+    for (const item of result.checks) expect(item.reference.endsWith('/' + home)).toBe(true);
+    await expect(page.locator('#dutyChecklistStatus')).toContainText(day);
+    return result.checks;
+  }
+
+  dutyTest('PH PE sees only PH, loses old details in the same session, distinguishes source failure', async ({page, employeeServer}) => {
+    const {url, duty} = employeeServer;
+    const checks = await openShift(page, employeeServer, 'MOCK003', 'PH', 'PE', '2026-12-11', '22:00');
+    const ref = checks.find(item => item.id === 'lots').reference;
+    const get = reference => page.request.get(url + '/api/reports/duty-check', {params:{reference}});
+    const held = 'GN-261211-04';
+    const item = page.locator('.duty-checklist-item').filter({hasText:'暂挂 / 重点 Lot'});
+    await item.locator('summary').click();
+    await expect(item).toContainText(held);
+    const tab = page.waitForEvent('popup');
+    await item.getByRole('link', {name:'打开对应报表'}).click();
+    const detail = await tab;
+    await expect(detail.locator('#records')).toContainText(held);
+    await item.locator('summary').click();
+    await expect(item.locator('[data-duty-detail]')).toBeEmpty();
+    expect((await page.request.get(url + '/api/reports/duty-checklist?role=EE')).status()).toBe(403);
+    for (const denied of [ref.replace('/PH','/ET'), ref.replace('PE/', 'EE/')]) {
+      const response = await get(denied);
+      expect(response.status()).toBe(403);
+      expect(await response.text()).not.toContain(held);
+    }
+    const changeFixture = sql => execFileSync('python', ['-I','-c',
+      'import sqlite3,sys; db=sqlite3.connect(sys.argv[1]); db.execute(sys.argv[2]); db.commit(); db.close()', duty, sql]);
+    changeFixture("DELETE FROM jobs WHERE ID_NO='MOCK003' AND DEPARTMENT='PH'");
+    try {
+      const old = await get(ref);
+      expect(old.status()).toBe(403);
+      expect((await old.json()).error_code).toBe('DUTY_ROLE_UNASSIGNED');
+      await detail.reload();
+      await expect(detail.locator('#summary')).toContainText('没有查看');
+      await expect(detail.locator('#records')).not.toContainText(held);
+      await item.locator('summary').click();
+      await expect(item).toContainText('尚未分配');
+      await expect(item).not.toContainText(held);
+      await expect(item.locator('[data-check-assistant]')).toHaveCount(0);
+      await page.getByRole('button', {name:'查看班次'}).click();
+      await expect(page.locator('#dutyChecklistStatus')).toContainText('尚未分配');
+      await expect(page.locator('#dutyChecklistItems')).toBeEmpty();
+      changeFixture('DROP VIEW DUTY_ROLES');
+      try {
+        const failure = await get(ref);
+        expect(failure.status()).toBe(503);
+        expect((await failure.json()).error_code).toBe('DUTY_ROLE_UNAVAILABLE');
+        await page.getByRole('button', {name:'查看班次'}).click();
+        await expect(page.locator('#dutyChecklistStatus')).toContainText('岗位查询暂不可用');
+        await page.locator('#myPermissions').click();
+        await expect(page.locator('#permissionDuty')).toHaveText('岗位查询暂不可用');
+        await expect(page.locator('#permissionHome')).toHaveText('PH');
+      } finally { changeFixture('CREATE VIEW DUTY_ROLES AS SELECT * FROM jobs'); }
+    } finally { changeFixture("INSERT INTO jobs VALUES ('MOCK003','PH','PE')"); }
+    expect((await (await get(ref)).json()).records[0].object).toBe(held);
+  });
+
+  dutyTest('TF EE sees the equipment work order, no PE or PH access', async ({page, employeeServer}) => {
+    const checks = await openShift(page, employeeServer, 'MOCK008', 'TF', 'EE', '2026-11-14', '20:08');
+    const item = page.locator('.duty-checklist-item').filter({hasText:'设备处置记录'});
+    await item.locator('summary').click();
+    await expect(item).toContainText('EE-CVD02-261114-WO');
+    const ref = checks.find(row => row.id === 'equipment').reference;
+    const url = employeeServer.url;
+    expect((await page.request.get(url + '/api/reports/duty-checklist?role=PE')).status()).toBe(403);
+    const other = await page.request.get(url + '/api/reports/duty-check', {params:{reference:ref.replace('/TF','/PH')}});
+    expect(other.status()).toBe(403);
+    expect(await other.text()).not.toContain('EE-CVD02-261114-WO');
+  });
 });

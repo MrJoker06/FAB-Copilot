@@ -773,6 +773,11 @@
       "artifact_group": "platform_core"
     },
     {
+      "path": "app/core/ldap_directory.py",
+      "primary_module": "core_contracts_configuration",
+      "artifact_group": "platform_core"
+    },
+    {
       "path": "app/core/local_model_config.py",
       "primary_module": "core_contracts_configuration",
       "artifact_group": "platform_core"
@@ -856,6 +861,16 @@
     },
     {
       "path": "app/demo_data/department_alarms.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/isolated_network.py",
+      "primary_module": "simulation",
+      "artifact_group": "simulation_fixtures"
+    },
+    {
+      "path": "app/demo_data/preview.py",
       "primary_module": "simulation",
       "artifact_group": "simulation_fixtures"
     },
@@ -2675,6 +2690,7 @@
         "sqlite3.connect"
       ],
       "table_hints": [
+        "DUTY_ROLES",
         "employees"
       ],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
@@ -2936,7 +2952,9 @@
       "calls": [
         "cursor.execute"
       ],
-      "table_hints": [],
+      "table_hints": [
+        "DUTY_ROLES"
+      ],
       "manual_review": "SQL hints are incomplete; dynamic SQL and injected callables require review"
     },
     {
@@ -3260,8 +3278,8 @@
         "source_file": "app/demo_data/employee_directory.py",
         "owner": "simulation",
         "classification": "demo-init",
-        "stores": "in-memory synthetic employee directory",
-        "init_effects": "Each explicit mock lookup builds an isolated fixture table and switches the connection to query-only.",
+        "stores": "synthetic employee directory and independent duty assignments",
+        "init_effects": "Explicit local mocks create isolated query-only fixtures or open configured SQLite files read-only.",
         "exit_task": "P5"
       },
       {
@@ -3380,8 +3398,8 @@
         "source_file": "app/persistence/personnel_directory.py",
         "owner": "persistence",
         "classification": "business-read",
-        "stores": "read-only employee main department by ID_NO",
-        "init_effects": "One bound SELECT through the configured connection. No personnel writes; P1 uses an offline fixture.",
+        "stores": "read-only employee department and name by ID_NO, independent DUTY_ROLES view by ID_NO and department",
+        "init_effects": "Bound SELECTs only. No personnel or assignment writes. Local tests use synthetic fixtures.",
         "exit_task": "P5"
       },
       {

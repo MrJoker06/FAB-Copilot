@@ -1,22 +1,33 @@
-"""Employee sign-in and the HTTP boundary for the explicitly local employee mode."""
+"""Employee sign-in and the HTTP boundary for full and isolated preview sessions."""
 
 from __future__ import annotations
 
+import os
 from dataclasses import replace
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.concurrency import run_in_threadpool
 
-from ..core.employee_directory import OPEN_DEPARTMENTS, LoginProblem, require_department_access
-from ..core.identity import Principal, current_principal, live_identity, reset_principal, set_principal
+from ..core.employee_directory import (
+    OPEN_DEPARTMENTS,
+    LoginProblem,
+    configured_sources,
+    require_department_access,
+)
+from ..core.identity import (
+    Principal,
+    current_principal,
+    live_identity,
+    reset_principal,
+    set_principal,
+)
 from ..core.identity_contracts import IdentityClaims
 from ..persistence.employee_access import EmployeeAccess
 from ..persistence.employee_sessions import SESSION_SECONDS, EmployeeSessions
 from ..telemetry.audit import current_request_id
-
 
 COOKIE = "fab_employee_session"
 _LOOPBACK = {"127.0.0.1", "::1", "localhost"}
@@ -52,17 +63,14 @@ async def handle_access_problem(request: Request, error: LoginProblem):
 
 
 def _check_request(request: Request, settings) -> None:
-    if (
-        settings.employee_login_mode != "local_mock"
-        or settings.require_verified_identity
-    ):
-        raise LoginProblem(
-            503, "EMPLOYEE_LOGIN_CONFIGURATION", "工号登录配置不可用，请联系管理员"
-        )
-    if (
+    mock = settings.employee_login_mode == "local_mock"
+    if (not mock and settings.employee_login_mode != "verified") or (mock and settings.require_verified_identity):
+        raise LoginProblem(503, "EMPLOYEE_LOGIN_CONFIGURATION", "工号登录配置不可用，请联系管理员")
+    if (mock or os.getenv("FAB_ISOLATED_MODE") == "ldap-test") and (
         not request.client
         or request.client.host not in _LOOPBACK
         or request.url.hostname not in _LOOPBACK
+        or any(key == "forwarded" or key.startswith("x-forwarded-") for key in request.headers)
     ):
         raise LoginProblem(403, "EMPLOYEE_MOCK_LOCAL_ONLY", "模拟登录仅供本机访问")
     if _IDENTITY_HEADERS.intersection(request.headers):
@@ -91,9 +99,26 @@ async def employee_access(app, scope, receive, send, settings, *, sources_factor
     if path.startswith("/static/") or path == "/favicon.ico":
         await app(scope, receive, send)
         return
-    request.state.employee_sources = sources_factory()
+    preview = getattr(request.app.state, "preview_sources", None)
+    verified = settings.employee_login_mode == "verified"
+    try:
+        sources = await run_in_threadpool(configured_sources) if verified else preview or sources_factory()
+    except LoginProblem as error:
+        await _problem(error)(scope, receive, send)
+        return
+    request.state.employee_sources = sources
+    request.state.preview = preview is not None and not verified
+    request.state.employee_mode = settings.employee_login_mode
+    realm = "verified:" if verified else ""
+    cookie_name = "fab_verified_session" if verified else COOKIE
+    if request.state.preview:
+        # A retained preview database may keep old rows, but a new launcher
+        # nonce gives every process its own session-hash realm.
+        realm = "preview:" + os.environ["FAB_PREVIEW_READY_NONCE"] + ":"
+        cookie_name = "fab_preview_" + settings.enterprise_default_tenant_id
+    request.state.cookie_name = cookie_name
     sessions = EmployeeSessions(
-        settings.agent_database_path, settings.enterprise_default_tenant_id
+        settings.agent_database_path, settings.enterprise_default_tenant_id, realm=realm
     )
     request.state.employee_sessions = sessions
     access = EmployeeAccess(sessions.path, sessions.tenant)
@@ -102,7 +127,7 @@ async def employee_access(app, scope, receive, send, settings, *, sources_factor
     if path in _PUBLIC:
         await app(scope, receive, send)
         return
-    cookie = request.cookies.get(COOKIE, "")
+    cookie = request.cookies.get(request.state.cookie_name, "")
 
     def resolve():
         employee_id, department = sessions.resolve(cookie, request.state.employee_sources.department)
@@ -116,12 +141,20 @@ async def employee_access(app, scope, receive, send, settings, *, sources_factor
             modules = tuple(sorted(OPEN_DEPARTMENTS, key=lambda d: (d != department, d)))
         else:
             modules = (department,)
-        claims = IdentityClaims(sessions.tenant, employee_id, authentication_scheme="verified", modules=modules)
+        # Re-read the duty assignment even when the session's directory cache is fresh.
+        jobs = sources.duty_roles(employee_id, department)
+        claims = IdentityClaims(
+            sessions.tenant, employee_id, roles=("analyst", *(jobs or ())),
+            authentication_scheme="verified", modules=modules,
+        )
         return replace(
             Principal.from_claims(claims),
             support_departments=support,
             management=management,
             main_department=department,
+            duty_department=("PH" if request.state.preview else department) if jobs else None,
+            isolated_preview=request.state.preview,
+            duty_lookup_failed=jobs is None,
         )
 
     try:
@@ -166,8 +199,20 @@ def create_router(frontend: Path | None) -> APIRouter:
         require_mode(request)
         if frontend is None or not (frontend / "login.html").is_file():
             raise HTTPException(404, "Frontend is not installed")
-        return FileResponse(
-            frontend / "login.html", headers={"Cache-Control": "no-store"}
+        mode = "preview" if request.state.preview else request.state.employee_mode
+        label = {
+            "preview": "本机演示 · 请使用启动器打开的一次性入口，失效后重新启动快速体验。",
+            "local_mock": "本机模拟环境，请使用模拟工号和测试密码。",
+            "verified": ("本机 LDAPS 验证 · 仅使用本次生成的模拟账号和密码。"
+                         if os.getenv("FAB_ISOLATED_MODE") == "ldap-test" else "请使用本人的公司账号和密码。"),
+        }[mode]
+        page = (frontend / "login.html").read_text(encoding="utf-8")
+        headers = {"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}
+        if request.state.preview:
+            headers["X-FAB-Preview-Nonce"] = os.environ.get("FAB_PREVIEW_READY_NONCE", "")
+        return HTMLResponse(
+            page.replace("__LOGIN_MODE__", mode).replace("__LOGIN_HINT__", label),
+            headers=headers,
         )
 
     @router.post("/api/auth/login")
@@ -185,17 +230,20 @@ def create_router(frontend: Path | None) -> APIRouter:
                 employee_id, department, request.state.initial_super_admin_id
             )
             cookie = sessions.issue(
-                employee_id, department, checked_at, request.cookies.get(COOKIE, "")
+                employee_id, department, checked_at, request.cookies.get(request.state.cookie_name, "")
             )
         except LoginProblem as error:
             return _problem(error)
         request.state.employee_id = employee_id
+        profile = {"id_no": employee_id, "main_department": department}
+        if sources.lookup_name:
+            profile["display_name"] = sources.display_name(employee_id)
         response = JSONResponse(
-            {"id_no": employee_id, "main_department": department},
+            profile,
             headers={"Cache-Control": "no-store"},
         )
         response.set_cookie(
-            COOKIE,
+            request.state.cookie_name,
             cookie,
             max_age=SESSION_SECONDS,
             httponly=True,
@@ -217,10 +265,10 @@ def create_router(frontend: Path | None) -> APIRouter:
     @router.post("/api/auth/logout", status_code=204)
     def logout(request: Request):
         require_mode(request)
-        request.state.employee_sessions.revoke(request.cookies.get(COOKIE, ""))
+        request.state.employee_sessions.revoke(request.cookies.get(request.state.cookie_name, ""))
         response = Response(status_code=204, headers={"Cache-Control": "no-store"})
         response.delete_cookie(
-            COOKIE,
+            request.state.cookie_name,
             path="/",
             httponly=True,
             secure=request.url.scheme == "https",

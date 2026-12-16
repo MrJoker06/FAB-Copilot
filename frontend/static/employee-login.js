@@ -11,6 +11,7 @@
     sessionStorage.removeItem('fabInsightAdminToken');
     localStorage.setItem('fabEmployeeLoginChanged', String(Date.now()));
   }
+  window.addEventListener('fab:employee-signed-out', clearPreviousAccount);
   window.addEventListener('pageshow', event => {
     if (event.persisted) window.location.reload();
   });
@@ -19,6 +20,23 @@
   });
 
   if (form) {
+    if (document.body.dataset.loginMode === 'preview') {
+      form.hidden = true;
+      const ticket = location.hash.slice(1);
+      history.replaceState(null, '', '/login');
+      if (!ticket) return;
+      const hint = document.getElementById('loginHint');
+      hint.textContent = '正在进入本机演示工作台…';
+      fetch('/api/auth/login', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({id_no: 'MOCK014', password: ticket}),
+      }).then(response => {
+        if (!response.ok) throw new Error();
+        clearPreviousAccount();
+        location.replace('/?view=board');
+      }).catch(() => { hint.textContent = '演示登录失败，请重新启动快速体验。'; });
+      return;
+    }
     const password = document.getElementById('employeePassword');
     const error = document.getElementById('loginError');
     const toggle = document.getElementById('togglePassword');

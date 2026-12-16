@@ -37,12 +37,10 @@ def create_router(deps: NamespaceProvider) -> RouterBundle:
     ) -> dict:
         response.headers["Cache-Control"] = "private, no-store"
         principal = deps()["current_principal"]()
-        roles = shift_checklist.allowed_roles(principal)
-        if not roles:
-            raise deps()["http_problem"](403, "CAPABILITY_DENIED", "当前身份无权查看开班检查", False)
         try:
+            roles = shift_checklist.allowed_roles(principal)
             result = shift_checklist.checklist(
-                principal, role or roles[0], work_date or datetime.now(SHIFT_TZ).date(), shift, as_of=as_of,
+                principal, role or (roles[0] if roles else None), work_date or datetime.now(SHIFT_TZ).date(), shift, as_of=as_of,
             )
         except shift_checklist.ChecklistError as exc:
             raise deps()["http_problem"](exc.status, exc.code, str(exc), exc.status == 503) from None

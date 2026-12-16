@@ -55,6 +55,10 @@ class Principal:
     management: ManagementScope | None = None
     # The personnel record can name a department outside the enabled business modules.
     main_department: str | None = None
+    # An employee job is local to its department, independent of support/management.
+    duty_department: str | None = None
+    duty_lookup_failed: bool = False
+    isolated_preview: bool = False
 
     @classmethod
     def from_claims(cls, claims: IdentityClaims) -> "Principal":

@@ -415,6 +415,8 @@ class RegisteredMemberSkillTests(unittest.TestCase):
         self.enterContext(patch.object(catalog, "skills_root", return_value=skills))
         self.enterContext(patch.object(catalog, "db_path", return_value=root / "catalog.db"))
         self.enterContext(patch.dict(os.environ, {"FAB_ADMIN_API_TOKEN": "member-skill-fixture"}))
+        from tests.admin_fixture import isolated_legacy_admin
+        self.enterContext(isolated_legacy_admin())
         self.client = self.enterContext(TestClient(main.app))
         self.register("skill", self.name)
         self.register("tool", MEMBERS_TOOL)

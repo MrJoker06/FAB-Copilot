@@ -52,7 +52,10 @@ def create_router():
     def access():
         user = current_principal()
         areas = board.boards(user)
-        return {"departments": areas, "current": user.main_department if user.main_department in areas else "",
+        current = user.main_department if user.main_department in areas else ""
+        if getattr(user, "isolated_preview", False) and user.duty_department in areas:
+            current = user.duty_department
+        return {"departments": areas, "current": current,
                 "managed": [d for d in areas if user.management.covers([d])],
                 "actor": user.user_id if areas else ""}
 

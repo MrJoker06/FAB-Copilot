@@ -11,14 +11,13 @@ import re
 import shutil
 import signal
 import sqlite3
+import ssl
 import subprocess
 import sys
 import tarfile
 import tempfile
 import uuid
 from pathlib import Path
-
-from app.core.instance_lock import InstanceLock
 
 PROJECT = Path(__file__).resolve().parent
 ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
@@ -28,6 +27,7 @@ COPY_TOP_LEVEL = (
 COPY_FILES = (
     "requirements.txt",
     "requirements-base.txt",
+    "requirements-ldap.txt",
     "requirements-ocr.txt",
     "requirements-test.txt",
     ".gitattributes",
@@ -275,7 +275,52 @@ def _run_child(command: list[str], source: Path, environment: dict[str, str]) ->
             signal.signal(item, handler)
 
 
+def _web_transport(host: str) -> list[str]:
+    """Keep manually entered employee passwords off non-local plaintext listeners."""
+    cert = os.getenv("FAB_HTTPS_CERT_FILE", "").strip()
+    key = os.getenv("FAB_HTTPS_KEY_FILE", "").strip()
+    if not cert and not key and host in {"localhost", "127.0.0.1", "::1"}:
+        return []
+    if not Path(cert).is_absolute() or not Path(key).is_absolute():
+        raise ValueError
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key, password=lambda: "")
+    return ["--ssl-certfile", cert, "--ssl-keyfile", key]
+
+
+def _authentication_ready(host: str) -> bool:
+    """Reject invalid authentication before locks, snapshots, seeds or DB access."""
+    from app.core.employee_directory import LoginProblem, configured_sources
+    from app.core.settings import get_settings
+
+    settings = get_settings()
+    if settings.employee_login_mode == "verified":
+        try:
+            configured_sources()
+        except LoginProblem:
+            print("Authentication unavailable. Check FAB_EMPLOYEE_PROVIDER, its dependencies, "
+                  "directory access and trusted CA.", file=sys.stderr)
+            return False
+        return True
+    if settings.employee_login_mode == "local_mock":
+        if (host in {"127.0.0.1", "localhost", "::1"} and not settings.require_verified_identity
+                and os.getenv("FAB_MOCK_EMPLOYEE_PASSWORD", "").strip()):
+            return True
+        print("local_mock requires loopback, a test password and no strict identity conflict.", file=sys.stderr)
+        return False
+    print("FAB_EMPLOYEE_LOGIN_MODE must be verified or an explicit local_mock. "
+          "Anonymous/off startup is disabled.", file=sys.stderr)
+    return False
+
+
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if any(option in argv for option in ("--recovery", "--recovery-init")):
+        from fab_recovery import main as recovery
+
+        return recovery(argv)
+    from app.core.instance_lock import InstanceLock
+
     if sys.version_info < (3, 11):
         print(
             "Python 3.11+ is required. Set FAB_PYTHON or create a project virtual environment.",
@@ -357,6 +402,16 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         return 0
+    web_options = []
+    if not args.migrate_storage:
+        if not _authentication_ready(args.host):
+            return 2
+        try:
+            web_options = _web_transport(args.host)
+        except (ValueError, OSError):
+            print("Non-local login requires valid FAB_HTTPS_CERT_FILE and FAB_HTTPS_KEY_FILE "
+                  "(absolute paths). Check the web certificate and key.", file=sys.stderr)
+            return 2
     lock = InstanceLock(instance, instance.parent)
     if not lock.acquire():
         print(
@@ -393,6 +448,16 @@ def main(argv: list[str] | None = None) -> int:
         try:
             if args.source_mode == "snapshot":
                 source, identity = _snapshot(root, instance, commit)
+                # A checkout with pending authentication changes or an unversioned
+                # reused export must not run a previous login policy after preflight.
+                for path in ("app/api/employee_login.py", "app/api/dependencies.py",
+                             "app/core/employee_directory.py", "app/core/ldap_directory.py",
+                             "app/main.py"):
+                    if (root / path).is_file() and (
+                        not (source / path).is_file() or (source / path).read_bytes() != (root / path).read_bytes()
+                    ):
+                        raise ValueError("Authentication snapshot mismatch. Use a clean matching release "
+                                         "or --source-mode worktree to run the current files.")
             else:
                 instance.mkdir(parents=True, exist_ok=True)
                 source, identity = root, commit or "worktree"
@@ -430,7 +495,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Runtime root: {instance}")
         print(f"Source mode: {args.source_mode}")
         print(f"Source root: {source}")
-        print(f"URL: http://{args.host}:{args.port}")
+        print(f"URL: {'https' if web_options else 'http'}://{args.host}:{args.port}")
         result = _run_child(
             [
                 sys.executable,
@@ -453,6 +518,8 @@ def main(argv: list[str] | None = None) -> int:
                 "app.main:app",
                 "--host",
                 args.host,
+                "--no-proxy-headers",
+                *web_options,
                 "--port",
                 str(args.port),
             ],

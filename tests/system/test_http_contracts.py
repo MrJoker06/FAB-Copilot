@@ -17,6 +17,10 @@ from app.main import app
 from app.demo_data.seed import seed_reference_data
 
 class HttpContractsSystemTests(unittest.TestCase):
+    def setUp(self):
+        from tests.admin_fixture import isolated_legacy_admin
+        self.enterContext(isolated_legacy_admin())
+
     @classmethod
     def setUpClass(cls):
         seed_reference_data()
@@ -306,6 +310,10 @@ class HttpContractsSystemTests(unittest.TestCase):
             self.assertEqual(overview.json()["agent"]["log_policy"]["effective_mode"], "metadata")
 
 class HttpContractTests(unittest.TestCase):
+    def setUp(self):
+        from tests.admin_fixture import isolated_legacy_admin
+        self.enterContext(isolated_legacy_admin())
+
     """Small endpoint contracts kept separate from broad system workflow tests."""
 
     def test_version_contract_exposes_current_build_identity(self):

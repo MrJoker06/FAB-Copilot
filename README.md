@@ -10,7 +10,7 @@
 
 用户可在「SOP&历史case」上传资料；解析成功后立即向所有用户共享，失败资料保留状态与原因。管理员可编辑标题、类别、制程，停用或恢复共享；停用后正文和原文下载均不可用。上传资料单独保存在 `runtime/local/shared_documents/`，不写入公开展示目录，也不自动加入 RAG 索引。既有个人知识仍按原方式隔离。
 
-完整应用通过 `/display_mock_data/` 提供公开静态展示资料；不要向该目录放置公司文档、凭据或真实业务数据。管理员首次保存前，报表目录读取 `catalog.json` 默认链接，之后以 `runtime/local/report_directory.json` 为准；Autosystem 地址仍在该 catalog 配置，当前为空。可通过 `FAB_REPORT_DIRECTORY_PATH`、`FAB_SHARED_DOCUMENTS_ROOT` 指定新功能的持久路径；启动器默认指向工作树根目录下的这些位置。模型目录、连接配置及凭据沿用原有机制。本轮不实现公司系统、LDAP 或生产权限接入，页面不额外显示「演示报表」标签。实现与验证见[工作区报告](docs/reports/pe-ee-duty-workspace.md)。
+完整应用通过 `/display_mock_data/` 提供静态展示资料。不要向该目录放置公司文档、凭据或真实业务数据。管理员首次保存前，报表目录读取 `catalog.json` 默认链接，之后以 `runtime/local/report_directory.json` 为准。可通过 `FAB_REPORT_DIRECTORY_PATH`、`FAB_SHARED_DOCUMENTS_ROOT` 指定持久路径。正式实例保留自己的模型登记和凭据。LDAPS 支持手动登录，公司目录、员工属性与岗位映射仍需现场验证。早期界面设计见[工作区报告](docs/reports/pe-ee-duty-workspace.md)。
 
 ## 已实现能力
 
@@ -82,7 +82,14 @@ SQLite 连接、部门 Schema 与执行记录位于 `app/persistence/`；数据�
 
 项目支持原生 Windows 和 Linux，WSL 也按 Linux 方式运行。需要 Python 3.11 或更高版本，依赖安装在各平台独立的虚拟环境中；无需为了启动 Windows 版本安装 WSL。
 
-在独立本机实例验证员工登录时，设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时测试密码 `FAB_MOCK_EMPLOYEE_PASSWORD`，启动后访问 `/login`。例如用 `MOCK006` 登录应显示主部门 ET。默认模式为 `off`。双平台启动命令见[P1 登录验证](docs/reports/duty-employee-login-p1.md)。
+### 选择启动入口
+
+- `run.bat` 或 `bash run.sh` 启动完整服务。员工手输账号密码，工作台与 Admin 共用员工会话，最长 8 小时。离岗请主动退出。旧管理令牌不再用于后台登录。认证缺失、off 或认证源未就绪会阻止启动。`--check` 只检查基础运行条件。
+- 非回环监听必须设置 `FAB_HTTPS_CERT_FILE` 和 `FAB_HTTPS_KEY_FILE` 的绝对路径，使用服务进程可读的受保护证书链和私钥。只接受同源操作，不从代理头取得身份。若当前登录代码与源码快照不同，使用匹配的发布目录或显式指定 `--source-mode worktree` 运行当前源码，避免启动旧认证逻辑。
+- 正式使用 LDAPS 时，在基础环境另装 `requirements-ldap.txt`。按 [.env.example](.env.example) 配置 verified、ldap、LDAPS 地址、独立 CA 绝对路径、搜索基准与只读账号，由部署环境单独注入绑定密码。登录名与规范工号可不同，字段需要现场确认。只有明确映射为 PE、EE 的可信岗位属性才提供相应开班权限。管理员由 FAB 授予。浏览器到正式站点须采用受信 HTTPS，开发回环站点仅用合成账号。
+- `quick_start.bat` 或 `bash quick_start.sh` 在本机生成独立、一次性登录的演示超级管理员小满（MOCK014 / MFG），默认打开 PH 留言板。加 `--keep-data` 可在同一端口复用演示存储。退出后重新运行启动器进入。演示不继承正式模型、公司 RAG、业务数据与凭据。
+- 如需多人手输模拟工号，请在独立实例显式设置 `FAB_EMPLOYEE_LOGIN_MODE=local_mock` 和临时 `FAB_MOCK_EMPLOYEE_PASSWORD`，仅在本机回环地址登录。不要在正式实例切换到模拟身份。
+- 应急管理由本机运维单独执行 `python run.py --recovery-init`，在终端设置独立应急密码。故障时执行 `python run.py --recovery`，用终端的一次性入口再输入应急密码。只提供本机诊断、独立审计、应急密码维护与退出。不会重置正式超级管理员、查询业务数据或自动修复数据库。限制 `runtime/recovery` 目录为运维账号专用。
 
 部署维护者用 `FAB_INITIAL_SUPER_ADMIN_ID_NO` 指定首位平台负责人的工号。本机可设为 `MOCK014`，其主部门是 MFG。当该实例的租户尚无超级管理员时，此人用本人账密登录并匹配到唯一、有效的人员记录后获任。之后由实名超级管理员在「我的权限 → 进入管理后台 → 人员与权限」查询全公司任一在职工号，选择「超级管理员」并保存。交接时先任命接手人，再撤下原负责人。部门业务准入、普通管理员管辖范围及支援仍使用七个开放部门。工程师在「我的权限」查看有效期与撤销记录。[P2 操作及验收](docs/reports/duty-employee-permissions-p2.md)
 
@@ -124,7 +131,8 @@ FAB_REQUIRE_IDENTITY=false
 FAB_MOCK_SEED=20260717
 FAB_MOCK_VIRTUAL_LOTS=25000000
 FAB_MOCK_CURSOR_SECRET=replace-with-a-long-random-secret
-FAB_ADMIN_API_TOKEN=replace-with-a-long-random-admin-token
+FAB_EMPLOYEE_LOGIN_MODE=verified
+FAB_EMPLOYEE_PROVIDER=ldap
 ```
 
 `MODEL_CONTEXT_TIMEOUT_MS` 的默认值为 15000，允许范围为 1000 至 60000 毫秒。用户开启 Thinking 时，只有主推理/答案循环会启用它；结构化上下文分类始终关闭 Thinking，并在该总时限（跨协议纠正与网络重试）到期后保守降级。审计只记录推理字符数、结束原因和 Thinking 策略，不记录 `reasoning_content` 正文。
@@ -363,7 +371,7 @@ Agent 在输出 `run_started` 后立即写入运行占位记录，计划生成�
 
 个人知识库、权限隔离、上传处理，以及从 SQLite/FTS5、PostgreSQL/pgvector 到独立向量与全文检索集群的分级 RAG 方案，见 [个人知识库与分级 RAG 架构设计](docs/knowledge-base-rag-architecture.md)。当前网页可在“知识库”页面切换到“我的知识”，上传、查看处理进度、预览、下载、重试或删除个人文档。个人知识不共享；实现状态统一维护在 [RAG 与知识库 TODO](docs/todos/rag-knowledge.md)。
 
-当前样例尚未接入正式登录系统，个人知识所有者由服务端 `FAB_PERSONAL_KNOWLEDGE_USER_ID` 决定，客户端不能传入或修改所有者。配置 `FAB_PERSONAL_KNOWLEDGE_API_TOKEN` 后，个人知识接口必须携带对应 Bearer Token；留空时仅适合本机单用户开发。
+以上个人知识功能与下列接口清单仅记录早期设计。当前版本已停用个人文档入口，保留原有资料。访问工作台和管理端均使用员工会话，历史资料令牌不能用于登录。
 
 第一期上传接口：
 

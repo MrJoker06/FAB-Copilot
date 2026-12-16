@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from ..core.employee_directory import LoginProblem, require_department_access
+from ..core.shift_schedule import allowed_roles
 from ..core.identity import current_principal
 from ..core.identity_contracts import IDENTITY_PATTERN
 from ..persistence.employee_access import ResourceAdministration
@@ -19,7 +20,7 @@ def resource_admin(user=None):
     if user is None:
         user = current_principal()
     if user.management is None:
-        return None  # The separate shared-token demo has already authenticated.
+        return None  # Only isolated route fixtures may lack an employee management scope.
     user.management.require(())
     return ResourceAdministration(user.user_id, user.tenant_id, user.management)
 
@@ -56,6 +57,7 @@ def create_router(current_admin):
         user = current_principal()
         profile = request.state.employee_access.profile(user.user_id, user.main_department)
         profile["display_name"] = request.state.employee_sources.display_name(user.user_id)
+        profile["duty_roles"] = None if user.duty_lookup_failed else list(allowed_roles(user))
         return JSONResponse(
             profile,
             headers={"Cache-Control": "no-store"},

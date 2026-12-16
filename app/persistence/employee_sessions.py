@@ -19,10 +19,10 @@ DIRECTORY_FRESH_SECONDS = 5 * 60
 _TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 
 
-def _token_key(token: str) -> str:
+def _token_key(token: str, realm: str) -> str:
     if not _TOKEN.fullmatch(token):
         raise login_required()
-    return hashlib.blake2s(token.encode("ascii")).hexdigest()
+    return hashlib.blake2s((realm + token).encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,7 @@ class EmployeeSessions:
     path: Path
     tenant: str
     clock: Callable[[], float] = time.time
+    realm: str = ""
 
     def issue(
         self, employee_id: str, department: str, checked_at: float, previous: str
@@ -43,13 +44,13 @@ class EmployeeSessions:
             if _TOKEN.fullmatch(previous):
                 db.execute(
                     "DELETE FROM employee_login_sessions WHERE token_key=? AND tenant=?",
-                    (_token_key(previous), self.tenant),
+                    (_token_key(previous, self.realm), self.tenant),
                 )
             db.execute(
                 "INSERT INTO employee_login_sessions (token_key, tenant, id_no, department, checked_at, expires_at) "
                 "VALUES (?, ?, ?, ?, ?, ?)",
                 (
-                    _token_key(token),
+                    _token_key(token, self.realm),
                     self.tenant,
                     employee_id,
                     department,
@@ -63,7 +64,7 @@ class EmployeeSessions:
     def resolve(
         self, token: str, department_for: Callable[[str], str]
     ) -> tuple[str, str]:
-        key = _token_key(token)
+        key = _token_key(token, self.realm)
         now = self.clock()
         with db_session(self.path) as db:
             row = db.execute(
@@ -104,6 +105,6 @@ class EmployeeSessions:
             with db_session(self.path) as db:
                 db.execute(
                     "DELETE FROM employee_login_sessions WHERE token_key=? AND tenant=?",
-                    (_token_key(token), self.tenant),
+                    (_token_key(token, self.realm), self.tenant),
                 )
                 db.commit()

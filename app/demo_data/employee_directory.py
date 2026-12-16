@@ -1,4 +1,4 @@
-"""Offline credentials and a separate, synthetic personnel table for P1."""
+"""Local LDAP simulation (bind and directory lookup), with an independent read-only duty source."""
 
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ from functools import partial
 from pathlib import Path
 
 from ..core.employee_directory import EmployeeSources
-from ..persistence.personnel_directory import PersonnelQuery
+from ..persistence.personnel_directory import DutyRoleQuery, PersonnelQuery
 
 
-# PE and EE fixtures for the enabled business departments.
+# Directory identities. Membership alone grants no duty role.
 EMPLOYEES = (
     ("EPI", "MOCK001", "MOCK002"),
     ("PH", "MOCK003", "MOCK004"),
@@ -22,6 +22,16 @@ EMPLOYEES = (
     ("DF", "MOCK009", "MOCK010"),
     ("WET", "MOCK011", "MOCK012"),
     ("CP", "MOCK015", "MOCK016"),
+)
+# Separate synthetic SQL view. No inferred role from ID, directory order or admin grants.
+_DUTY_ROWS = (
+    ("MOCK001", "EPI", "PE"), ("MOCK002", "EPI", "EE"),
+    ("MOCK003", "PH", "PE"), ("MOCK004", "PH", "EE"),
+    ("MOCK005", "ET", "PE"), ("MOCK006", "ET", "EE"),
+    ("MOCK007", "TF", "PE"), ("MOCK008", "TF", "EE"),
+    ("MOCK009", "DF", "PE"), ("MOCK010", "DF", "EE"),
+    ("MOCK011", "WET", "PE"), ("MOCK012", "WET", "EE"),
+    ("MOCK015", "CP", "PE"), ("MOCK016", "CP", "EE"),
 )
 # Seed display names for the isolated local personnel database.
 _DISPLAY_NAMES = {
@@ -76,11 +86,21 @@ def mock_personnel_table():
 
 
 @contextmanager
+def mock_duty_table():
+    with closing(sqlite3.connect(":memory:")) as connection:
+        connection.execute("CREATE TABLE DUTY_ROLES (ID_NO TEXT, DEPARTMENT TEXT, DUTY_ROLE TEXT)")
+        connection.executemany("INSERT INTO DUTY_ROLES VALUES (?, ?, ?)", _DUTY_ROWS)
+        connection.execute("PRAGMA query_only=ON")
+        yield connection
+
+
+@contextmanager
 def configured_mock_personnel_database(path: str):
     database = Path(path)
     if not database.is_absolute():
         raise ValueError("The local personnel database path must be absolute")
     with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as connection:
+        connection.execute("PRAGMA query_only=ON")
         yield connection
 
 
@@ -92,6 +112,11 @@ def mock_employee_sources() -> EmployeeSources:
     personnel = PersonnelQuery(
         connection_factory, "employees", "department", name_column="display_name"
     )
+    duty_path = os.environ.get("FAB_MOCK_DUTY_DATABASE_PATH", "").strip()
+    # Never attach the built-in assignments to a different local directory.
+    jobs = None if database else DutyRoleQuery(mock_duty_table)
+    if duty_path:
+        jobs = DutyRoleQuery(partial(configured_mock_personnel_database, duty_path))
     return EmployeeSources(
-        verify_mock_credentials, personnel, lookup_name=personnel.display_name
+        verify_mock_credentials, personnel, lookup_name=personnel.display_name, shift_roles=jobs
     )

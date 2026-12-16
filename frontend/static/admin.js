@@ -925,7 +925,7 @@ function init() {
     if (employeeAdmin) {
       try {
         await adminApi('/api/auth/logout', {method:'POST'});
-        localStorage.setItem('fabEmployeeLoginChanged', String(Date.now()));
+        window.dispatchEvent(new Event('fab:employee-signed-out'));
         window.location.replace('/login');
       } catch (error) { showToast(error.message); }
       return;

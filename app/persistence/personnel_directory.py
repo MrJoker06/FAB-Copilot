@@ -52,3 +52,32 @@ class PersonnelQuery:
                 503, "PERSONNEL_UNAVAILABLE", "人员查询暂不可用，请稍后重试"
             ) from None
         return personnel_department(rows)
+
+
+
+class DutyRoleQuery:
+    """Read the employee's home-department assignment from a deployment-owned view."""
+
+    def __init__(self, connection_factory):
+        self.connection_factory = connection_factory
+
+    def __call__(self, employee_id: str, department: str) -> tuple[str, ...]:
+        with self.connection_factory() as connection, closing(connection.cursor()) as cursor:
+            cursor.execute(
+                "SELECT DISTINCT ID_NO, DEPARTMENT, DUTY_ROLE FROM DUTY_ROLES "
+                "WHERE ID_NO = :id_no AND DEPARTMENT = :department",
+                {"id_no": employee_id, "department": department},
+            )
+            rows = cursor.fetchmany(2)
+        if not rows:
+            return ()
+        # A conflicting view must not silently grant both jobs or a different department.
+        (row,) = rows
+        if row[0] != employee_id or row[1] != department:
+            raise ValueError("Inconsistent duty assignment")
+        role = row[2]
+        if role is None or (isinstance(role, str) and not role.strip()):
+            return ()
+        if role not in ("PE", "EE"):
+            raise ValueError("Invalid duty assignment")
+        return (role,)

@@ -1,4 +1,5 @@
 """Resolve the deployment-selected checklist reader on the server."""
+from dataclasses import replace
 from datetime import date, datetime
 from importlib.metadata import entry_points
 import os
@@ -7,10 +8,20 @@ from ..core.shift_schedule import SHIFT_TZ, ChecklistError, allowed_roles
 
 
 def checklist(principal, role, work_date, shift, *, as_of=None, selection=None):
-    if role not in allowed_roles(principal):
+    jobs = allowed_roles(principal)
+    if not jobs and getattr(principal, "main_department", None):
+        raise ChecklistError(403, "DUTY_ROLE_UNASSIGNED", "主部门尚未分配开班岗位")
+    if role not in jobs:
         raise ChecklistError(403, "CAPABILITY_DENIED", "当前身份无权查看该岗位的开班检查")
     if shift not in {"day", "night"} or not 2000 <= work_date.year < 2100:
         raise ChecklistError(422, "VALIDATION_ERROR", "无效的班次或日期")
+    department = getattr(principal, "duty_department", None)
+    if department:
+        if (department not in principal.modules
+                or (department != principal.main_department and not principal.isolated_preview)):
+            raise ChecklistError(403, "CAPABILITY_DENIED", "当前岗位不适用于该部门")
+        # A support grant or administrator scope does not confer a second duty assignment.
+        principal = replace(principal, modules=(department,), support_departments=())
     name = os.getenv("FAB_DUTY_CHECKLIST_SOURCE", "").strip()
     if not name:
         raise ChecklistError(503, "SOURCE_UNAVAILABLE", "尚未配置开班检查来源。")

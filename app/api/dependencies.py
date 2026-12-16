@@ -24,18 +24,11 @@ def current_document_user(authorization: Annotated[str | None, Header()] = None,
     return deps.current_principal().knowledge_owner_id
 
 
-def current_admin(authorization: Annotated[str | None, Header()] = None, *, deps: AuthenticationDependencies) -> str:
-    settings = deps.get_settings()
-    if getattr(settings, "employee_login_mode", "off") != "off":
-        principal = deps.current_principal()
-        management = getattr(principal, "management", None)
-        if management is None or management.role not in {"admin", "super_admin"}:
-            raise deps.http_problem(403, "ADMIN_ACCESS_DENIED", "当前工号没有平台管理权限")
-        return principal.user_id
-    configured_token = settings.admin_api_token
-    if not configured_token:
-        raise deps.http_problem(503, "ADMIN_NOT_CONFIGURED", "管理端访问令牌尚未配置", False)
-    scheme, _, provided_token = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not deps.compare_digest(provided_token, configured_token):
-        raise HTTPException(status_code=401, detail={"error_code": "ADMIN_AUTHENTICATION_REQUIRED", "message": "管理端访问令牌无效", "retryable": False}, headers={"WWW-Authenticate": "Bearer"})
-    return "administrator"
+def current_admin(*, deps: AuthenticationDependencies) -> str:
+    principal = deps.current_principal()
+    management = getattr(principal, "management", None)
+    if principal.authentication_scheme != "verified" or management is None:
+        raise deps.http_problem(401, "ADMIN_AUTHENTICATION_REQUIRED", "请使用员工账号登录")
+    if management.role not in {"admin", "super_admin"}:
+        raise deps.http_problem(403, "ADMIN_ACCESS_DENIED", "当前工号没有平台管理权限")
+    return principal.user_id

@@ -2,8 +2,10 @@
 
 import logging
 import os
+import sqlite3
 import sys
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
+from datetime import date
 from pathlib import Path
 
 import uvicorn
@@ -62,6 +64,20 @@ def main():
     )
     try:
         with ExitStack() as stack:
+            if "--duty" in sys.argv[3:]:
+                from app.demo_data.gan_history import build
+
+                build(root / "departments", 30, date(2026, 12, 11))
+                duty = root / "duty.db"
+                with closing(sqlite3.connect(duty)) as db, db:
+                    db.execute("CREATE TABLE jobs (ID_NO TEXT, DEPARTMENT TEXT, DUTY_ROLE TEXT)")
+                    db.execute("CREATE VIEW DUTY_ROLES AS SELECT ID_NO, DEPARTMENT, DUTY_ROLE FROM jobs")
+                    db.executemany("INSERT INTO jobs VALUES (?,?,?)", [
+                        ("MOCK003", "PH", "PE"), ("MOCK003", "ET", "EE"),
+                        ("MOCK004", "PH", "EE"), ("MOCK008", "TF", "EE"),
+                    ])
+                os.environ["FAB_MOCK_DUTY_DATABASE_PATH"] = str(duty)
+                os.environ["FAB_DUTY_CHECKLIST_SOURCE"] = "gan"
             if {"--literag", "--board-only"}.intersection(sys.argv[3:]):
                 os.environ["FAB_SHIFT_BOARD_DEPARTMENTS"] = "PH,ET"
                 os.environ["FAB_SHIFT_BOARD_SCHEDULE"] = "day-night"

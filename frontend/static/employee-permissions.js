@@ -64,6 +64,8 @@ function renderEmployeeProfile(profile) {
   id.textContent = '工号 ' + profile.id_no;
   card.getElementById('permissionRole').textContent = employeeRoleNames[profile.management.role];
   card.getElementById('permissionHome').textContent = profile.main_department;
+  card.getElementById('permissionDuty').textContent = profile.duty_roles == null
+    ? '岗位查询暂不可用' : profile.duty_roles.join('、') || '未分配';
   if (profile.management.role !== 'engineer') {
     card.getElementById('permissionManagement').hidden = false;
     const departments = card.getElementById('permissionDepartments');

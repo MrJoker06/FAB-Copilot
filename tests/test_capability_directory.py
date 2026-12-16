@@ -22,6 +22,8 @@ from tests.test_default_tool_assembly import _plan
 
 class CapabilityDirectoryTests(unittest.TestCase):
     def setUp(self):
+        from tests.admin_fixture import isolated_legacy_admin
+        self.enterContext(isolated_legacy_admin())
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)

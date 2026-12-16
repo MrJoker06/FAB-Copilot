@@ -31,6 +31,10 @@ from scripts.evaluate_trace_replay import replay_case
 
 
 class SessionsStreamingSystemTests(unittest.TestCase):
+    def setUp(self):
+        from tests.admin_fixture import isolated_legacy_admin
+        self.enterContext(isolated_legacy_admin())
+
     def test_concept_route_axes_survive_real_stream_and_session_reload_without_business_queries(self):
         from unittest.mock import AsyncMock
 
@@ -1448,6 +1452,8 @@ class DutyChatRegressionTests(unittest.TestCase):
             self.assertEqual({call["tool"] for call in procedure["tool_trace"]}, {"search_knowledge"})
 
     def test_register_and_run_a_second_workflow_via_the_duty_catalog(self):
+        from tests.admin_fixture import isolated_legacy_admin
+        self.enterContext(isolated_legacy_admin())
         from app.bootstrap import capability_catalog as catalog
         from app.evidence.validator import validate_evidence
         from app.planning_runtime.duty_planner import create_lookup_plan

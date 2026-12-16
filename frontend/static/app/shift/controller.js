@@ -90,6 +90,37 @@
       exception: '待跟进', clear: '已检查 · 无异常', resolved: '事项已处理', unavailable: '数据不足', error: '来源失败',
     };
 
+    function checkDetail(check) {
+      return `
+            <p>${esc(check.source)} · ${check.count === null ? '数量待确认' : `${check.count} 条`}</p>
+            <p>${esc(check.window.start.replace('T', ' '))} 至 ${esc(check.window.end.replace('T', ' '))}</p>
+            ${check.updated_at ? `<p>更新时间 ${esc(check.updated_at.replace('T', ' '))}</p>` : ''}
+            <ul>${check.records.map(row => `<li><strong>${esc(row.object)}</strong> ${esc(row.detail)}${row.follow_up ? ` · ${esc(row.follow_up)}` : ''}</li>`).join('')}</ul>
+            <div class="shift-reader-actions">
+              ${safeLink(check.report_url) ? `<a class="shift-report-link" href="${esc(safeLink(check.report_url))}" target="_blank" rel="noopener noreferrer">打开对应报表</a>` : ''}
+              <button type="button" class="secondary-btn" data-check-assistant="${esc(check.id)}">带入值班助手</button>
+            </div>`;
+    }
+
+    function bindEmployeeDetail(element, reference, version) {
+      let revision = 0;
+      const content = element.querySelector('[data-duty-detail]');
+      element.addEventListener('toggle', async () => {
+        const current = ++revision;
+        content.replaceChildren();
+        if (!element.open) return;
+        content.textContent = '正在核对开班权限…';
+        try {
+          const item = await api('/api/reports/duty-check?' + new URLSearchParams({reference}));
+          if (version !== checkLoadVersion || current !== revision || !element.open) return;
+          content.innerHTML = checkDetail(item);
+        } catch (error) {
+          if (version !== checkLoadVersion || current !== revision || !element.open) return;
+          content.textContent = error.message;
+        }
+      });
+    }
+
     async function loadChecklist() {
       const version = ++checkLoadVersion;
       board?.highlights();
@@ -112,23 +143,22 @@
         role.value = data.role;
         day.value = data.work_date;
         if ($('#dutyReplayField')) $('#dutyReplayField').hidden = !data.replay_supported;
-        recentChecks = data.checks;
+        const employee = root.document?.body?.dataset.employeeLogin === 'on';
+        recentChecks = employee ? data.checks.map(({id, title, reference, status}) =>
+          ({id, title, reference, status})) : data.checks;
         status.textContent = `${data.window.start.replace('T', ' ')} 至 ${data.window.end.replace('T', ' ')}${data.data_mode === 'synthetic' ? ' · 合成数据' : ''}`;
         if (data.as_of) status.textContent += ` · 可核对至 ${data.as_of.replace('T', ' ')}`;
         area.innerHTML = recentChecks.map(check => `
           <details class="panel duty-checklist-item">
             <summary><strong>${esc(check.title)}</strong><span class="shift-tag">${esc(checkStatuses[check.status])}</span></summary>
-            <p>${esc(check.source)} · ${check.count === null ? '数量待确认' : `${check.count} 条`}</p>
-            <p>${esc(check.window.start.replace('T', ' '))} 至 ${esc(check.window.end.replace('T', ' '))}</p>
-            ${check.updated_at ? `<p>更新时间 ${esc(check.updated_at.replace('T', ' '))}</p>` : ''}
-            <ul>${check.records.map(row => `<li><strong>${esc(row.object)}</strong> ${esc(row.detail)}${row.follow_up ? ` · ${esc(row.follow_up)}` : ''}</li>`).join('')}</ul>
-            <div class="shift-reader-actions">
-              ${safeLink(check.report_url) ? `<a class="shift-report-link" href="${esc(safeLink(check.report_url))}" target="_blank" rel="noopener noreferrer">打开对应报表</a>` : ''}
-              <button type="button" class="secondary-btn" data-check-assistant="${esc(check.id)}">带入值班助手</button>
-            </div>
+            <div data-duty-detail>${employee ? '' : checkDetail(check)}</div>
           </details>`).join('');
+        if (employee) area.querySelectorAll('details').forEach((element, i) =>
+          bindEmployeeDetail(element, recentChecks[i].reference, version));
       } catch (error) {
-        if (version === checkLoadVersion) status.textContent = error.message;
+        if (version !== checkLoadVersion) return;
+        role.replaceChildren(new root.Option('默认岗位', ''));
+        status.textContent = error.message;
       }
     }
 

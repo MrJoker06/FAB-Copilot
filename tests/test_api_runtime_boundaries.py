@@ -53,7 +53,6 @@ class ApiRuntimeBoundaryTests(unittest.TestCase):
             "AdminModelCapabilitiesRequest",
             "SessionUpdateRequest",
             "BulkSessionDeleteRequest",
-            "PersonalSearchPreviewRequest",
         ):
             self.assertIs(getattr(main, name), getattr(schemas, name))
 
@@ -61,13 +60,18 @@ class ApiRuntimeBoundaryTests(unittest.TestCase):
         settings = SimpleNamespace(
             personal_knowledge_api_token="secret", admin_api_token="admin"
         )
-        principal = SimpleNamespace(knowledge_owner_id="owner")
+        principal = SimpleNamespace(knowledge_owner_id="owner", user_id="employee",
+                                    authentication_scheme="verified", management=SimpleNamespace(role="admin"))
         with (
             patch("app.main.get_settings", return_value=settings),
             patch("app.main.current_principal", return_value=principal),
         ):
-            self.assertEqual(main.current_personal_user("Bearer secret"), "owner")
-            self.assertEqual(main.current_admin("Bearer admin"), "administrator")
+            self.assertEqual(main.current_document_user("Bearer secret"), "owner")
+            self.assertEqual(main.current_admin(), "employee")
+            principal.management = None
+            with self.assertRaises(HTTPException) as denied:
+                main.current_admin()
+            self.assertEqual(denied.exception.status_code, 401)
 
     def test_error_handlers_preserve_headers_and_payload(self):
         async def run():
@@ -93,33 +97,28 @@ class ApiRuntimeBoundaryTests(unittest.TestCase):
                     }
                 ]
             )
-            response = await validation_handler(None, validation)
+            response = await validation_handler(SimpleNamespace(url=SimpleNamespace(path="/api/chat")), validation)
             self.assertIn(b'"fields":["name"]', response.body)
+            auth_error = await validation_handler(SimpleNamespace(url=SimpleNamespace(path="/api/auth/login")), validation)
+            self.assertNotIn(b'"fields"', auth_error.body)
 
         asyncio.run(run())
 
-    def test_lifespan_order_and_personal_workers(self):
+    def test_lifespan_order_and_shared_documents(self):
         calls = []
 
         async def to_thread(worker, *args):
             calls.append((worker.__name__, args))
 
-        def regular(*args):
-            pass
-
-        def deleting(*args):
+        def resume_shared(*args):
             pass
 
         deps = ApplicationDependencies(
             initialize_databases=lambda: calls.append("departments"),
             recover_interrupted_executions=lambda: calls.append("recovery"),
             ensure_model_catalog=lambda: calls.append("catalog"),
-            pending_personal_jobs=lambda: [
-                ("doc-1", "owner", "job-1", "indexing"),
-                ("doc-2", "owner", "job-2", "deleting"),
-            ],
-            process_personal_document=regular,
-            process_personal_document_deletion=deleting,
+            resume_shared_documents=resume_shared,
+            initialize_result_storage=lambda: calls.append("results"),
             to_thread=to_thread,
         )
 
@@ -129,9 +128,7 @@ class ApiRuntimeBoundaryTests(unittest.TestCase):
 
         asyncio.run(run())
         self.assertEqual(calls, [
-            "departments", "recovery", "catalog",
-            ("regular", ("doc-1", "owner", "job-1")),
-            ("deleting", ("doc-2", "owner", "job-2")),
+            "departments", "results", "recovery", ("resume_shared", ()), "catalog",
             "yield",
         ])
 
@@ -141,9 +138,13 @@ class ApiRuntimeBoundaryTests(unittest.TestCase):
         self.assertIs(deps.initialize_databases, main.initialize_application_storage)
 
     def test_application_keeps_middleware_and_static_configuration(self):
+        events = []
+
         @asynccontextmanager
         async def test_lifespan(_):
+            events.append("entered")
             yield
+            events.append("exited")
 
         app = create_application(
             lifespan=test_lifespan,
@@ -153,7 +154,12 @@ class ApiRuntimeBoundaryTests(unittest.TestCase):
             request_audit_middleware=RequestAuditMiddleware,
         )
         self.assertEqual(app.title, "Fab Insight Agent")
-        self.assertIs(app.router.lifespan_context, test_lifespan)
+        async def run():
+            async with app.router.lifespan_context(app):
+                self.assertEqual(events, ["entered"])
+
+        asyncio.run(run())
+        self.assertEqual(events, ["entered", "exited"])
         self.assertEqual(
             [item.cls for item in app.user_middleware],
             [RequestAuditMiddleware, PrincipalContextMiddleware],

@@ -105,7 +105,6 @@ class Settings:
     enterprise_mock_seed: int
     enterprise_mock_virtual_lots: int
     enterprise_mock_cursor_secret: str
-    admin_api_token: str
     # Opt-in chat-template compatibility mode (``FAB_CHAT_TEMPLATE_COMPAT``);
     # defaulted so explicitly constructed settings snapshots stay valid.
     chat_template_compat: str | None = None
@@ -207,7 +206,6 @@ def get_settings() -> Settings:
         enterprise_mock_virtual_lots=max(100_000, int(os.getenv("FAB_MOCK_VIRTUAL_LOTS", "25000000"))),
         enterprise_mock_cursor_secret=os.getenv("FAB_MOCK_CURSOR_SECRET", "fab-insight-local-demo-secret").strip()
         or "fab-insight-local-demo-secret",
-        admin_api_token=os.getenv("FAB_ADMIN_API_TOKEN", "").strip(),
         chat_template_compat=os.getenv("FAB_CHAT_TEMPLATE_COMPAT", "").strip() or None,
         tool_result_database_path=runtime_path("FAB_TOOL_RESULT_DATABASE_PATH", "tool_results.db") if os.getenv("FAB_TOOL_RESULT_DATABASE_PATH") else agent_path.with_name("tool_results.db"),
         personal_database_path=runtime_path("FAB_PERSONAL_DATABASE_PATH", "personal_knowledge.db") if os.getenv("FAB_PERSONAL_DATABASE_PATH") else agent_path.with_name("personal_knowledge.db"),

@@ -35,6 +35,8 @@ class EmployeeLoginTests(unittest.TestCase):
         self.password = secrets.token_urlsafe(24)
         self.env = {
             "FAB_EMPLOYEE_LOGIN_MODE": "local_mock",
+            "FAB_MOCK_PERSONNEL_DATABASE_PATH": "",
+            "FAB_MOCK_DUTY_DATABASE_PATH": "",
             "FAB_REQUIRE_VERIFIED_IDENTITY": "false",
             "FAB_MOCK_EMPLOYEE_PASSWORD": self.password,
             "FAB_AGENT_DATABASE_PATH": str(self.path),
@@ -128,10 +130,10 @@ class EmployeeLoginTests(unittest.TestCase):
             with self.subTest(employee=employee):
                 result = self.login(employee)
                 self.assertEqual(result.status_code, 200)
-                self.assertEqual(
-                    result.json(), {"id_no": employee, "main_department": dept}
-                )
-                self.assertEqual(self.client.get("/api/auth/me").json(), result.json())
+                identity = {"id_no": employee, "main_department": dept}
+                self.assertTrue(result.json()["display_name"])
+                self.assertEqual(result.json(), {**identity, "display_name": result.json()["display_name"]})
+                self.assertEqual(self.client.get("/api/auth/me").json(), identity)
                 reports = self.client.get("/api/reports/directory").json()
                 self.assertEqual([item["title"] for item in reports["reports"]], [dept])
         self.assertEqual(self.session_count(), 1)
@@ -207,8 +209,9 @@ class EmployeeLoginTests(unittest.TestCase):
             self.problem(self.login("MOCK017"), 403, "EMPLOYEE_DEPARTMENT_CLOSED")
             signed = self.login("MOCK014")
             self.assertEqual(signed.status_code, 200)
-            self.assertEqual(signed.json(), {"id_no": "MOCK014", "main_department": "MFG"})
-            self.assertEqual(self.client.get("/api/auth/me").json(), signed.json())
+            identity = {"id_no": "MOCK014", "main_department": "MFG"}
+            self.assertEqual(signed.json(), {**identity, "display_name": "小满"})
+            self.assertEqual(self.client.get("/api/auth/me").json(), identity)
             self.assertEqual(self.login("MOCK014").status_code, 200)
             permissions = self.client.get("/api/auth/permissions").json()
             self.assertEqual(permissions["management"]["role"], "super_admin")
@@ -226,7 +229,7 @@ class EmployeeLoginTests(unittest.TestCase):
         ):
             self.assertEqual(
                 self.login("MOCK006").json(),
-                {"id_no": "000042", "main_department": "PH"},
+                {"id_no": "000042", "main_department": "PH", "display_name": "黎安"},
             )
         with (
             mock_personnel_table() as connection,
@@ -376,6 +379,78 @@ class EmployeeLoginTests(unittest.TestCase):
         with self.assertRaisesRegex(LoginProblem, "EMPLOYEE_LOGIN_REQUIRED"):
             store.resolve(session, revoke_during_lookup)
         self.assertEqual(self.session_count(), 0)
+
+    def test_mock_directory_and_separate_duty_view_use_only_verified_home_and_id(self):
+        path = self.path.with_name("duty.db")
+        with closing(sqlite3.connect(path)) as db, db:
+            db.executescript("""
+                CREATE TABLE jobs (ID_NO TEXT, DEPARTMENT TEXT, DUTY_ROLE TEXT);
+                CREATE VIEW DUTY_ROLES AS SELECT ID_NO, DEPARTMENT, DUTY_ROLE FROM jobs;
+                INSERT INTO jobs VALUES ('000042','PH','PE'), ('000042','ET','EE'),
+                                        ('MOCK006','PH','EE'), ('MOCK006','ET','EE');
+            """)
+        with patch.dict(os.environ, {
+            "FAB_MOCK_DUTY_DATABASE_PATH": str(path), "FAB_DUTY_CHECKLIST_SOURCE": "demo",
+        }):
+            with patch("app.demo_data.employee_directory.verify_mock_credentials", return_value="000042"):
+                self.assertEqual(self.login("MOCK006").json(), {
+                    "id_no": "000042", "main_department": "PH", "display_name": "黎安",
+                })
+            profile = self.client.get("/api/auth/permissions").json()
+            self.assertEqual(profile["duty_roles"], ["PE"])
+            self.assertEqual(profile["management"]["role"], "engineer")
+            self.assertEqual(profile["support"], [])
+            listing = "/api/reports/duty-checklist"
+            data = self.client.get(listing).json()
+            self.assertEqual(data["available_roles"], ["PE"])
+            self.problem(self.client.get(listing + "?role=EE"), 403, "CAPABILITY_DENIED")
+            detail = "/api/reports/duty-check?reference=" + data["checks"][0]["reference"]
+            self.assertEqual(self.client.get(detail).json()["records"][0]["object"], "LOT-SHIFT-001")
+            cookie = self.client.cookies[COOKIE]
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("DELETE FROM jobs WHERE ID_NO='000042' AND DEPARTMENT='PH'")
+            for url in (listing, detail):
+                result = self.client.get(url)
+                self.problem(result, 403, "DUTY_ROLE_UNASSIGNED")
+                self.assertNotIn("LOT-SHIFT-001", result.text)
+            self.assertEqual(self.client.get("/api/auth/permissions").json()["duty_roles"], [])
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("DROP VIEW DUTY_ROLES")
+            for url in (listing, detail):
+                result = self.client.get(url)
+                self.problem(result, 503, "DUTY_ROLE_UNAVAILABLE")
+                self.assertNotIn("LOT-SHIFT-001", result.text)
+                self.assertNotIn(str(path), result.text)
+            self.assertIsNone(self.client.get("/api/auth/permissions").json()["duty_roles"])
+            self.assertEqual(self.client.get("/api/auth/me").json()["id_no"], "000042")
+            self.assertEqual(self.client.cookies[COOKIE], cookie)
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("CREATE VIEW DUTY_ROLES AS SELECT * FROM jobs")
+                db.execute("INSERT INTO jobs VALUES ('000042','PH','EE')")
+            self.assertEqual(self.client.get(listing).json()["available_roles"], ["EE"])
+            self.problem(self.client.get(detail), 403, "CAPABILITY_DENIED")
+            self.assertEqual(self.client.cookies[COOKIE], cookie)
+
+    def test_duty_source_is_read_only_and_rejects_untrusted_or_conflicting_rows(self):
+        path = self.path.with_name("duties.db")
+        with patch.dict(os.environ, {"FAB_MOCK_DUTY_DATABASE_PATH": str(path)}):
+            self.assertEqual(self.login("MOCK003").status_code, 200)
+            profile = "/api/auth/permissions"
+            self.assertIsNone(self.client.get(profile).json()["duty_roles"])
+            self.assertFalse(path.exists())
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("CREATE TABLE DUTY_ROLES (ID_NO TEXT, DEPARTMENT TEXT, DUTY_ROLE TEXT)")
+                db.execute("INSERT INTO DUTY_ROLES VALUES ('MOCK003','PH','admin')")
+            self.assertIsNone(self.client.get(profile).json()["duty_roles"])
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("UPDATE DUTY_ROLES SET DUTY_ROLE='PE'")
+                db.execute("INSERT INTO DUTY_ROLES VALUES ('MOCK003','PH','EE')")
+            self.assertIsNone(self.client.get(profile).json()["duty_roles"])
+            self.assertEqual(self.client.get("/admin").status_code, 403)
+            query = mock_employee_sources().shift_roles
+            self.assertEqual(query("MOCK003' OR 1=1 --", "PH"), ())
+            with query.connection_factory() as db, self.assertRaises(sqlite3.OperationalError):
+                db.execute("DELETE FROM DUTY_ROLES")
 
     def test_local_mode_is_explicit_and_cannot_replace_strict_or_remote_identity(self):
         for env in (

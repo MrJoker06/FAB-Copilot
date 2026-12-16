@@ -16,6 +16,8 @@ class ChecklistError(ValueError):
 
 
 def allowed_roles(principal):
+    if getattr(principal, "duty_lookup_failed", False):
+        raise ChecklistError(503, "DUTY_ROLE_UNAVAILABLE", "岗位查询暂不可用，请稍后重试")
     if getattr(principal, "authentication_scheme", "") != "verified":
         return ROLES
     roles = {role.upper() for role in principal.roles}

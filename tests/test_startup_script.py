@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import secrets
 import signal
 import socket
 import sqlite3
@@ -15,9 +16,11 @@ from contextlib import closing
 from pathlib import Path
 from unittest import mock
 from urllib.error import URLError
-from urllib.request import ProxyHandler, build_opener
+from http.cookiejar import CookieJar
+from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
 import run
+from app.core.instance_lock import InstanceLock
 from scripts.run_quality_gate import offline_environment
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
@@ -39,9 +42,14 @@ class NativeApplicationLaunchTests(unittest.TestCase):
             runtime = Path(raw).resolve()
             export = export_application(runtime)
             instance_id = "platform-acceptance"
+            password = secrets.token_urlsafe()
             environment = offline_environment()
             environment.update(
                 FAB_PYTHON=sys.executable,
+                FAB_EMPLOYEE_LOGIN_MODE="local_mock",
+                FAB_MOCK_EMPLOYEE_PASSWORD=password,
+                FAB_INITIAL_SUPER_ADMIN_ID_NO="MOCK001",
+                FAB_REQUIRE_VERIFIED_IDENTITY="false",
                 FAB_INSTANCE_ROOT=str(runtime / "值班 实例"),
                 FAB_INSTANCE_ID=instance_id,
             )
@@ -53,7 +61,7 @@ class NativeApplicationLaunchTests(unittest.TestCase):
                 if os.name == "nt" else ["bash", "run.sh"]
             )
             output = runtime / "launch.log"
-            opener = build_opener(ProxyHandler({}))
+            opener = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
             base_url = f"http://127.0.0.1:{port}"
 
             def get(path):
@@ -70,13 +78,25 @@ class NativeApplicationLaunchTests(unittest.TestCase):
                     deadline = time.monotonic() + 75
                     while True:
                         try:
-                            health = json.loads(get("/api/health")[0])
+                            login, _ = get("/")
+                            self.assertIn(b'employeeLoginForm', login)
                         except (URLError, TimeoutError):
                             if child.poll() is not None or time.monotonic() >= deadline:
                                 self.fail(f"Native launcher did not become ready:\n{output.read_text(encoding='utf-8', errors='replace')}")
                             time.sleep(0.25)
                         else:
                             break
+                    with self.assertRaises(URLError) as denied:
+                        get("/api/health")
+                    self.assertEqual(denied.exception.code, 401)
+                    request = Request(
+                        base_url + "/api/auth/login",
+                        data=json.dumps({"id_no": "MOCK001", "password": password}).encode(),
+                        headers={"Content-Type": "application/json", "Origin": base_url},
+                    )
+                    with opener.open(request, timeout=5) as response:
+                        self.assertEqual(json.load(response)["id_no"], "MOCK001")
+                    health = json.loads(get("/api/health")[0])
                     self.assertEqual(health["instance"]["id"], instance_id)
                     self.assertEqual(health["status"], "ok")
                     self.assertGreater(health["database"]["lots"], 0)
@@ -98,6 +118,28 @@ class NativeApplicationLaunchTests(unittest.TestCase):
                             os.killpg(child.pid, signal.SIGTERM)
                     child.wait(timeout=20)
 
+
+    def test_authentication_fails_before_snapshot_and_seed(self):
+        with tempfile.TemporaryDirectory() as raw:
+            instance = Path(raw) / "must-not-exist"
+            for mode, extra in (
+                ("", {}), ("off", {}), ("typo", {}),
+                ("local_mock", {"FAB_MOCK_EMPLOYEE_PASSWORD": ""}),
+                ("local_mock", {"FAB_MOCK_EMPLOYEE_PASSWORD": "fixture", "FAB_REQUIRE_VERIFIED_IDENTITY": "true"}),
+                ("verified", {"FAB_EMPLOYEE_PROVIDER": ""}),
+                ("verified", {"FAB_EMPLOYEE_PROVIDER": "ldap", "FAB_LDAP_URI": "ldap://localhost"}),
+            ):
+                env = offline_environment()
+                env.update(FAB_EMPLOYEE_LOGIN_MODE=mode, FAB_INSTANCE_ROOT=str(instance), **extra)
+                with self.subTest(mode=mode), mock.patch.dict(os.environ, env, clear=True):
+                    self.assertEqual(run.main([]), 2)
+                    self.assertFalse(instance.exists())
+            with mock.patch.dict(os.environ, {
+                "FAB_INSTANCE_ROOT": str(instance), "FAB_EMPLOYEE_LOGIN_MODE": "local_mock",
+                "FAB_MOCK_EMPLOYEE_PASSWORD": "fixture",
+            }):
+                self.assertEqual(run.main(["--host", "0.0.0.0"]), 2)
+                self.assertFalse(instance.exists())
 
     def test_storage_maintenance_uses_instance_state_without_starting_server(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -196,7 +238,9 @@ class StartupScriptTests(unittest.TestCase):
         environment.pop("FAB_SHARED_DOCUMENTS_ROOT", None)
         environment.pop("FAB_AGENT_DATABASE_PATH", None)
         environment.update(
-            {"FAB_INSTANCE_ROOT": str(instance), "TEST_LAUNCH_LOG": str(log)}
+            {"FAB_INSTANCE_ROOT": str(instance), "TEST_LAUNCH_LOG": str(log),
+             "FAB_EMPLOYEE_LOGIN_MODE": "local_mock", "FAB_REQUIRE_VERIFIED_IDENTITY": "false",
+             "FAB_MOCK_EMPLOYEE_PASSWORD": secrets.token_urlsafe()}
         )
         environment.update(extra)
         return environment
@@ -209,6 +253,16 @@ class StartupScriptTests(unittest.TestCase):
             ),
         ):
             return run.main(["--seed-days", "1", *args])
+
+    def test_old_auth_snapshot_is_refused_before_seed(self):
+        instance = self.root / "runtime" / "old-auth"
+        log = self.root / "old-launch.jsonl"
+        module = self.repo / "app" / "api" / "employee_login.py"
+        module.parent.mkdir(exist_ok=True)
+        module.write_text("# pending authentication policy\n", encoding="utf-8")
+        self.assertEqual(self._launch(instance, log, "--source-mode", "snapshot"), 5)
+        self.assertFalse(log.exists())
+        self.assertFalse((instance / "instance.json").exists())
 
     def test_snapshot_launches_seed_then_server_with_isolated_unicode_paths(
         self,
@@ -344,7 +398,7 @@ class StartupScriptTests(unittest.TestCase):
         instance = self.root / "runtime" / "errors"
         log = self.root / "launch.jsonl"
         self.assertEqual(self._launch(instance, log, TEST_SERVER_EXIT="7"), 7)
-        lock = run.InstanceLock(instance, instance.parent)
+        lock = InstanceLock(instance, instance.parent)
         self.assertTrue(lock.acquire())
         lock.release()
 
@@ -368,7 +422,7 @@ class StartupScriptTests(unittest.TestCase):
         manifest = instance / "instance.json"
         manifest.write_text('{"instance_id":"locked","port":9999}', encoding="utf-8")
         original = manifest.read_bytes()
-        lock = run.InstanceLock(instance, instance.parent)
+        lock = InstanceLock(instance, instance.parent)
         self.assertTrue(lock.acquire())
         try:
             self.assertEqual(self._launch(instance, self.root / "launch.jsonl"), 3)

@@ -43,6 +43,8 @@ class ModelGovernanceSystemTests(unittest.TestCase):
         precondition in their isolated snapshot rather than infer it from the
         mutable reference catalog.
         """
+        from tests.admin_fixture import isolated_legacy_admin
+        self.enterContext(isolated_legacy_admin())
         capabilities = json.dumps(MODEL_CAPABILITY_DEFAULTS, separators=(",", ":"))
         with db_session() as connection:
             connection.execute(

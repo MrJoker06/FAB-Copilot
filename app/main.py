@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import secrets
 from contextlib import asynccontextmanager
 from functools import partial
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
 
 from .api.application import (
     ApplicationDependencies,
@@ -16,6 +16,10 @@ from .api.application import (
     frontend_static_directory,
     lifespan_for,
 )
+from .api.capability_directory import (
+    create_router as create_capability_directory_router,
+)
+from .api.chat_images import create_router as create_chat_images_router
 from .api.dependencies import (
     AuthenticationDependencies,
 )
@@ -25,9 +29,17 @@ from .api.dependencies import (
 from .api.dependencies import (
     current_document_user as _current_document_user,
 )
+from .api.employee_login import create_router as create_employee_login_router
+from .api.employee_login import employee_access, handle_access_problem
+from .api.employee_permissions import (
+    create_router as create_employee_permissions_router,
+)
 from .api.errors import (
     ErrorDependencies,
     http_problem,
+)
+from .api.errors import (
+    document_problem as _document_problem,
 )
 from .api.errors import (
     error_payload as _error_payload,
@@ -35,14 +47,6 @@ from .api.errors import (
 from .api.errors import (
     handlers as _error_handlers,
 )
-from .api.errors import (
-    document_problem as _document_problem,
-)
-from .api.capability_directory import create_router as create_capability_directory_router
-from .api.employee_login import create_router as create_employee_login_router, employee_access, handle_access_problem
-from .api.employee_permissions import create_router as create_employee_permissions_router
-from .api.shift_board import create_router as create_board_router
-from .api.chat_images import create_router as create_chat_images_router
 from .api.knowledge_portal import create_router as create_knowledge_portal_router
 from .api.report_directory import create_router as create_report_directory_router
 from .api.routers.shared_documents import (
@@ -76,6 +80,7 @@ from .api.runtime_dependencies import (
     system_router,
 )
 from .api.services.history import LiveHistoryReader
+from .api.shift_board import create_router as create_board_router
 from .core.employee_directory import LoginProblem
 from .demo_data.database import initialize as initialize_demo_storage
 from .demo_data.employee_directory import mock_employee_sources
@@ -118,6 +123,17 @@ app = create_application(
     ),
     request_audit_middleware=RequestAuditMiddleware,
 )
+if os.environ.get("FAB_ISOLATED_MODE") in {"preview", "ldap-test"}:
+    from .demo_data.isolated_network import restrict_outbound
+
+    restrict_outbound()
+if (os.environ.get("FAB_PREVIEW_MODE") == "1" and os.environ.get("FAB_ISOLATED_MODE") == "preview"
+        and get_settings().employee_login_mode == "local_mock"):
+    # The isolated launcher provides a one-time ticket through its child
+    # environment only.  Regular instances never create preview sources.
+    from .demo_data.preview import preview_employee_sources
+
+    app.state.preview_sources = preview_employee_sources()
 app.add_exception_handler(LoginProblem, handle_access_problem)
 
 
@@ -133,52 +149,24 @@ def error_payload(
     )
 
 
-@app.exception_handler(HTTPException)
-async def handle_http_error(request: Request, exc: HTTPException) -> JSONResponse:
-    handler, _, _ = _error_handlers(
-        ErrorDependencies(current_request_id=current_request_id, emit=emit)
-    )
-    return await handler(request, exc)
+handle_http_error, handle_validation_error, handle_unexpected_error = _error_handlers(
+    ErrorDependencies(current_request_id=lambda: current_request_id(), emit=lambda *a, **kw: emit(*a, **kw))
+)
+app.add_exception_handler(HTTPException, handle_http_error)
+app.add_exception_handler(RequestValidationError, handle_validation_error)
+app.add_exception_handler(Exception, handle_unexpected_error)
 
 
-@app.exception_handler(RequestValidationError)
-async def handle_validation_error(
-    request: Request, exc: RequestValidationError
-) -> JSONResponse:
-    _, handler, _ = _error_handlers(
-        ErrorDependencies(current_request_id=current_request_id, emit=emit)
-    )
-    return await handler(request, exc)
+def _authentication_dependencies():
+    return AuthenticationDependencies(get_settings, current_principal, http_problem, secrets.compare_digest)
 
 
-@app.exception_handler(Exception)
-async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
-    _, _, handler = _error_handlers(
-        ErrorDependencies(current_request_id=current_request_id, emit=emit)
-    )
-    return await handler(request, exc)
+def current_document_user(authorization: Annotated[str | None, Header()] = None) -> str:
+    return _current_document_user(authorization, deps=_authentication_dependencies())
 
 
-def current_document_user(
-    authorization: Annotated[str | None, Header()] = None,
-) -> str:
-    return _current_document_user(
-        authorization,
-        deps=AuthenticationDependencies(
-            get_settings, current_principal, http_problem, secrets.compare_digest
-        ),
-    )
-
-
-def current_admin(
-    authorization: Annotated[str | None, Header()] = None,
-) -> str:
-    return _current_admin(
-        authorization,
-        deps=AuthenticationDependencies(
-            get_settings, current_principal, http_problem, secrets.compare_digest
-        ),
-    )
+def current_admin() -> str:
+    return _current_admin(deps=_authentication_dependencies())
 
 
 def document_problem(exc: DocumentError) -> HTTPException:
@@ -186,9 +174,7 @@ def document_problem(exc: DocumentError) -> HTTPException:
 
 
 def platform_admin(actor: Annotated[str, Depends(current_admin)]) -> str:
-    management = getattr(current_principal(), "management", None)
-    if management is not None:
-        management.require_super()
+    current_principal().management.require_super()
     return actor
 
 
